@@ -12,5 +12,4 @@ Five rules for every AI that works here:
 ## Build and test
 From the repository's root, `.github/build.sh` builds the library and its test program
 into `bin/`, then runs the tests; CI runs the same script
-(`.github/workflows/unit-tests.yml`). If a library it depends on is not installed, the
-script first installs it system-wide with `sudo` (`.github/install_from_remote.sh`).
+(`.github/workflows/unit-tests.yml`).
