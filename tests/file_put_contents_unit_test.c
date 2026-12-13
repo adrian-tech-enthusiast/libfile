@@ -112,5 +112,92 @@ int run_file_put_contents_unit_tests() {
   free(survived_content);
   remove(null_data_path);
 
+  // Writing into a directory that doesn't exist must fail: fopen cannot open
+  // a file under a missing directory.
+  const char *missing_directory_path = "./tests/test-missing-directory/file.txt";
+  if (file_put_contents(missing_directory_path, literal_content) != WRITE_FAILURE) {
+    printf("[Failed] file_put_contents did not fail when the directory doesn't exist.\n");
+    return WRITE_FAILURE;
+  }
+  // Print success message.
+  printf("[Passed] file_put_contents fails when the directory doesn't exist.\n");
+
+  // Writing an empty string must create an empty file, not fail.
+  const char *empty_content_path = "./tests/test-empty-content-file.txt";
+  remove(empty_content_path);
+  if (file_put_contents(empty_content_path, "") != WRITE_SUCCESS) {
+    perror("Error writing the empty string");
+    return WRITE_FAILURE;
+  }
+  // The file must exist where none existed.
+  if (access(empty_content_path, F_OK) != 0) {
+    printf("[Failed] file_put_contents did not create the file for an empty string.\n");
+    return WRITE_FAILURE;
+  }
+  // The file must read back as an empty string, not fail.
+  char *empty_content_read_back = file_get_contents(empty_content_path);
+  if (empty_content_read_back == NULL) {
+    perror("Error reading the file written with an empty string");
+    remove(empty_content_path);
+    return WRITE_FAILURE;
+  }
+  if (strcmp(empty_content_read_back, "") != 0) {
+    printf("[Failed] the file written with an empty string is not empty.\n");
+    free(empty_content_read_back);
+    remove(empty_content_path);
+    return WRITE_FAILURE;
+  }
+  // Print success message.
+  printf("[Passed] file_put_contents writes an empty string into an empty file.\n");
+  // Clean up the file the test created.
+  free(empty_content_read_back);
+  remove(empty_content_path);
+
+  // Writing then reading a 1 MiB file must return the same bytes: a round trip
+  // at a size a fixed-buffer implementation would truncate.
+  const size_t large_content_size = 1024 * 1024;
+  const char *large_content_path = "./tests/test-large-file.txt";
+  remove(large_content_path);
+  // Build the content: the bytes 1 to 255 in rotation, so none is a NUL and
+  // fputs writes every byte. file_put_contents writes with fputs, which needs
+  // a NUL-terminated string, so the block holds one more byte than the content
+  // and the last byte is the NUL that ends it; fputs writes the 1 MiB of
+  // content and not the terminator.
+  char *large_content = (char *) malloc(large_content_size + 1);
+  if (large_content == NULL) {
+    perror("Error allocating the large content for the test");
+    return WRITE_FAILURE;
+  }
+  for (size_t i = 0; i < large_content_size; i++) {
+    large_content[i] = (char) ((i % 255) + 1);
+  }
+  large_content[large_content_size] = '\0';
+  if (file_put_contents(large_content_path, large_content) != WRITE_SUCCESS) {
+    perror("Error writing the large content");
+    free(large_content);
+    return WRITE_FAILURE;
+  }
+  char *large_content_read_back = file_get_contents(large_content_path);
+  if (large_content_read_back == NULL) {
+    perror("Error reading the large content back");
+    free(large_content);
+    remove(large_content_path);
+    return WRITE_FAILURE;
+  }
+  // Every byte must come back equal.
+  if (memcmp(large_content_read_back, large_content, large_content_size) != 0) {
+    printf("[Failed] the large content read back does not match what was written.\n");
+    free(large_content);
+    free(large_content_read_back);
+    remove(large_content_path);
+    return WRITE_FAILURE;
+  }
+  // Print success message.
+  printf("[Passed] file_put_contents and file_get_contents round-trip a 1 MiB file.\n");
+  // Clean up the file the test created.
+  free(large_content);
+  free(large_content_read_back);
+  remove(large_content_path);
+
   return WRITE_SUCCESS;
 }

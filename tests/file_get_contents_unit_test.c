@@ -86,5 +86,99 @@ int run_file_get_contents_unit_tests() {
   // Print success message.
   printf("[Passed] file_get_contents fails on a NULL filepath.\n");
 
+  // Reading a file that doesn't exist must fail with NULL, not with an
+  // empty string that a caller could mistake for a real empty file.
+  const char *missing_file_path = "./tests/test-missing-file.txt";
+  remove(missing_file_path);
+  char *missing_file_contents = file_get_contents(missing_file_path);
+  if (missing_file_contents != NULL) {
+    printf("[Failed] file_get_contents did not fail on a missing file.\n");
+    free(missing_file_contents);
+    return READ_FAILURE;
+  }
+  // Print success message.
+  printf("[Passed] file_get_contents fails on a missing file.\n");
+
+  // Reading an empty file must return an empty string, not fail.
+  const char *empty_file_path = "./tests/test-empty-file.txt";
+  remove(empty_file_path);
+  // Create the empty file with plain stdio: this test checks the read path,
+  // so it must not depend on the write path.
+  FILE *empty_file_stream = fopen(empty_file_path, "w");
+  if (empty_file_stream == NULL) {
+    perror("Error creating the empty file for the test");
+    return READ_FAILURE;
+  }
+  if (fclose(empty_file_stream) != 0) {
+    perror("Error closing the empty file for the test");
+    return READ_FAILURE;
+  }
+  char *empty_file_contents = file_get_contents(empty_file_path);
+  if (empty_file_contents == NULL) {
+    perror("Error reading the empty file");
+    remove(empty_file_path);
+    return READ_FAILURE;
+  }
+  if (strcmp(empty_file_contents, "") != 0) {
+    printf("[Failed] file_get_contents did not return an empty string for an empty file.\n");
+    free(empty_file_contents);
+    remove(empty_file_path);
+    return READ_FAILURE;
+  }
+  // Print success message.
+  printf("[Passed] file_get_contents returns an empty string for an empty file.\n");
+  // Clean up the file the test created.
+  free(empty_file_contents);
+  remove(empty_file_path);
+
+  // A file with an embedded NUL must be read whole: the check compares the
+  // bytes over the full length, not with strlen, which stops at the NUL.
+  const char *nul_file_path = "./tests/test-nul-file.txt";
+  remove(nul_file_path);
+  const char nul_content[] = {'a', 'b', '\0', 'c', 'd'};
+  const size_t nul_content_length = sizeof(nul_content);
+  // Write the content with plain stdio: file_put_contents writes with fputs,
+  // which stops at a NUL, so it cannot build this fixture.
+  FILE *nul_file_stream = fopen(nul_file_path, "wb");
+  if (nul_file_stream == NULL) {
+    perror("Error creating the NUL file for the test");
+    return READ_FAILURE;
+  }
+  size_t nul_bytes_written = fwrite(nul_content, sizeof(char), nul_content_length, nul_file_stream);
+  if (nul_bytes_written != nul_content_length) {
+    perror("Error writing the NUL file for the test");
+    fclose(nul_file_stream);
+    return READ_FAILURE;
+  }
+  if (fclose(nul_file_stream) != 0) {
+    perror("Error closing the NUL file for the test");
+    return READ_FAILURE;
+  }
+  char *nul_file_contents = file_get_contents(nul_file_path);
+  if (nul_file_contents == NULL) {
+    perror("Error reading the NUL file");
+    remove(nul_file_path);
+    return READ_FAILURE;
+  }
+  // Every byte must come back, the embedded NUL included.
+  if (memcmp(nul_file_contents, nul_content, nul_content_length) != 0) {
+    printf("[Failed] file_get_contents did not return the full content of the NUL file.\n");
+    free(nul_file_contents);
+    remove(nul_file_path);
+    return READ_FAILURE;
+  }
+  // The string must be terminated right after the full content.
+  if (nul_file_contents[nul_content_length] != '\0') {
+    printf("[Failed] file_get_contents did not terminate the NUL file content after its full length.\n");
+    free(nul_file_contents);
+    remove(nul_file_path);
+    return READ_FAILURE;
+  }
+  // Print success message.
+  printf("[Passed] file_get_contents returns the full content of a file with an embedded NUL.\n");
+  // Clean up the file the test created.
+  free(nul_file_contents);
+  remove(nul_file_path);
+
   return READ_SUCCESS;
 }
