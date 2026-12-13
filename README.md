@@ -125,7 +125,7 @@ int main() {
 To compile your program, you might use a command like this, depending on your setup:
 
 ```bash
-gcc -o my_program my_program.c -lfilehelper
+gcc -o my_program my_program.c -lfile
 ```
 
 Replace `my_program.c` with the name of your source file. Make sure that the libfile is correctly linked.
