@@ -9,6 +9,12 @@
  * {@inheritdoc}
  */
 char *file_get_contents(const char *filepath) {
+  // Check the pointer at entry, before opening anything: a NULL filepath
+  // would reach fopen, which is undefined behavior.
+  if (filepath == NULL) {
+    fprintf(stderr, "Error: The filepath pointer is NULL.\n");
+    return NULL;
+  }
   // Try to open the file.
   FILE *stream = fopen(filepath, "rb");
   if (stream == NULL) {

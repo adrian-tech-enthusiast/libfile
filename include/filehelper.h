@@ -16,6 +16,9 @@
 /**
  * Reads entire file into a string.
  *
+ * A NULL filepath is a failure: the function returns NULL without opening
+ * any file.
+ *
  * @param const char* filepath
  *   The path to the file to read.
  *
@@ -31,6 +34,9 @@ char *file_get_contents(const char *filepath);
 
 /**
  * Write data to a file.
+ *
+ * A NULL filepath or data is a failure: the function returns WRITE_FAILURE
+ * without opening any file, so no file is created or truncated.
  *
  * @param const char* filepath
  *   The path to the file where to write the data.

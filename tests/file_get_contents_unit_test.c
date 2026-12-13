@@ -76,5 +76,15 @@ int run_file_get_contents_unit_tests() {
   // Print success message.
   printf("[Passed] file_get_contents fails on a directory.\n");
 
+  // A NULL filepath must fail at entry, before the file is opened.
+  char *null_path_contents = file_get_contents(NULL);
+  if (null_path_contents != NULL) {
+    printf("[Failed] file_get_contents did not fail on a NULL filepath.\n");
+    free(null_path_contents);
+    return READ_FAILURE;
+  }
+  // Print success message.
+  printf("[Passed] file_get_contents fails on a NULL filepath.\n");
+
   return READ_SUCCESS;
 }
