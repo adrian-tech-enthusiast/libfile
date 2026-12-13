@@ -34,12 +34,12 @@ char *file_get_contents(const char *filepath);
  *
  * @param const char* filepath
  *   The path to the file where to write the data.
- * @param char* data
+ * @param const char* data
  *   The data to write to the file.
  *
  * @return int
  *   Returns WRITE_SUCCESS if the operation succeeded, or WRITE_FAILURE on failure.
  */
-int file_put_contents(const char *filepath, char *data);
+int file_put_contents(const char *filepath, const char *data);
 
 #endif /* FILE_PUT_CONTENTS_H */

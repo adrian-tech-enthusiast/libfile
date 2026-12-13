@@ -5,7 +5,7 @@
 /**
  * {@inheritdoc}
  */
-int file_put_contents(const char *filepath, char *data) {
+int file_put_contents(const char *filepath, const char *data) {
   // Try to open the file.
   FILE *stream = fopen(filepath, "w");
   if (stream == NULL) {
