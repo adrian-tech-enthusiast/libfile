@@ -22,6 +22,14 @@
 # - clean_project_precompiled_headers: Cleans precompiled header files from the project directories.
 # - ensure_sudo: Ensures the script or function is run with sudo privileges.
 
+# Settings.
+MARCH=${MARCH:-native};   # The gcc -march target; the release workflow sets x86-64-v2.
+# The family's gcc warning flags: the one set the family's libraries share,
+# on top of the -Wall -Werror -pedantic-errors that every compile already
+# uses. Both compile lines below add them through this variable, so the two
+# lines never drift apart.
+FAMILY_WARNING_FLAGS='-Wextra -Werror=return-mismatch -Werror=int-conversion -Werror=implicit-function-declaration -Werror=incompatible-pointer-types -Wconversion -Wdouble-promotion -Wformat=2 -Wformat-overflow=2 -Wformat-truncation=2 -Wwrite-strings -Wcast-qual -Wmissing-prototypes -Wmissing-declarations -Wstrict-prototypes -Wold-style-definition -Wshadow -Wnull-dereference -Wcast-align=strict -Wpointer-arith -Wundef -Wvla -Walloca -Wredundant-decls -Wjump-misses-init -Wlogical-op -Wduplicated-cond -Wduplicated-branches -Winit-self -Warray-bounds=2 -Wshift-overflow=2 -Wstringop-overflow=4 -Wbad-function-cast -Wnested-externs';
+
 # Function to get the list of code files to compile.
 #
 # Arguments:
@@ -79,7 +87,7 @@ build_app() {
   cd "$build_path" || exit;
 
   # Compile the given files.
-  gcc -O3 -march=native -g -fpic -save-temps -Wall -Werror -pedantic-errors -o "$app_name" $files_to_compile $dependencies;
+  gcc -O3 -march="$MARCH" -ffp-contract=off -g -fpic -save-temps -Wall -Werror -pedantic-errors $FAMILY_WARNING_FLAGS -o "$app_name" $files_to_compile $dependencies;
   if [ $? -ne 0 ]; then
     echo "Compile Failed!";
     exit 1;
@@ -127,7 +135,7 @@ create_libraries() {
   cd "$build_path" || exit;
 
   # Build the objects for the library.
-  gcc -O3 -shared -march=native -g -fpic -save-temps -Wall -Werror -pedantic-errors $files_to_compile $dependencies;
+  gcc -O3 -shared -march="$MARCH" -ffp-contract=off -g -fpic -save-temps -Wall -Werror -pedantic-errors $FAMILY_WARNING_FLAGS $files_to_compile $dependencies;
   if [ $? -ne 0 ]; then
     echo "Compile Failed!";
     exit 1;
