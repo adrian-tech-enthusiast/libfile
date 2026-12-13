@@ -6,6 +6,13 @@
  * {@inheritdoc}
  */
 int file_put_contents(const char *filepath, const char *data) {
+  // Check the pointers at entry, before opening anything: a NULL filepath
+  // would reach fopen and a NULL data would reach fputs, which is undefined
+  // behavior. Fail without creating or truncating any file.
+  if (filepath == NULL || data == NULL) {
+    fprintf(stderr, "Error: The filepath or the data pointer is NULL.\n");
+    return WRITE_FAILURE;
+  }
   // Try to open the file.
   FILE *stream = fopen(filepath, "w");
   if (stream == NULL) {
