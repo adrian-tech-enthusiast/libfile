@@ -23,6 +23,7 @@
 # - ensure_sudo: Ensures the script or function is run with sudo privileges.
 
 # Settings.
+MARCH=${MARCH:-native};   # The gcc -march target; the release workflow sets x86-64-v2.
 # The family's gcc warning flags: the one set the family's libraries share,
 # on top of the -Wall -Werror -pedantic-errors that every compile already
 # uses. Both compile lines below add them through this variable, so the two
@@ -86,7 +87,7 @@ build_app() {
   cd "$build_path" || exit;
 
   # Compile the given files.
-  gcc -O3 -march=native -ffp-contract=off -g -fpic -save-temps -Wall -Werror -pedantic-errors $FAMILY_WARNING_FLAGS -o "$app_name" $files_to_compile $dependencies;
+  gcc -O3 -march="$MARCH" -ffp-contract=off -g -fpic -save-temps -Wall -Werror -pedantic-errors $FAMILY_WARNING_FLAGS -o "$app_name" $files_to_compile $dependencies;
   if [ $? -ne 0 ]; then
     echo "Compile Failed!";
     exit 1;
@@ -134,7 +135,7 @@ create_libraries() {
   cd "$build_path" || exit;
 
   # Build the objects for the library.
-  gcc -O3 -shared -march=native -ffp-contract=off -g -fpic -save-temps -Wall -Werror -pedantic-errors $FAMILY_WARNING_FLAGS $files_to_compile $dependencies;
+  gcc -O3 -shared -march="$MARCH" -ffp-contract=off -g -fpic -save-temps -Wall -Werror -pedantic-errors $FAMILY_WARNING_FLAGS $files_to_compile $dependencies;
   if [ $? -ne 0 ]; then
     echo "Compile Failed!";
     exit 1;
