@@ -6,15 +6,10 @@
 /**
  * Main Unit Testing controller function.
  *
- * @param int argc
- *   The number of arguments passed by the user in the command line.
- * @param array argv
- *   Array of char, the arguments names.
- *
  * @return int
  *   The constant that represent the exit status.
  */
-int main(int argc, char const *argv[]) {
+int main(void) {
   if (run_file_get_contents_unit_tests() == READ_FAILURE) {
     // Unit tests failed.
     return EXIT_FAILURE;
