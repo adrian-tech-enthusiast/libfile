@@ -50,11 +50,6 @@ TEST_BUILD_PATH="$BASE_BUILD_PATH/test";
 BIN_PATH="$PROJECT_PATH/bin";
 APP_NAME="$BASE_NAME.app";
 
-# Ensure that library dependencies are installed on the local system.
-if ! [ -f /usr/local/lib/libstr.so ] || ! [ -f /usr/local/lib/libfile.so ]; then
-  sudo "$SCRIPT_DIR/install_from_remote.sh";
-fi
-
 # Clean up build directory before start the build.
 clean_directory "$BASE_BUILD_PATH";
 
