@@ -25,7 +25,10 @@ char *file_get_contents(const char *filepath) {
   // reported length is not a file length: check the file type before
   // measuring the stream.
   struct stat path_status;
-  if (fstat(fileno(stream), &path_status) != 0) {
+  // The stream's file descriptor, which fstat reads the type from; on a bad
+  // stream it is -1, and fstat then fails below.
+  int descriptor = fileno(stream);
+  if (fstat(descriptor, &path_status) != 0) {
     fclose(stream);
     perror("It was not possible to check the type of the given file");
     return NULL;
