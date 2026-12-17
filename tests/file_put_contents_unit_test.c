@@ -6,9 +6,17 @@
 #include "file_put_contents_unit_test.h"
 
 /**
- * {@inheritdoc}
+ * Checks that file_put_contents writes constant data.
+ *
+ * The README's first example writes a string literal through a
+ * const char * pointer: file_put_contents only reads the data, so the
+ * test writes one the same way. The content is read back to verify the
+ * write operation.
+ *
+ * @return int
+ *   Returns WRITE_SUCCESS if the written content matches, otherwise WRITE_FAILURE.
  */
-int run_file_put_contents_unit_tests() {
+static int check_writes_constant_data(void) {
   // The README's first example writes a string literal through a
   // const char * pointer: file_put_contents only reads the data, so the
   // test writes one the same way.
@@ -34,7 +42,19 @@ int run_file_put_contents_unit_tests() {
   printf("[Passed] file_put_contents writes constant data.\n");
   // Free the memory.
   free(literal_read_back);
+  return WRITE_SUCCESS;
+}
 
+/**
+ * Checks that file_put_contents writes content.
+ *
+ * Writes content to the plain text file and reads it back to verify the
+ * write operation.
+ *
+ * @return int
+ *   Returns WRITE_SUCCESS if the written content matches, otherwise WRITE_FAILURE.
+ */
+static int check_writes_content(void) {
   // Define the expected file content.
   char expected_content[] = "test file content";
   // Write content to the plain text file.
@@ -58,16 +78,42 @@ int run_file_put_contents_unit_tests() {
   printf("[Passed] file_put_contents.\n");
   // Clean up and return success.
   free(file_content);
+  return WRITE_SUCCESS;
+}
 
+/**
+ * Checks that file_put_contents fails on a NULL filepath.
+ *
+ * A NULL filepath must fail at entry, before the file is opened: NULL
+ * cannot name a file, so only the return value is checked.
+ *
+ * @return int
+ *   Returns WRITE_SUCCESS if the write fails, otherwise WRITE_FAILURE.
+ */
+static int check_fails_on_a_null_filepath(void) {
   // A NULL filepath must fail at entry, before the file is opened: NULL
   // cannot name a file, so only the return value is checked.
+  const char *literal_content = "constant literal content";
   if (file_put_contents(NULL, literal_content) != WRITE_FAILURE) {
     printf("[Failed] file_put_contents did not fail on a NULL filepath.\n");
     return WRITE_FAILURE;
   }
   // Print success message.
   printf("[Passed] file_put_contents fails on a NULL filepath.\n");
+  return WRITE_SUCCESS;
+}
 
+/**
+ * Checks that file_put_contents fails on NULL data without creating or truncating the file.
+ *
+ * A NULL data pointer must fail at entry, before the file is opened: the
+ * file is not created where none existed, and a file that already exists
+ * keeps its content.
+ *
+ * @return int
+ *   Returns WRITE_SUCCESS if the write fails and no file is created or truncated, otherwise WRITE_FAILURE.
+ */
+static int check_fails_on_null_data(void) {
   // A NULL data pointer must fail at entry, before the file is opened: the
   // file is not created where none existed.
   const char *null_data_path = "./tests/test-null-data-file.txt";
@@ -81,7 +127,6 @@ int run_file_put_contents_unit_tests() {
     remove(null_data_path);
     return WRITE_FAILURE;
   }
-
   // The same call must not truncate a file that already exists: write known
   // content, fail the write with NULL data, then read the content back.
   const char *kept_content = "content that must survive";
@@ -111,17 +156,42 @@ int run_file_put_contents_unit_tests() {
   // Clean up and return success.
   free(survived_content);
   remove(null_data_path);
+  return WRITE_SUCCESS;
+}
 
+/**
+ * Checks that file_put_contents fails when the directory doesn't exist.
+ *
+ * Writing into a directory that doesn't exist must fail: fopen cannot
+ * open a file under a missing directory.
+ *
+ * @return int
+ *   Returns WRITE_SUCCESS if the write fails, otherwise WRITE_FAILURE.
+ */
+static int check_fails_when_the_directory_does_not_exist(void) {
   // Writing into a directory that doesn't exist must fail: fopen cannot open
   // a file under a missing directory.
   const char *missing_directory_path = "./tests/test-missing-directory/file.txt";
+  const char *literal_content = "constant literal content";
   if (file_put_contents(missing_directory_path, literal_content) != WRITE_FAILURE) {
     printf("[Failed] file_put_contents did not fail when the directory doesn't exist.\n");
     return WRITE_FAILURE;
   }
   // Print success message.
   printf("[Passed] file_put_contents fails when the directory doesn't exist.\n");
+  return WRITE_SUCCESS;
+}
 
+/**
+ * Checks that file_put_contents writes an empty string into an empty file.
+ *
+ * Writing an empty string must create an empty file, not fail: the file
+ * exists where none existed and reads back as an empty string.
+ *
+ * @return int
+ *   Returns WRITE_SUCCESS if the file is created and empty, otherwise WRITE_FAILURE.
+ */
+static int check_writes_an_empty_string_into_an_empty_file(void) {
   // Writing an empty string must create an empty file, not fail.
   const char *empty_content_path = "./tests/test-empty-content-file.txt";
   remove(empty_content_path);
@@ -152,7 +222,19 @@ int run_file_put_contents_unit_tests() {
   // Clean up the file the test created.
   free(empty_content_read_back);
   remove(empty_content_path);
+  return WRITE_SUCCESS;
+}
 
+/**
+ * Checks that file_put_contents and file_get_contents round-trip a large file.
+ *
+ * Writing then reading a 1 MiB file must return the same bytes: a round
+ * trip at a size a fixed-buffer implementation would truncate.
+ *
+ * @return int
+ *   Returns WRITE_SUCCESS if every byte comes back equal, otherwise WRITE_FAILURE.
+ */
+static int check_round_trips_a_large_file(void) {
   // Writing then reading a 1 MiB file must return the same bytes: a round trip
   // at a size a fixed-buffer implementation would truncate.
   const size_t large_content_size = 1024 * 1024;
@@ -198,6 +280,35 @@ int run_file_put_contents_unit_tests() {
   free(large_content);
   free(large_content_read_back);
   remove(large_content_path);
+  return WRITE_SUCCESS;
+}
 
+/**
+ * {@inheritdoc}
+ */
+int run_file_put_contents_unit_tests() {
+  // Each check covers one behaviour of file_put_contents; the first failure
+  // ends the run, in the order the behaviours are checked.
+  if (check_writes_constant_data() == WRITE_FAILURE) {
+    return WRITE_FAILURE;
+  }
+  if (check_writes_content() == WRITE_FAILURE) {
+    return WRITE_FAILURE;
+  }
+  if (check_fails_on_a_null_filepath() == WRITE_FAILURE) {
+    return WRITE_FAILURE;
+  }
+  if (check_fails_on_null_data() == WRITE_FAILURE) {
+    return WRITE_FAILURE;
+  }
+  if (check_fails_when_the_directory_does_not_exist() == WRITE_FAILURE) {
+    return WRITE_FAILURE;
+  }
+  if (check_writes_an_empty_string_into_an_empty_file() == WRITE_FAILURE) {
+    return WRITE_FAILURE;
+  }
+  if (check_round_trips_a_large_file() == WRITE_FAILURE) {
+    return WRITE_FAILURE;
+  }
   return WRITE_SUCCESS;
 }
