@@ -27,13 +27,13 @@ its [official Github repository](https://github.com/adrian-tech-enthusiast/libfi
 
 First, confirm the latest version available in
 their [releases page](https://github.com/adrian-tech-enthusiast/libfile/releases). At the time of this writing,
-the most current stable version is `1.0.2`.
+the most current stable version is `1.1.0`.
 
-1. The following command will download the `1.0.2` release and save the shared library file at
+1. The following command will download the `1.1.0` release and save the shared library file at
    /usr/local/lib/libfile.so, which will make this library globally accessible to clients:
 
     ```bash
-    sudo curl -L "https://github.com/adrian-tech-enthusiast/libfile/releases/download/v1.0.2/libfile.so" -o /usr/local/lib/libfile.so
+    sudo curl -L "https://github.com/adrian-tech-enthusiast/libfile/releases/download/v1.1.0/libfile.so" -o /usr/local/lib/libfile.so
     ```
 
 2. Next, We need to tell the loader it is available for use, so let us update the cache, invoke the `ldconfig` utility,
@@ -55,7 +55,7 @@ the most current stable version is `1.0.2`.
    Typical locations are `/usr/include` and `/usr/local/include`;
 
     ```bash
-    sudo curl -L "https://raw.githubusercontent.com/adrian-tech-enthusiast/libfile/v1.0.2/include/filehelper.h" -o /usr/local/include/filehelper.h;
+    sudo curl -L "https://raw.githubusercontent.com/adrian-tech-enthusiast/libfile/v1.1.0/include/filehelper.h" -o /usr/local/include/filehelper.h;
     ```
 
    This allows the library header file to be included in your C project as follows:
