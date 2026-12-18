@@ -21,12 +21,21 @@ int file_put_contents(const char *filepath, const char *data) {
   }
   // Write data to the file.
   if (fputs(data, stream) == EOF) {
-    fclose(stream);
+    // Report the write's own error before the close: fclose can set errno,
+    // so the message after it would name the close instead of the write.
+    // The close's result is not checked: the write error is reported and
+    // the function fails either way.
     perror("Error writing to file");
+    fclose(stream);
     return WRITE_FAILURE;
   }
-  // Close the file stream.
-  fclose(stream);
+  // Close the file stream: the stream writes its buffered data when it
+  // closes, so the close can fail where the write did, on a full disk for
+  // example. A failed close leaves the file incomplete and must fail.
+  if (fclose(stream) != 0) {
+    perror("Error closing the file");
+    return WRITE_FAILURE;
+  }
   // Returns a successful exit code.
   return WRITE_SUCCESS;
 }

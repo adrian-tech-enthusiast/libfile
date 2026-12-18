@@ -307,6 +307,42 @@ static int check_round_trips_a_large_file(void) {
 }
 
 /**
+ * Checks that file_put_contents fails when the write fails at close.
+ *
+ * A stream writes its buffered data when it closes, so a write can fail
+ * only at the close: on a full disk, for example. /dev/full is a device
+ * where every write fails, and the write of "data" to it fails at the
+ * close, because fputs only fills the stream's buffer. The call must
+ * return WRITE_FAILURE.
+ *
+ * @return int
+ *   Returns WRITE_SUCCESS if the write fails, otherwise WRITE_FAILURE.
+ */
+static int check_fails_when_the_write_fails_at_close(void) {
+  // Open /dev/full for writing to check that the device is there: where it
+  // cannot be opened, the check prints that it was skipped and passes.
+  const char *full_device_path = "/dev/full";
+  FILE *full_device_stream = fopen(full_device_path, "w");
+  if (full_device_stream == NULL) {
+    printf("[Passed] file_put_contents test skipped: /dev/full could not be opened for writing.\n");
+    return WRITE_SUCCESS;
+  }
+  // The stream was never written to, so it holds no buffered data and
+  // nothing flushes at this close: its result cannot fail.
+  fclose(full_device_stream);
+  // Writing "data" to /dev/full must fail: the device refuses every write,
+  // and the buffered data is refused when the stream flushes it at the
+  // close, which file_put_contents must check.
+  if (file_put_contents(full_device_path, "data") != WRITE_FAILURE) {
+    printf("[Failed] file_put_contents did not fail when the write fails at close.\n");
+    return WRITE_FAILURE;
+  }
+  // Print success message.
+  printf("[Passed] file_put_contents fails when the write fails at close.\n");
+  return WRITE_SUCCESS;
+}
+
+/**
  * {@inheritdoc}
  */
 int run_file_put_contents_unit_tests(void) {
@@ -331,6 +367,9 @@ int run_file_put_contents_unit_tests(void) {
     return WRITE_FAILURE;
   }
   if (check_round_trips_a_large_file() == WRITE_FAILURE) {
+    return WRITE_FAILURE;
+  }
+  if (check_fails_when_the_write_fails_at_close() == WRITE_FAILURE) {
     return WRITE_FAILURE;
   }
   return WRITE_SUCCESS;
