@@ -1,9 +1,6 @@
-// This file calls the POSIX functions pipe, write and close.
-#define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 #include "../include/filehelper.h"
 #include "file_get_contents_unit_test.h"
 
@@ -40,52 +37,104 @@ static int check_reads_a_regular_file(void) {
 }
 
 /**
- * Checks that file_get_contents fails on a pipe.
+ * Writes a fixture file from a content buffer.
  *
- * Creates a pipe, fills it and closes the write end: a stream that can't
- * seek. Reading the pipe through /dev/fd must fail, with no read past an
- * allocated block.
+ * Creates the file and writes content_size bytes from the buffer with
+ * plain stdio: the read tests build their fixtures with plain stdio, so
+ * they must not depend on the write path.
+ *
+ * @param const char* filepath
+ *   The path of the file to create.
+ * @param const char* content
+ *   The bytes to write into the file.
+ * @param size_t content_size
+ *   The number of bytes to write.
  *
  * @return int
- *   Returns READ_SUCCESS if the read fails, otherwise READ_FAILURE.
+ *   Returns READ_SUCCESS if the file holds every byte, otherwise READ_FAILURE; the failure is reported to stderr.
  */
-static int check_fails_on_a_pipe(void) {
-  // Create a pipe, fill it and close the write end: a stream that can't seek.
-  int pipe_fds[2];
-  if (pipe(pipe_fds) != 0) {
-    perror("Error creating the pipe for the test");
+static int write_fixture_file(const char *filepath, const char *content, size_t content_size) {
+  // Write the content with plain stdio.
+  FILE *fixture_stream = fopen(filepath, "wb");
+  if (fixture_stream == NULL) {
+    perror("Error creating the fixture file for the test");
     return READ_FAILURE;
   }
-  const char pipe_message[] = "hello world";
-  size_t pipe_message_length = strlen(pipe_message);
-  ssize_t bytes_written = write(pipe_fds[1], pipe_message, pipe_message_length);
-  if (bytes_written < 0) {
-    perror("Error writing into the pipe for the test");
-    close(pipe_fds[0]);
-    close(pipe_fds[1]);
+  size_t bytes_written = fwrite(content, sizeof(char), content_size, fixture_stream);
+  if (bytes_written != content_size) {
+    perror("Error writing the fixture file for the test");
+    fclose(fixture_stream);
     return READ_FAILURE;
   }
-  // Close the write end so the pipe reaches its end.
-  if (close(pipe_fds[1]) != 0) {
-    perror("Error closing the write end of the test pipe");
-    close(pipe_fds[0]);
+  if (fclose(fixture_stream) != 0) {
+    perror("Error closing the fixture file for the test");
     return READ_FAILURE;
   }
-  // Build the path of the pipe's read end through /dev/fd.
-  char pipe_path[64];
-  snprintf(pipe_path, sizeof(pipe_path), "/dev/fd/%d", pipe_fds[0]);
-  // Reading the pipe must fail, with no read past an allocated block.
-  char *pipe_contents = file_get_contents(pipe_path);
-  if (close(pipe_fds[0]) != 0) {
-    perror("Error closing the read end of the test pipe");
+  return READ_SUCCESS;
+}
+
+/**
+ * Checks that file_get_contents reads a file larger than one chunk.
+ *
+ * Writes a file of three read chunks plus one byte, with a rotating byte
+ * pattern, and reads it back: every byte must come back whole and exact,
+ * over the chunks the read grows its buffer through.
+ *
+ * @return int
+ *   Returns READ_SUCCESS if the content reads back exact, otherwise READ_FAILURE.
+ */
+static int check_reads_a_file_of_three_chunks_plus_one_byte(void) {
+  // The implementation reads the file in chunks of 4096 bytes; the file is
+  // three chunks plus one byte, so the read must grow its buffer past a
+  // full chunk and still end on the last byte.
+  const size_t read_chunk_size = 4096;
+  const size_t chunk_file_size = 3 * read_chunk_size + 1;
+  const char *chunk_file_path = "./tests/test-chunk-file.txt";
+  remove(chunk_file_path);
+  // Build the content: the bytes 1 to 255 in rotation, so none is a NUL.
+  char *chunk_content = (char *) malloc(chunk_file_size);
+  if (chunk_content == NULL) {
+    perror("Error allocating the chunk content for the test");
+    return READ_FAILURE;
   }
-  if (pipe_contents != NULL) {
-    printf("[Failed] file_get_contents did not fail on a pipe.\n");
-    free(pipe_contents);
+  for (size_t i = 0; i < chunk_file_size; i++) {
+    chunk_content[i] = (char) ((i % 255) + 1);
+  }
+  if (write_fixture_file(chunk_file_path, chunk_content, chunk_file_size) == READ_FAILURE) {
+    free(chunk_content);
+    remove(chunk_file_path);
+    return READ_FAILURE;
+  }
+  // Read the file back: it must come whole and exact.
+  char *chunk_file_contents = file_get_contents(chunk_file_path);
+  if (chunk_file_contents == NULL) {
+    perror("Error reading the chunk file");
+    free(chunk_content);
+    remove(chunk_file_path);
+    return READ_FAILURE;
+  }
+  // Every byte must come back equal.
+  if (memcmp(chunk_file_contents, chunk_content, chunk_file_size) != 0) {
+    printf("[Failed] the chunk file content read back does not match what was written.\n");
+    free(chunk_content);
+    free(chunk_file_contents);
+    remove(chunk_file_path);
+    return READ_FAILURE;
+  }
+  // The string must be terminated right after the full content.
+  if (chunk_file_contents[chunk_file_size] != '\0') {
+    printf("[Failed] file_get_contents did not terminate the chunk file content after its full length.\n");
+    free(chunk_content);
+    free(chunk_file_contents);
+    remove(chunk_file_path);
     return READ_FAILURE;
   }
   // Print success message.
-  printf("[Passed] file_get_contents fails on a pipe.\n");
+  printf("[Passed] file_get_contents reads a file of three chunks plus one byte.\n");
+  // Clean up the file the test created.
+  free(chunk_content);
+  free(chunk_file_contents);
+  remove(chunk_file_path);
   return READ_SUCCESS;
 }
 
@@ -269,7 +318,7 @@ int run_file_get_contents_unit_tests(void) {
   if (check_reads_a_regular_file() == READ_FAILURE) {
     return READ_FAILURE;
   }
-  if (check_fails_on_a_pipe() == READ_FAILURE) {
+  if (check_reads_a_file_of_three_chunks_plus_one_byte() == READ_FAILURE) {
     return READ_FAILURE;
   }
   if (check_fails_on_a_directory() == READ_FAILURE) {
