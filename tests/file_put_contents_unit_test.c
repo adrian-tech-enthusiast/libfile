@@ -1,9 +1,6 @@
-// This file calls the POSIX function access.
-#define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 #include "../include/filehelper.h"
 #include "file_put_contents_unit_test.h"
 
@@ -106,6 +103,30 @@ static int check_fails_on_a_null_filepath(void) {
 }
 
 /**
+ * Checks whether a file exists.
+ *
+ * Opens the file for reading: where it opens, the file exists. Plain C11
+ * has no other way to ask: fopen is the only check it has.
+ *
+ * @param const char* filepath
+ *   The path of the file to check.
+ *
+ * @return int
+ *   Returns 1 if the file exists, otherwise 0.
+ */
+static int file_exists(const char *filepath) {
+  // Open the file for reading: where it opens, the file exists.
+  FILE *existence_stream = fopen(filepath, "rb");
+  if (existence_stream == NULL) {
+    return 0;
+  }
+  // The close cannot fail on a stream opened for reading only, and its
+  // result would not change whether the file exists.
+  fclose(existence_stream);
+  return 1;
+}
+
+/**
  * Checks that file_put_contents fails on NULL data without creating or truncating the file.
  *
  * A NULL data pointer must fail at entry, before the file is opened: the
@@ -124,7 +145,7 @@ static int check_fails_on_null_data(void) {
     printf("[Failed] file_put_contents did not fail on NULL data.\n");
     return WRITE_FAILURE;
   }
-  if (access(null_data_path, F_OK) == 0) {
+  if (file_exists(null_data_path) != 0) {
     printf("[Failed] file_put_contents created the file for NULL data.\n");
     remove(null_data_path);
     return WRITE_FAILURE;
@@ -202,7 +223,7 @@ static int check_writes_an_empty_string_into_an_empty_file(void) {
     return WRITE_FAILURE;
   }
   // The file must exist where none existed.
-  if (access(empty_content_path, F_OK) != 0) {
+  if (file_exists(empty_content_path) == 0) {
     printf("[Failed] file_put_contents did not create the file for an empty string.\n");
     return WRITE_FAILURE;
   }
