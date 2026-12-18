@@ -286,7 +286,7 @@ static int check_round_trips_a_large_file(void) {
 /**
  * {@inheritdoc}
  */
-int run_file_put_contents_unit_tests() {
+int run_file_put_contents_unit_tests(void) {
   // Each check covers one behaviour of file_put_contents; the first failure
   // ends the run, in the order the behaviours are checked.
   if (check_writes_constant_data() == WRITE_FAILURE) {

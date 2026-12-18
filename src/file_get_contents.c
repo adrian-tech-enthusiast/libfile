@@ -1,3 +1,5 @@
+// This file calls the POSIX functions fileno and fstat.
+#define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
 #include "../include/filehelper.h"

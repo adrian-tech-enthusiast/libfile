@@ -261,7 +261,7 @@ static int check_returns_the_full_content_of_a_file_with_an_embedded_nul(void) {
 /**
  * {@inheritdoc}
  */
-int run_file_get_contents_unit_tests() {
+int run_file_get_contents_unit_tests(void) {
   // Each check covers one behaviour of file_get_contents; the first failure
   // ends the run, in the order the behaviours are checked.
   if (check_reads_a_regular_file() == READ_FAILURE) {
