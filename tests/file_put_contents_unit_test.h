@@ -7,6 +7,6 @@
  * @return int
  *   The constant that represents the test exit status.
  */
-int run_file_put_contents_unit_tests();
+int run_file_put_contents_unit_tests(void);
 
 #endif
