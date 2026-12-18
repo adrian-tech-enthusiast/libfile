@@ -87,8 +87,8 @@ static char *read_file_contents(FILE *stream) {
     // A stream error fails the read: a directory fails here, where the
     // first read of it errors.
     if (ferror(stream) != 0) {
-      free(buffer);
       perror("Failed to read the given file");
+      free(buffer);
       return NULL;
     }
     // A short read means the stream reached its end.
