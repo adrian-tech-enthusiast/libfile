@@ -1,107 +1,104 @@
-// This file calls the POSIX functions fileno and fstat.
-#define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include "../include/filehelper.h"
-#include <string.h>
-#include <errno.h>
-#include <sys/stat.h>
+
+// The size of the chunks the file is read in, in bytes. 4096 is the size
+// of one memory page, the conventional size of an I/O buffer.
+static const size_t read_chunk_size = 4096;
 
 /**
- * Checks that the open stream's file can be read: it must not be a directory.
+ * Grows the contents buffer to hold twice as much.
  *
- * A directory opens like a file but has no contents to read, and its
- * reported length is not a file length, so the type is checked before the
- * stream is measured. The stream stays open: the caller closes it.
+ * Reallocates the buffer to twice its capacity, so the read can continue
+ * past a full buffer. The new block is checked before the old one is
+ * replaced: a failed realloc must not lose the block. The capacity is
+ * checked against SIZE_MAX before doubling: a capacity over SIZE_MAX / 2
+ * would overflow size_t when doubled, and a file that large cannot be
+ * held in memory, so the growth fails.
  *
- * @param FILE *stream
- *   The open file stream whose file type to check.
+ * @param char **buffer
+ *   The address of the contents buffer; on success it points to the grown block.
+ * @param size_t *capacity
+ *   The address of the buffer's capacity in bytes; on success it holds the new capacity.
  *
  * @return int
- *   Returns 0 if the file can be read, otherwise 1; the failure is reported to stderr.
+ *   Returns 0 on success, otherwise 1; the failure is reported to stderr.
  */
-static int check_file_type(FILE *stream) {
-  struct stat path_status;
-  // The stream's file descriptor, which fstat reads the type from; on a bad
-  // stream it is -1, and fstat then fails below.
-  int descriptor = fileno(stream);
-  if (fstat(descriptor, &path_status) != 0) {
-    perror("It was not possible to check the type of the given file");
+static int grow_contents_buffer(char **buffer, size_t *capacity) {
+  size_t current_capacity = *capacity;
+  // The largest capacity whose double still fits in size_t: a capacity
+  // over it would overflow when doubled, and the growth then fails.
+  size_t largest_capacity = SIZE_MAX / 2;
+  if (current_capacity > largest_capacity) {
+    fprintf(stderr, "Error: The given file is too large to read.\n");
     return 1;
   }
-  if (S_ISDIR(path_status.st_mode)) {
-    fprintf(stderr, "The given filepath is a directory.\n");
+  size_t next_capacity = current_capacity * 2;
+  // Reallocate through a new pointer: a failed realloc must not lose the block.
+  char *next_buffer = (char *) realloc(*buffer, next_capacity);
+  if (next_buffer == NULL) {
+    perror("Failed to allocate memory for the given file");
     return 1;
   }
+  *buffer = next_buffer;
+  *capacity = next_capacity;
   return 0;
 }
 
 /**
- * Measures the open stream's file length.
+ * Reads the whole open stream into a new string.
  *
- * Moves the file pointer to the end of the file and reads its position,
- * which is the file length. On a stream that can't seek, such as a pipe,
- * the move fails. The stream stays open: the caller closes it.
- *
- * @param FILE *stream
- *   The open file stream to measure.
- *
- * @return long
- *   The file length in bytes, or -1 on failure; the failure is reported to stderr.
- */
-static long get_file_length(FILE *stream) {
-  // Moves file pointer position to the end of file. On a stream that can't
-  // seek, such as a pipe, this fails.
-  if (fseek(stream, 0, SEEK_END) != 0) {
-    perror("It was not possible to move the file pointer to the end of the file");
-    return -1;
-  }
-  // Get the file length.
-  long file_length = ftell(stream);
-  if (file_length < 0) {
-    perror("It was not possible to get the file length");
-    return -1;
-  }
-  return file_length;
-}
-
-/**
- * Reads the open stream's file into a new string.
- *
- * Moves the file pointer back to the beginning of the file, allocates a
- * string for the file contents plus its terminator, reads the file into it
- * and terminates it. The stream stays open: the caller closes it.
+ * Reads the stream chunk by chunk with fread, doubling the buffer as the
+ * chunks fill it, until the stream reaches its end, and then terminates
+ * the string. The stream is never moved: a stream that can't seek, such
+ * as a pipe, reads like any file. Where fopen opens a directory, the
+ * first read fails with a stream error, and the function fails. The
+ * stream stays open: the caller closes it.
  *
  * @param FILE *stream
  *   The open file stream to read.
- * @param size_t size
- *   The number of bytes to read, the file length.
  *
  * @return char*
  *   A dynamically allocated string containing the read data, or NULL on failure; the failure is reported to stderr.
  */
-static char *read_file_contents(FILE *stream, size_t size) {
-  // Moves file pointer position back to the beginning of the file.
-  if (fseek(stream, 0, SEEK_SET) != 0) {
-    perror("It was not possible to move the file pointer to the beginning of the file");
-    return NULL;
-  }
-  // Creates the string for the file contents.
-  char *buffer = (char *)malloc(sizeof(char) * (size + 1));
+static char *read_file_contents(FILE *stream) {
+  // The buffer starts with one chunk of room for the file contents.
+  size_t capacity = read_chunk_size;
+  char *buffer = (char *) malloc(capacity);
   if (buffer == NULL) {
     perror("Failed to allocate memory for the given file");
     return NULL;
   }
-  // Set the contents of the string. A short read or a stream error both
-  // fail: the stream can report an error instead of the data.
-  size_t bytes_read = fread(buffer, sizeof(char), size, stream);
-  if (bytes_read != size || ferror(stream) != 0) {
-    free(buffer);
-    perror("Failed to read the given file");
-    return NULL;
+  // Read chunk after chunk until the stream reaches its end.
+  size_t contents_length = 0;
+  for (;;) {
+    // A full buffer has no room left: grow it before the next read.
+    if (contents_length == capacity) {
+      if (grow_contents_buffer(&buffer, &capacity) != 0) {
+        free(buffer);
+        return NULL;
+      }
+    }
+    // Read what the room left in the buffer can hold.
+    size_t room_left = capacity - contents_length;
+    size_t bytes_read = fread(buffer + contents_length, sizeof(char), room_left, stream);
+    contents_length += bytes_read;
+    // A stream error fails the read: a directory fails here, where the
+    // first read of it errors.
+    if (ferror(stream) != 0) {
+      free(buffer);
+      perror("Failed to read the given file");
+      return NULL;
+    }
+    // A short read means the stream reached its end.
+    if (bytes_read < room_left) {
+      break;
+    }
   }
-  // Add end of character symbol.
-  buffer[size] = '\0';
+  // Terminate the string right after the contents: the loop ends on a
+  // short read, so the buffer holds room for the terminator.
+  buffer[contents_length] = '\0';
   return buffer;
 }
 
@@ -121,23 +118,10 @@ char *file_get_contents(const char *filepath) {
     perror("It was not possible to open the given filepath");
     return NULL;
   }
-  // Check the file type before measuring the stream.
-  if (check_file_type(stream) != 0) {
-    fclose(stream);
-    return NULL;
-  }
-  // Get the file length.
-  long file_length = get_file_length(stream);
-  if (file_length < 0) {
-    fclose(stream);
-    return NULL;
-  }
-  // The length is checked, so it converts safely to size_t.
-  size_t size = (size_t) file_length;
-  // Read the contents into a new string.
-  char *buffer = read_file_contents(stream, size);
+  // Read the whole stream into a new string.
+  char *contents = read_file_contents(stream);
   // Close the file stream.
   fclose(stream);
   // Return the read data.
-  return buffer;
+  return contents;
 }
