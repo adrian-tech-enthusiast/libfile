@@ -6,9 +6,15 @@
 #include "file_get_contents_unit_test.h"
 
 /**
- * {@inheritdoc}
+ * Checks that file_get_contents reads a regular file whole.
+ *
+ * Reads the plain text file and compares its content with the expected
+ * content.
+ *
+ * @return int
+ *   Returns READ_SUCCESS if the file content matches, otherwise READ_FAILURE.
  */
-int run_file_get_contents_unit_tests() {
+static int check_reads_a_regular_file(void) {
   // Define the expected file content.
   const char expected_content[] = "test file content";
   // Read the plain text file content.
@@ -28,7 +34,20 @@ int run_file_get_contents_unit_tests() {
   printf("[Passed] file_get_contents reads a regular file.\n");
   // Free the memory.
   free(file_content);
+  return READ_SUCCESS;
+}
 
+/**
+ * Checks that file_get_contents fails on a pipe.
+ *
+ * Creates a pipe, fills it and closes the write end: a stream that can't
+ * seek. Reading the pipe through /dev/fd must fail, with no read past an
+ * allocated block.
+ *
+ * @return int
+ *   Returns READ_SUCCESS if the read fails, otherwise READ_FAILURE.
+ */
+static int check_fails_on_a_pipe(void) {
   // Create a pipe, fill it and close the write end: a stream that can't seek.
   int pipe_fds[2];
   if (pipe(pipe_fds) != 0) {
@@ -65,7 +84,18 @@ int run_file_get_contents_unit_tests() {
   }
   // Print success message.
   printf("[Passed] file_get_contents fails on a pipe.\n");
+  return READ_SUCCESS;
+}
 
+/**
+ * Checks that file_get_contents fails on a directory.
+ *
+ * Reading a directory must fail, not return an empty string.
+ *
+ * @return int
+ *   Returns READ_SUCCESS if the read fails, otherwise READ_FAILURE.
+ */
+static int check_fails_on_a_directory(void) {
   // Reading a directory must fail, not return an empty string.
   char *directory_contents = file_get_contents(".");
   if (directory_contents != NULL) {
@@ -75,7 +105,18 @@ int run_file_get_contents_unit_tests() {
   }
   // Print success message.
   printf("[Passed] file_get_contents fails on a directory.\n");
+  return READ_SUCCESS;
+}
 
+/**
+ * Checks that file_get_contents fails on a NULL filepath.
+ *
+ * A NULL filepath must fail at entry, before the file is opened.
+ *
+ * @return int
+ *   Returns READ_SUCCESS if the read fails, otherwise READ_FAILURE.
+ */
+static int check_fails_on_a_null_filepath(void) {
   // A NULL filepath must fail at entry, before the file is opened.
   char *null_path_contents = file_get_contents(NULL);
   if (null_path_contents != NULL) {
@@ -85,7 +126,19 @@ int run_file_get_contents_unit_tests() {
   }
   // Print success message.
   printf("[Passed] file_get_contents fails on a NULL filepath.\n");
+  return READ_SUCCESS;
+}
 
+/**
+ * Checks that file_get_contents fails on a missing file.
+ *
+ * Reading a file that doesn't exist must fail with NULL, not with an
+ * empty string that a caller could mistake for a real empty file.
+ *
+ * @return int
+ *   Returns READ_SUCCESS if the read fails, otherwise READ_FAILURE.
+ */
+static int check_fails_on_a_missing_file(void) {
   // Reading a file that doesn't exist must fail with NULL, not with an
   // empty string that a caller could mistake for a real empty file.
   const char *missing_file_path = "./tests/test-missing-file.txt";
@@ -98,7 +151,18 @@ int run_file_get_contents_unit_tests() {
   }
   // Print success message.
   printf("[Passed] file_get_contents fails on a missing file.\n");
+  return READ_SUCCESS;
+}
 
+/**
+ * Checks that file_get_contents returns an empty string for an empty file.
+ *
+ * Reading an empty file must return an empty string, not fail.
+ *
+ * @return int
+ *   Returns READ_SUCCESS if the file reads back as an empty string, otherwise READ_FAILURE.
+ */
+static int check_returns_an_empty_string_for_an_empty_file(void) {
   // Reading an empty file must return an empty string, not fail.
   const char *empty_file_path = "./tests/test-empty-file.txt";
   remove(empty_file_path);
@@ -130,7 +194,19 @@ int run_file_get_contents_unit_tests() {
   // Clean up the file the test created.
   free(empty_file_contents);
   remove(empty_file_path);
+  return READ_SUCCESS;
+}
 
+/**
+ * Checks that file_get_contents returns the full content of a file with an embedded NUL.
+ *
+ * A file with an embedded NUL must be read whole: the check compares the
+ * bytes over the full length, not with strlen, which stops at the NUL.
+ *
+ * @return int
+ *   Returns READ_SUCCESS if every byte comes back, otherwise READ_FAILURE.
+ */
+static int check_returns_the_full_content_of_a_file_with_an_embedded_nul(void) {
   // A file with an embedded NUL must be read whole: the check compares the
   // bytes over the full length, not with strlen, which stops at the NUL.
   const char *nul_file_path = "./tests/test-nul-file.txt";
@@ -179,6 +255,35 @@ int run_file_get_contents_unit_tests() {
   // Clean up the file the test created.
   free(nul_file_contents);
   remove(nul_file_path);
+  return READ_SUCCESS;
+}
 
+/**
+ * {@inheritdoc}
+ */
+int run_file_get_contents_unit_tests() {
+  // Each check covers one behaviour of file_get_contents; the first failure
+  // ends the run, in the order the behaviours are checked.
+  if (check_reads_a_regular_file() == READ_FAILURE) {
+    return READ_FAILURE;
+  }
+  if (check_fails_on_a_pipe() == READ_FAILURE) {
+    return READ_FAILURE;
+  }
+  if (check_fails_on_a_directory() == READ_FAILURE) {
+    return READ_FAILURE;
+  }
+  if (check_fails_on_a_null_filepath() == READ_FAILURE) {
+    return READ_FAILURE;
+  }
+  if (check_fails_on_a_missing_file() == READ_FAILURE) {
+    return READ_FAILURE;
+  }
+  if (check_returns_an_empty_string_for_an_empty_file() == READ_FAILURE) {
+    return READ_FAILURE;
+  }
+  if (check_returns_the_full_content_of_a_file_with_an_embedded_nul() == READ_FAILURE) {
+    return READ_FAILURE;
+  }
   return READ_SUCCESS;
 }
