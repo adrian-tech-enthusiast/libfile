@@ -3,8 +3,10 @@
 #include <stdlib.h>
 #include "../include/filehelper.h"
 
-// The size of the chunks the file is read in, in bytes. 4096 is the size
-// of one memory page, the conventional size of an I/O buffer.
+/**
+ * The size of the chunks the file is read in, in bytes. 4096 is the size
+ * of one memory page, the conventional size of an I/O buffer.
+ */
 static const size_t read_chunk_size = 4096;
 
 /**
