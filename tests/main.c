@@ -1,7 +1,7 @@
 #include <stdlib.h>
 #include "../include/filehelper.h"
-#include "file_get_contents_unit_test.h"
-#include "file_put_contents_unit_test.h"
+#include "file_get_contents_unit_tests.h"
+#include "file_put_contents_unit_tests.h"
 
 /**
  * Main Unit Testing controller function.

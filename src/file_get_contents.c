@@ -36,7 +36,7 @@ static int grow_contents_buffer(char **buffer, size_t *capacity) {
   }
   size_t next_capacity = current_capacity * 2;
   // Reallocate through a new pointer: a failed realloc must not lose the block.
-  char *next_buffer = (char *) realloc(*buffer, next_capacity);
+  char *next_buffer = realloc(*buffer, next_capacity);
   if (next_buffer == NULL) {
     perror("Failed to allocate memory for the given file");
     return 1;
@@ -65,7 +65,7 @@ static int grow_contents_buffer(char **buffer, size_t *capacity) {
 static char *read_file_contents(FILE *stream) {
   // The buffer starts with one chunk of room for the file contents.
   size_t capacity = read_chunk_size;
-  char *buffer = (char *) malloc(capacity);
+  char *buffer = malloc(capacity);
   if (buffer == NULL) {
     perror("Failed to allocate memory for the given file");
     return NULL;
@@ -102,9 +102,7 @@ static char *read_file_contents(FILE *stream) {
   return buffer;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 char *file_get_contents(const char *filepath) {
   // Check the pointer at entry, before opening anything: a NULL filepath
   // would reach fopen, which is undefined behavior.
