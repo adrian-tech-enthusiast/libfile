@@ -10,6 +10,10 @@ Five rules for every AI that works here:
 5. While planning mode is on, change only documents.
 
 ## Build and test
-From the repository's root, `.github/build.sh` builds the library and its test program
-into `bin/`, then runs the tests; CI runs the same script
-(`.github/workflows/unit-tests.yml`).
+From any folder, `.github/build.sh` builds the library and its test program into
+`bin/`, then runs the tests. `.github/build.sh sanitizers`, `valgrind` and `analyzer`
+run the other checks. CI runs all four (`.github/workflows/unit-tests.yml`).
+
+The scripts are shared by the C libraries and come from
+[c-library-ci](https://github.com/adrian-tech-enthusiast/c-library-ci), at the commit `build.sh`
+names. `.github/library.conf` holds what is particular to this library.
