@@ -9,4 +9,4 @@
  */
 int run_file_get_contents_unit_tests(void);
 
-#endif
+#endif // FILE_GET_CONTENTS_UNIT_TESTS_H

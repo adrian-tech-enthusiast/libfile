@@ -1,150 +1,105 @@
-## LibFile: A Lightweight and Easy-to-Use C Library for Common File Operations.
+# libfile
 
-`LibFile` provides easy-to-use helper functions for file operations. This library simplifies the process of reading and writing files in C by offering straightforward functions to write data to a file and read the entire contents of a file into a string.
+A C library with two functions: one reads a whole file into a string, and the other writes a string
+to a file.
 
-### Key Features
+## Features
 
-- **Write Data to a File**: Easily write data to a specified file.
-- **Read Entire File**: Read the entire contents of a file into a dynamically allocated string, handling all memory management for you.
-- **Error Handling**: Built-in error handling to manage common file operation issues.
+- **Any size:** the file is read piece by piece into a buffer that grows, so it also reads files
+  whose size isn't known at the start, such as a pipe.
+- **Every error is reported:** a file that can't be opened, read, written or closed gives a message
+  on standard error and a failure to the caller.
+- **NULL is safe:** a NULL path or text is a failure, and no file is opened.
 
+## Requirements
 
-### Prerequisites
+You need a C compiler, such as `gcc` or `clang`.
 
-Ensure you have a C compiler installed on your system, such as `gcc` or `clang`.
+## Installation
 
-### Getting Started
+The newest version is on the
+[releases page](https://github.com/adrian-tech-enthusiast/libfile/releases). These commands install
+version 1.1.0:
 
-To start using `LibFile`, clone the repository, include it in your project and refer to the documentation for
-guidance on how to implement each function within file operations.
+1. Download the library and its header:
 
-### Installation
+   ```bash
+   VERSION=v1.1.0
+   sudo curl -fL https://github.com/adrian-tech-enthusiast/libfile/releases/download/$VERSION/libfile.so -o /usr/local/lib/libfile.so
+   sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libfile/$VERSION/include/filehelper.h -o /usr/local/include/filehelper.h
+   ```
 
-To make sure you obtain the most updated stable version
-of [shared library](https://en.wikipedia.org/wiki/Library_(computing)#Shared_libraries)(a DLL in Windows or .so in
-Unix/Linux), you’ll download this software from
-its [official Github repository](https://github.com/adrian-tech-enthusiast/libfile).
+2. Tell the system where it is. The second command prints the path when it is found:
 
-First, confirm the latest version available in
-their [releases page](https://github.com/adrian-tech-enthusiast/libfile/releases). At the time of this writing,
-the most current stable version is `1.1.0`.
+   ```bash
+   sudo ldconfig
+   ldconfig -p | grep libfile.so
+   ```
 
-1. The following command will download the `1.1.0` release and save the shared library file at
-   /usr/local/lib/libfile.so, which will make this library globally accessible to clients:
+To put the library into your program instead, link `libfile.a` from the same release. To build both
+yourself, clone the repository and run `.github/build.sh install`, which writes to `/usr/local`, or
+to the folder in `PREFIX`.
 
-    ```bash
-    sudo curl -L "https://github.com/adrian-tech-enthusiast/libfile/releases/download/v1.1.0/libfile.so" -o /usr/local/lib/libfile.so
-    ```
+## Usage
 
-2. Next, We need to tell the loader it is available for use, so let us update the cache, invoke the `ldconfig` utility,
-   which configures the system's dynamic loader. This configuration ensures that the loader will find the newly
-   published library:
+### Example
 
-    ```bash
-    sudo ldconfig;
-    ```
-
-   That should create a link to our shared library and update the cache so it is available for immediate use. To verify
-   you can run:
-
-    ```bash
-    ldconfig -p | grep file
-    ```
-
-3. Copy the library header file(`filehelper.h`) to where it can be included in one of the C compiler's search path.
-   Typical locations are `/usr/include` and `/usr/local/include`;
-
-    ```bash
-    sudo curl -L "https://raw.githubusercontent.com/adrian-tech-enthusiast/libfile/v1.1.0/include/filehelper.h" -o /usr/local/include/filehelper.h;
-    ```
-
-   This allows the library header file to be included in your C project as follows:
-
-    ```c
-    #include <stdio.h>  /* standard input/output functions */
-    #include <filehelper.h> /* C File Helper Library functions */
-    ```
-   Without this `#include`, the compiler would complain about missing declarations for functions provided by the C
-   File Library.
-
-4. Finally, in order to compile your code with the library, add the link flag to the library during the compilation of
-   your C project:
-
-    ```bash
-    gcc -o my_program my_program.c -lfile
-    ```
-
-### Example Usage
-
-##### Example 1: Writing to a File
+It writes a text to `example.txt` and reads it back:
 
 ```c
 #include <filehelper.h>
 #include <stdio.h>
 #include <stdlib.h>
 
-int main() {
-    const char *data = "Hello, World!";
-    const char *file_path = "example.txt";
+int main(void) {
+  const char *path = "example.txt";
+  if (file_put_contents(path, "Hello, World!") != WRITE_SUCCESS) {
+    return EXIT_FAILURE;
+  }
 
-    // Write data to file
-    if (file_put_contents(file_path, data) != WRITE_SUCCESS) {
-        fprintf(stderr, "Failed to write to file.\n");
-        return EXIT_FAILURE;
-    }
-
-    return EXIT_SUCCESS;
+  // The contents are the caller's to free.
+  char *contents = file_get_contents(path);
+  if (contents == NULL) {
+    return EXIT_FAILURE;
+  }
+  printf("The file holds: %s\n", contents);
+  free(contents);
+  return EXIT_SUCCESS;
 }
 ```
 
-##### Example 2: Reading from a File
+It prints `The file holds: Hello, World!`
 
-```c
-#include <filehelper.h>
-#include <stdio.h>
-#include <stdlib.h>
+### Compiling
 
-int main() {
-    const char *file_path = "example.txt";
-    char *file_contents = file_get_contents(file_path);
-
-    if (file_contents == NULL) {
-        fprintf(stderr, "Failed to read from file.\n");
-        return EXIT_FAILURE;
-    }
-
-    printf("File contents: %s\n", file_contents);
-    free(file_contents);
-
-    return EXIT_SUCCESS;
-}
-```
-
-##### Compiling the Code
-
-To compile your program, you might use a command like this, depending on your setup:
+Save an example as `my_program.c`, and link it with the library:
 
 ```bash
 gcc -o my_program my_program.c -lfile
 ```
 
-Replace `my_program.c` with the name of your source file. Make sure that the libfile is correctly linked.
+## API
 
-### Contributions
+Both functions are described in [`include/filehelper.h`](include/filehelper.h):
 
-Contributions are what make the open-source community such an amazing place to learn, inspire, and create. Any
-contributions you make are greatly appreciated.
+| Function | What it does |
+|---|---|
+| `char *file_get_contents(const char *filepath)` | returns the file's contents, which the caller frees, or NULL |
+| `int file_put_contents(const char *filepath, const char *data)` | replaces the file's contents; returns `WRITE_SUCCESS` or `WRITE_FAILURE` |
 
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
+## Contributing
 
-### License
+Bug reports and pull requests are welcome.
 
-This library is licensed under the `GNU General Public License v3.0` License. See the LICENSE file for details.
+1. Fork the repository, and create a branch for your change.
+2. Make the change with a test for it, and run `.github/build.sh`, which builds the library and runs
+   the tests.
+3. Open a pull request that says what you changed and why.
 
-### Contact
+## License
 
-Mr. Adrián Morelos - adrian.tech.enthusiast@gmail.com
+This library is licensed under the GNU General Public License v3.0. See [LICENSE](LICENSE).
+
+## Contact
+
+Mr. Adrián Morelos, <adrian.tech.enthusiast@gmail.com>

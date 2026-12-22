@@ -2,9 +2,7 @@
 #include <stdlib.h>
 #include "../include/filehelper.h"
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 int file_put_contents(const char *filepath, const char *data) {
   // Check the pointers at entry, before opening anything: a NULL filepath
   // would reach fopen and a NULL data would reach fputs, which is undefined

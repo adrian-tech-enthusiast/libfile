@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../include/filehelper.h"
-#include "file_get_contents_unit_test.h"
+#include "file_get_contents_unit_tests.h"
 
 /**
  * Checks that file_get_contents reads a regular file whole.
@@ -43,9 +43,9 @@ static int check_reads_a_regular_file(void) {
  * plain stdio: the read tests build their fixtures with plain stdio, so
  * they must not depend on the write path.
  *
- * @param const char* filepath
+ * @param const char *filepath
  *   The path of the file to create.
- * @param const char* content
+ * @param const char *content
  *   The bytes to write into the file.
  * @param size_t content_size
  *   The number of bytes to write.
@@ -92,13 +92,13 @@ static int check_reads_a_file_of_three_chunks_plus_one_byte(void) {
   const char *chunk_file_path = "./tests/test-chunk-file.txt";
   remove(chunk_file_path);
   // Build the content: the bytes 1 to 255 in rotation, so none is a NUL.
-  char *chunk_content = (char *) malloc(chunk_file_size);
+  char *chunk_content = malloc(chunk_file_size);
   if (chunk_content == NULL) {
     perror("Error allocating the chunk content for the test");
     return READ_FAILURE;
   }
   for (size_t i = 0; i < chunk_file_size; i++) {
-    chunk_content[i] = (char) ((i % 255) + 1);
+    chunk_content[i] = (char)((i % 255) + 1);
   }
   if (write_fixture_file(chunk_file_path, chunk_content, chunk_file_size) == READ_FAILURE) {
     free(chunk_content);
@@ -309,9 +309,7 @@ static int check_returns_the_full_content_of_a_file_with_an_embedded_nul(void) {
   return READ_SUCCESS;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 int run_file_get_contents_unit_tests(void) {
   // Each check covers one behaviour of file_get_contents; the first failure
   // ends the run, in the order the behaviours are checked.

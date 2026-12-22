@@ -9,4 +9,4 @@
  */
 int run_file_put_contents_unit_tests(void);
 
-#endif
+#endif // FILE_PUT_CONTENTS_UNIT_TESTS_H

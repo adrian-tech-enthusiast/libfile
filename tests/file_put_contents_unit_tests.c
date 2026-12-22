@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../include/filehelper.h"
-#include "file_put_contents_unit_test.h"
+#include "file_put_contents_unit_tests.h"
 
 /**
  * Checks that file_put_contents writes constant data.
@@ -108,7 +108,7 @@ static int check_fails_on_a_null_filepath(void) {
  * Opens the file for reading: where it opens, the file exists. Plain C11
  * has no other way to ask: fopen is the only check it has.
  *
- * @param const char* filepath
+ * @param const char *filepath
  *   The path of the file to check.
  *
  * @return int
@@ -268,13 +268,13 @@ static int check_round_trips_a_large_file(void) {
   // a NUL-terminated string, so the block holds one more byte than the content
   // and the last byte is the NUL that ends it; fputs writes the 1 MiB of
   // content and not the terminator.
-  char *large_content = (char *) malloc(large_content_size + 1);
+  char *large_content = malloc(large_content_size + 1);
   if (large_content == NULL) {
     perror("Error allocating the large content for the test");
     return WRITE_FAILURE;
   }
   for (size_t i = 0; i < large_content_size; i++) {
-    large_content[i] = (char) ((i % 255) + 1);
+    large_content[i] = (char)((i % 255) + 1);
   }
   large_content[large_content_size] = '\0';
   if (file_put_contents(large_content_path, large_content) != WRITE_SUCCESS) {
@@ -342,9 +342,7 @@ static int check_fails_when_the_write_fails_at_close(void) {
   return WRITE_SUCCESS;
 }
 
-/**
- * {@inheritdoc}
- */
+/** {@inheritdoc} */
 int run_file_put_contents_unit_tests(void) {
   // Each check covers one behaviour of file_put_contents; the first failure
   // ends the run, in the order the behaviours are checked.
