@@ -19,6 +19,10 @@
  * A NULL filepath is a failure: the function returns NULL without opening
  * any file.
  *
+ * The function gives no length. A file with a zero byte comes back whole, but
+ * the string ends at its first zero byte for strlen() and every other function
+ * that takes a string: the caller can't see that there is more.
+ *
  * @param const char *filepath
  *   The path to the file to read.
  *

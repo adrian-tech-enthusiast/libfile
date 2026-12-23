@@ -33,7 +33,7 @@ static int check_writes_constant_data(void) {
   }
   // Compare the written content with the expected content.
   if (strcmp(literal_read_back, literal_content) != 0) {
-    perror("The written constant content does not match");
+    printf("[Failed] file_put_contents did not write the constant content.\n");
     free(literal_read_back);
     return WRITE_FAILURE;
   }
@@ -69,7 +69,7 @@ static int check_writes_content(void) {
   }
   // Compare the written content with the expected content.
   if (strcmp(file_content, expected_content) != 0) {
-    perror("Written content does not match expected content");
+    printf("[Failed] file_put_contents did not write the content.\n");
     free(file_content);
     return WRITE_FAILURE;
   }
