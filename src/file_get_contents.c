@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <allocator.h>
 #include "../include/filehelper.h"
+#include "buffer.h"
 
 /**
  * What the library assumes about the machine. A compiler that has it otherwise
@@ -15,30 +16,6 @@ _Static_assert(CHAR_BIT == 8, "libfile needs bytes of 8 bits: a file's length is
  * of one memory page, the conventional size of an I/O buffer.
  */
 static const size_t read_chunk_size = 4096;
-
-/**
- * Doubles the contents buffer, so the read can go on behind a full one.
- *
- * @param char **buffer
- *   The address of the contents buffer; on success it points to the grown block.
- * @param size_t *capacity
- *   The address of the buffer's capacity in bytes; on success it holds the new capacity.
- *
- * @return int
- *   0 on success. 1 when there is no memory for it, and the buffer is as it was.
- */
-static int grow_contents_buffer(char **buffer, size_t *capacity) {
-  // The new address has a place of its own, so that a failure doesn't lose the
-  // block. The allocator refuses a double that a size_t can't hold.
-  const size_t current_capacity = *capacity;
-  char *next_buffer = allocator_resize(*buffer, current_capacity, 2);
-  if (next_buffer == NULL) {
-    return 1;
-  }
-  *buffer = next_buffer;
-  *capacity = current_capacity * 2;
-  return 0;
-}
 
 /**
  * Frees the contents after a failure, and says why in errno.
@@ -87,7 +64,7 @@ static char *read_file_contents(FILE *stream, size_t *length_out) {
   for (;;) {
     // A full buffer has no room left: grow it before the next read.
     if (contents_length == capacity) {
-      if (grow_contents_buffer(&buffer, &capacity) != 0) {
+      if (file_grow_buffer(&buffer, &capacity) != 0) {
         return discard_contents(buffer, ENOMEM);
       }
     }

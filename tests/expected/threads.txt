@@ -1,0 +1,1 @@
+4 threads read 20000 whole lines and 0 torn ones, close 0

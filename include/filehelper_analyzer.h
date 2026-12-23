@@ -1,0 +1,114 @@
+/**
+ * @file filehelper_analyzer.h
+ * @brief Shows gcc's static analyzer what the functions of filehelper.h that open
+ * and close a file and read its lines do.
+ *
+ * gcc's analyzer knows fopen() and fclose() by their names, and says nothing about a
+ * file that stays open behind other functions, or about a line that is never freed.
+ * This header is only for that check,
+ * where it takes the place of filehelper.h, as README.md shows. In a program it
+ * would go around the library.
+ */
+#ifndef FILEHELPER_ANALYZER_H
+#define FILEHELPER_ANALYZER_H
+
+#include <stddef.h>
+#include <stdio.h>
+#include <allocator.h>
+
+/**
+ * Tells filehelper.h that these five functions stand here.
+ */
+#define FILEHELPER_FOR_ANALYZER
+#include "filehelper.h"
+
+/**
+ * Opens a file to read it, as filehelper.h says.
+ *
+ * @param const char *path
+ *   The path of the file.
+ *
+ * @return FILE*
+ *   The stream, or NULL.
+ */
+static inline FILE *file_open(const char *path) {
+  return fopen(path, "rb");
+}
+
+/**
+ * Creates a new file, as filehelper.h says.
+ *
+ * @param const char *path
+ *   The path of the file.
+ *
+ * @return FILE*
+ *   The stream, or NULL.
+ */
+static inline FILE *file_create(const char *path) {
+  return fopen(path, "wbx");
+}
+
+/**
+ * Opens a file to write it anew, as filehelper.h says.
+ *
+ * @param const char *path
+ *   The path of the file.
+ *
+ * @return FILE*
+ *   The stream, or NULL.
+ */
+static inline FILE *file_overwrite(const char *path) {
+  return fopen(path, "wb");
+}
+
+/**
+ * Closes a file, as filehelper.h says.
+ *
+ * @param FILE *stream
+ *   The stream.
+ *
+ * @return int
+ *   0 on success, otherwise 1.
+ */
+static inline int file_close(FILE *stream) {
+  return (fclose(stream) == 0) ? 0 : 1;
+}
+
+/**
+ * Reads from a stream and gives a new block, as file_read_line() does. The line has
+ * one character: the analyzer only follows the stream and the block.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param size_t max_length
+ *   The largest number of bytes that a line may have.
+ * @param char **line_out
+ *   Receives the line, for FILE_LINE only.
+ * @param size_t *length_out
+ *   Receives its length, for FILE_LINE only.
+ *
+ * @return enum file_line_status
+ *   FILE_LINE, FILE_END or FILE_FAILURE.
+ */
+static inline enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out) {
+  char *line = allocator_allocate(2, sizeof(char));
+  if (line == NULL) {
+    return FILE_FAILURE;
+  }
+  const int character = fgetc(stream);
+  if (character == EOF && ferror(stream) == 0) {
+    allocator_free(line);
+    return FILE_END;
+  }
+  if (character == EOF || max_length == 0) {
+    allocator_free(line);
+    return FILE_FAILURE;
+  }
+  line[0] = (char)character;
+  line[1] = '\0';
+  *line_out = line;
+  *length_out = 1;
+  return FILE_LINE;
+}
+
+#endif // FILEHELPER_ANALYZER_H

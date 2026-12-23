@@ -10,7 +10,9 @@
 #include "file_has_extension_unit_tests.h"
 #include "file_join_path_unit_tests.h"
 #include "file_put_contents_unit_tests.h"
+#include "file_read_line_unit_tests.h"
 #include "file_resolve_path_unit_tests.h"
+#include "streams_unit_tests.h"
 
 /**
  * What errno holds after each call for memory. The library never gives it.
@@ -104,7 +106,9 @@ int main(void) {
     run_file_join_path_unit_tests,
     run_file_has_extension_unit_tests,
     run_file_create_folder_unit_tests,
-    run_file_error_text_unit_tests
+    run_file_error_text_unit_tests,
+    run_streams_unit_tests,
+    run_file_read_line_unit_tests
   };
   for (size_t i = 0; i < sizeof(groups) / sizeof(groups[0]); i++) {
     const int status = groups[i]();

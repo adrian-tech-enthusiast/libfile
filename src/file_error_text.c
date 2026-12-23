@@ -14,33 +14,6 @@
  */
 #define REASON_SIZE 256
 
-/**
- * Adds a part to the end of a text, as much of it as there is room for.
- *
- * @param char *text
- *   The place of the text.
- * @param size_t size
- *   The number of bytes there. For 0, nothing is written.
- * @param size_t length
- *   The length that the text would have with enough room. From size on, it is
- *   full and stays as it is.
- * @param const char *part
- *   The part to add.
- *
- * @return size_t
- *   The length that the text would have now with enough room.
- */
-static size_t add_part(char *text, size_t size, size_t length, const char *part) {
-  const size_t part_length = strlen(part);
-  if (length < size) {
-    const size_t room = size - length - 1;
-    const size_t copied_length = (part_length < room) ? part_length : room;
-    memcpy(text + length, part, copied_length);
-    text[length + copied_length] = '\0';
-  }
-  return length + part_length;
-}
-
 /** {@inheritdoc} */
 int file_error_text(const char *path, char *text, size_t size) {
   // The calls below may change errno.
@@ -53,11 +26,11 @@ int file_error_text(const char *path, char *text, size_t size) {
   if (strerror_r(error, reason, sizeof(reason)) != 0) {
     (void)snprintf(reason, sizeof(reason), "Error %d", error);
   }
-  size_t length = add_part(text, size, 0, reason);
-  if (path != NULL) {
-    length = add_part(text, size, length, ": ");
-    length = add_part(text, size, length, path);
-  }
+  const char *separator = (path != NULL) ? ": " : "";
+  const char *ending = (path != NULL) ? path : "";
+  // snprintf() writes as much as there is room for, and gives the length of the
+  // whole text. A failure of its own is negative, and so larger than every size.
+  const int length = snprintf(text, size, "%s%s%s", reason, separator, ending);
   errno = error;
-  return (length < size) ? 0 : 1;
+  return ((size_t)length < size) ? 0 : 1;
 }
