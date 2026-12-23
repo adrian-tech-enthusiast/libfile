@@ -231,13 +231,15 @@ gcc -o my_program my_program.c -lfile -lallocator
 ### gcc's static analyzer
 
 `gcc -fanalyzer` knows `fopen()` and `fclose()` by their names, and says nothing about a file that stays
-open behind other functions. `filehelper_analyzer.h` shows it what the functions that open and close a
-file do. For that check, and only there, let it take the place of `filehelper.h`, with a file in a folder
-of its own:
+open behind other functions, or about a line that is never freed. `filehelper_analyzer.h` shows it what
+`file_open()`, `file_create()`, `file_overwrite()`, `file_close()` and `file_read_line()` do. For that
+check, and only there, let it take the place of `filehelper.h`, and the header of the same kind that
+liballocator has the place of `allocator.h`, with two files in a folder of their own:
 
 ```bash
 mkdir analyzer
 echo '#include <filehelper_analyzer.h>' > analyzer/filehelper.h
+echo '#include <allocator_analyzer.h>' > analyzer/allocator.h
 gcc -fanalyzer -Wsystem-headers -Ianalyzer -c my_program.c
 ```
 

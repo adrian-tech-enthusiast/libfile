@@ -237,8 +237,6 @@ FILE *file_overwrite(const char *path);
  */
 int file_close(FILE *stream);
 
-#endif // FILEHELPER_FOR_ANALYZER
-
 /**
  * Reads the next line of a stream, of any length up to a limit.
  *
@@ -262,10 +260,13 @@ int file_close(FILE *stream);
  *
  * @return enum file_line_status
  *   FILE_LINE for a line, and FILE_END when there is none left. FILE_FAILURE when a
- *   pointer is NULL, the stream can't be read, or the memory is missing, and with
- *   EMSGSIZE in errno when the line is longer than max_length.
+ *   pointer is NULL, the stream can't be read, the memory is missing, or the line is
+ *   longer than max_length; errno is EMSGSIZE then. It is EIO when the stream is at
+ *   its end, but an earlier read or write on it had failed and the reason is gone.
  */
 enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out);
+
+#endif // FILEHELPER_FOR_ANALYZER
 
 /**
  * Deletes a file. A folder is refused, also an empty one.
