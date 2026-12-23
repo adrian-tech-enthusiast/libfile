@@ -73,6 +73,58 @@ char *file_read(const char *path, size_t *length_out);
 char *file_resolve_path(const char *base_file, const char *path);
 
 /**
+ * Joins a folder and the name of a file in it.
+ *
+ * Exactly one slash stands between the two, also when the folder ends in one or
+ * the name begins with one: "results" and "table.csv" are "results/table.csv",
+ * and so are "results/" and "table.csv". An empty folder is the current one, and
+ * the result is the name. The path can have any length.
+ *
+ * @param const char *folder
+ *   The path of the folder.
+ * @param const char *name
+ *   The name of the file. An empty one gives the folder with a slash at its end.
+ *
+ * @return char*
+ *   The new path, which the caller frees. NULL when a pointer is NULL or the
+ *   memory is missing.
+ */
+char *file_join_path(const char *folder, const char *name);
+
+/**
+ * Says whether a file's name ends in an extension.
+ *
+ * The name needs something before the extension: "a.csv" has the extension
+ * ".csv", but ".csv" and "results/.csv" don't. Upper and lower case differ.
+ *
+ * @param const char *path
+ *   The path of the file.
+ * @param const char *extension
+ *   The extension with its point, such as ".csv".
+ *
+ * @return int
+ *   1 when the name ends in the extension. 0 when it doesn't, when the extension
+ *   is empty, or when a pointer is NULL.
+ */
+int file_has_extension(const char *path, const char *extension);
+
+/**
+ * Creates a folder, and the folders above it that are missing.
+ *
+ * It needs a POSIX system, such as Linux or macOS: C has no function of its own
+ * for folders. A new folder gets the permissions that the program's umask allows.
+ *
+ * @param const char *path
+ *   The path of the folder.
+ *
+ * @return int
+ *   0 when the folder is there at the end, also when it was there before. 1
+ *   otherwise, and errno says why: EEXIST for a file in the way, for example, or
+ *   EINVAL for a NULL path. The folders created up to then stay.
+ */
+int file_create_folder(const char *path);
+
+/**
  * Write data to a file.
  *
  * A NULL filepath or data is a failure: the function returns WRITE_FAILURE
