@@ -15,13 +15,16 @@ to a file.
   a file doesn't hide the rest.
 - **Files that name other files:** `file_resolve_path()` finds a file that is named relative to the
   folder of another one, such as a settings file.
+- **Folders for results:** `file_create_folder()` creates a folder with the ones above it, and
+  `file_join_path()` puts a file's name behind it, with one slash and at any length.
 - **Every error is reported:** a file that can't be opened, read, written or closed gives a message
   on standard error and a failure to the caller.
 - **NULL is safe:** a NULL path or text is a failure, and no file is opened.
 
 ## Requirements
 
-You need a C compiler, such as `gcc` or `clang`.
+You need a C compiler, such as `gcc` or `clang`, and a POSIX system, such as Linux or macOS:
+`file_create_folder()` uses its `mkdir()`. Everything else is plain C.
 
 ## Installation
 
@@ -108,6 +111,37 @@ int main(void) {
 
 It prints `The file is settings/names.txt.`, and the number of bytes when the file is there.
 
+### Example 3: write into a new folder
+
+It creates the folder `results` with the folder `2026` in it, and writes a table there:
+
+```c
+#include <filehelper.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+  const char *folder = "results/2026";
+  if (file_create_folder(folder) != 0) {
+    perror("The folder could not be created");
+    return EXIT_FAILURE;
+  }
+
+  char *path = file_join_path(folder, "table.csv");
+  if (path == NULL) {
+    return EXIT_FAILURE;
+  }
+  int status = file_put_contents(path, "name,points\nAnna,12\n");
+  if (status == WRITE_SUCCESS && file_has_extension(path, ".csv") == 1) {
+    printf("The table is in %s.\n", path);
+  }
+  free(path);
+  return (status == WRITE_SUCCESS) ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+```
+
+It prints `The table is in results/2026/table.csv.`
+
 ### Compiling
 
 Save an example as `my_program.c`, and link it with the library:
@@ -125,6 +159,9 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 | `char *file_get_contents(const char *filepath)` | returns the file's contents, which the caller frees, or NULL |
 | `char *file_read(const char *path, size_t *length_out)` | returns the file's contents and writes their length, or returns NULL; the caller frees them |
 | `char *file_resolve_path(const char *base_file, const char *path)` | returns the path of a file that `base_file` names, which the caller frees, or NULL |
+| `char *file_join_path(const char *folder, const char *name)` | returns the path of a file in a folder, which the caller frees, or NULL |
+| `int file_has_extension(const char *path, const char *extension)` | returns 1 when the file's name ends in the extension, such as `.csv`, otherwise 0 |
+| `int file_create_folder(const char *path)` | creates a folder and the missing ones above it; returns 0, or 1 with `errno` set |
 | `int file_put_contents(const char *filepath, const char *data)` | replaces the file's contents; returns `WRITE_SUCCESS` or `WRITE_FAILURE` |
 
 ## Contributing
