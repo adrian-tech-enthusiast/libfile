@@ -1,5 +1,9 @@
 # libfile
 
+| **Language** | **Coverage** |
+|---|---|
+| ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libfile/actions/workflows/unit-tests.yml) |
+
 A C library with two functions: one reads a whole file into a string, and the other writes a string
 to a file.
 

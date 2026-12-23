@@ -342,6 +342,43 @@ static int check_fails_when_the_write_fails_at_close(void) {
   return WRITE_SUCCESS;
 }
 
+/**
+ * Checks that file_put_contents fails when the write fails before the close.
+ *
+ * A text larger than the stream's buffer is written while fputs() still runs.
+ * On /dev/full, where every write fails, that is then fputs() that fails.
+ *
+ * @return int
+ *   Returns WRITE_SUCCESS if the write fails, otherwise WRITE_FAILURE.
+ */
+static int check_fails_when_a_large_write_fails(void) {
+  // Where /dev/full can't be opened, the check says so and passes.
+  const char *full_device_path = "/dev/full";
+  FILE *full_device_stream = fopen(full_device_path, "w");
+  if (full_device_stream == NULL) {
+    printf("[Passed] file_put_contents test skipped: /dev/full could not be opened for writing.\n");
+    return WRITE_SUCCESS;
+  }
+  fclose(full_device_stream);
+  // One mebibyte is far more than the buffer of a stream.
+  const size_t length = 1024 * 1024;
+  char *large_content = malloc(length + 1);
+  if (large_content == NULL) {
+    printf("[Failed] file_put_contents: the large text could not be created.\n");
+    return WRITE_FAILURE;
+  }
+  memset(large_content, 'x', length);
+  large_content[length] = '\0';
+  int write_status = file_put_contents(full_device_path, large_content);
+  free(large_content);
+  if (write_status != WRITE_FAILURE) {
+    printf("[Failed] file_put_contents did not fail when a large write fails.\n");
+    return WRITE_FAILURE;
+  }
+  printf("[Passed] file_put_contents fails when a large write fails.\n");
+  return WRITE_SUCCESS;
+}
+
 /** {@inheritdoc} */
 int run_file_put_contents_unit_tests(void) {
   // Each check covers one behaviour of file_put_contents; the first failure
@@ -368,6 +405,9 @@ int run_file_put_contents_unit_tests(void) {
     return WRITE_FAILURE;
   }
   if (check_fails_when_the_write_fails_at_close() == WRITE_FAILURE) {
+    return WRITE_FAILURE;
+  }
+  if (check_fails_when_a_large_write_fails() == WRITE_FAILURE) {
     return WRITE_FAILURE;
   }
   return WRITE_SUCCESS;
