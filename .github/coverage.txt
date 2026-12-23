@@ -12,3 +12,5 @@ src/file_get_contents.c | read_file_contents | return NULL; | only when an alloc
 src/file_get_contents.c | read_file_contents | if (grow_contents_buffer(&buffer, &capacity) != 0) { | only when an allocation fails: #51
 src/file_get_contents.c | read_file_contents | free(buffer); | only when an allocation fails: #51
 src/file_get_contents.c | read_file_contents | return NULL; | only when an allocation fails: #51
+src/file_resolve_path.c | join_texts | if (text == NULL) { | only when an allocation fails: #51
+src/file_resolve_path.c | join_texts | return NULL; | only when an allocation fails: #51

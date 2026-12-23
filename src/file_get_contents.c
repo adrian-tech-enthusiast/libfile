@@ -60,11 +60,13 @@ static int grow_contents_buffer(char **buffer, size_t *capacity) {
  *
  * @param FILE *stream
  *   The open file stream to read.
+ * @param size_t *length_out
+ *   Receives the number of bytes read, on success only.
  *
  * @return char*
  *   A dynamically allocated string containing the read data, or NULL on failure; the failure is reported to stderr.
  */
-static char *read_file_contents(FILE *stream) {
+static char *read_file_contents(FILE *stream, size_t *length_out) {
   // The buffer starts with one chunk of room for the file contents.
   size_t capacity = read_chunk_size;
   char *buffer = malloc(capacity);
@@ -101,27 +103,35 @@ static char *read_file_contents(FILE *stream) {
   // Terminate the string right after the contents: the loop ends on a
   // short read, so the buffer holds room for the terminator.
   buffer[contents_length] = '\0';
+  *length_out = contents_length;
   return buffer;
 }
 
 /** {@inheritdoc} */
-char *file_get_contents(const char *filepath) {
-  // Check the pointer at entry, before opening anything: a NULL filepath
-  // would reach fopen, which is undefined behavior.
-  if (filepath == NULL) {
-    fprintf(stderr, "Error: The filepath pointer is NULL.\n");
+char *file_read(const char *path, size_t *length_out) {
+  // Check the pointers at entry, before opening anything: a NULL path would
+  // reach fopen, which is undefined behavior.
+  if (path == NULL || length_out == NULL) {
+    fprintf(stderr, "Error: The path or the length pointer is NULL.\n");
     return NULL;
   }
   // Try to open the file.
-  FILE *stream = fopen(filepath, "rb");
+  FILE *stream = fopen(path, "rb");
   if (stream == NULL) {
     perror("It was not possible to open the given filepath");
     return NULL;
   }
   // Read the whole stream into a new string.
-  char *contents = read_file_contents(stream);
+  char *contents = read_file_contents(stream, length_out);
   // Close the file stream.
   fclose(stream);
   // Return the read data.
   return contents;
+}
+
+/** {@inheritdoc} */
+char *file_get_contents(const char *filepath) {
+  // The caller doesn't ask for the length.
+  size_t length = 0;
+  return file_read(filepath, &length);
 }
