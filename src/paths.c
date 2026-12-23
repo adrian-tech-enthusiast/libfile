@@ -1,5 +1,6 @@
 #include <stdlib.h>
 #include <string.h>
+#include <allocator.h>
 #include "../include/filehelper.h"
 
 /**
@@ -22,7 +23,7 @@ static char *join_texts(const char *beginning, size_t beginning_length, const ch
   size_t separator_length = strlen(separator);
   size_t ending_length = strlen(ending);
   size_t length = beginning_length + separator_length + ending_length;
-  char *text = malloc(length + 1);
+  char *text = allocator_allocate(length + 1, sizeof(char));
   if (text == NULL) {
     return NULL;
   }

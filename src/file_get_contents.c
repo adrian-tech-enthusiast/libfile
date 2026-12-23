@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <allocator.h>
 #include "../include/filehelper.h"
 
 /**
@@ -38,7 +39,7 @@ static int grow_contents_buffer(char **buffer, size_t *capacity) {
   }
   size_t next_capacity = current_capacity * 2;
   // Reallocate through a new pointer: a failed realloc must not lose the block.
-  char *next_buffer = realloc(*buffer, next_capacity);
+  char *next_buffer = allocator_resize(*buffer, next_capacity, sizeof(char));
   if (next_buffer == NULL) {
     perror("Failed to allocate memory for the given file");
     return 1;
@@ -69,7 +70,7 @@ static int grow_contents_buffer(char **buffer, size_t *capacity) {
 static char *read_file_contents(FILE *stream, size_t *length_out) {
   // The buffer starts with one chunk of room for the file contents.
   size_t capacity = read_chunk_size;
-  char *buffer = malloc(capacity);
+  char *buffer = allocator_allocate(capacity, sizeof(char));
   if (buffer == NULL) {
     perror("Failed to allocate memory for the given file");
     return NULL;
@@ -80,7 +81,7 @@ static char *read_file_contents(FILE *stream, size_t *length_out) {
     // A full buffer has no room left: grow it before the next read.
     if (contents_length == capacity) {
       if (grow_contents_buffer(&buffer, &capacity) != 0) {
-        free(buffer);
+        allocator_free(buffer);
         return NULL;
       }
     }
@@ -92,7 +93,7 @@ static char *read_file_contents(FILE *stream, size_t *length_out) {
     // first read of it errors.
     if (ferror(stream) != 0) {
       perror("Failed to read the given file");
-      free(buffer);
+      allocator_free(buffer);
       return NULL;
     }
     // A short read means the stream reached its end.

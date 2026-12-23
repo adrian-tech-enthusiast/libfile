@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <allocator.h>
 #include "../include/filehelper.h"
 #include "file_join_path_unit_tests.h"
 
@@ -83,7 +84,7 @@ static int check_joined_path(const struct join_case *join_case) {
   } else {
     printf("[Passed] file_join_path(\"%s\", \"%s\") gives \"%s\".\n", join_case->folder, join_case->name, joined);
   }
-  free(joined);
+  allocator_free(joined);
   return (difference != 0) ? 1 : 0;
 }
 
@@ -105,7 +106,7 @@ static int check_long_path(void) {
   if (joined != NULL) {
     is_whole = (strcmp(joined, expected) == 0);
   }
-  free(joined);
+  allocator_free(joined);
   if (is_whole == 0) {
     printf("[Failed] file_join_path() did not give a path of more than %d characters whole.\n", LONG_FOLDER_LENGTH);
     return 1;
@@ -124,8 +125,8 @@ static int check_refuses_null(void) {
   char *without_folder = file_join_path(NULL, "table.csv");
   char *without_name = file_join_path("results", NULL);
   const int is_refused = (without_folder == NULL && without_name == NULL);
-  free(without_folder);
-  free(without_name);
+  allocator_free(without_folder);
+  allocator_free(without_name);
   if (is_refused == 0) {
     printf("[Failed] file_join_path() gave a path for a NULL argument.\n");
     return 1;

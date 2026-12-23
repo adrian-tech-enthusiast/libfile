@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <allocator.h>
 #include "../include/filehelper.h"
 #include "file_get_contents_unit_tests.h"
 
@@ -27,13 +28,13 @@ static int check_reads_a_regular_file(void) {
   if (strcmp(file_content, expected_content) != 0) {
     printf("[Failed] file_get_contents did not give the content of the file.\n");
     // Free the memory.
-    free(file_content);
+    allocator_free(file_content);
     return READ_FAILURE;
   }
   // Print success message.
   printf("[Passed] file_get_contents reads a regular file.\n");
   // Free the memory.
-  free(file_content);
+  allocator_free(file_content);
   return READ_SUCCESS;
 }
 
@@ -93,7 +94,7 @@ static int check_reads_a_file_of_three_chunks_plus_one_byte(void) {
   const char *chunk_file_path = "./tests/test-chunk-file.txt";
   remove(chunk_file_path);
   // Build the content: the bytes 1 to 255 in rotation, so none is a NUL.
-  char *chunk_content = malloc(chunk_file_size);
+  char *chunk_content = allocator_allocate(chunk_file_size, sizeof(char));
   if (chunk_content == NULL) {
     perror("Error allocating the chunk content for the test");
     return READ_FAILURE;
@@ -102,7 +103,7 @@ static int check_reads_a_file_of_three_chunks_plus_one_byte(void) {
     chunk_content[i] = (char)((i % 255) + 1);
   }
   if (write_fixture_file(chunk_file_path, chunk_content, chunk_file_size) == READ_FAILURE) {
-    free(chunk_content);
+    allocator_free(chunk_content);
     remove(chunk_file_path);
     return READ_FAILURE;
   }
@@ -110,31 +111,31 @@ static int check_reads_a_file_of_three_chunks_plus_one_byte(void) {
   char *chunk_file_contents = file_get_contents(chunk_file_path);
   if (chunk_file_contents == NULL) {
     perror("Error reading the chunk file");
-    free(chunk_content);
+    allocator_free(chunk_content);
     remove(chunk_file_path);
     return READ_FAILURE;
   }
   // Every byte must come back equal.
   if (memcmp(chunk_file_contents, chunk_content, chunk_file_size) != 0) {
     printf("[Failed] the chunk file content read back does not match what was written.\n");
-    free(chunk_content);
-    free(chunk_file_contents);
+    allocator_free(chunk_content);
+    allocator_free(chunk_file_contents);
     remove(chunk_file_path);
     return READ_FAILURE;
   }
   // The string must be terminated right after the full content.
   if (chunk_file_contents[chunk_file_size] != '\0') {
     printf("[Failed] file_get_contents did not terminate the chunk file content after its full length.\n");
-    free(chunk_content);
-    free(chunk_file_contents);
+    allocator_free(chunk_content);
+    allocator_free(chunk_file_contents);
     remove(chunk_file_path);
     return READ_FAILURE;
   }
   // Print success message.
   printf("[Passed] file_get_contents reads a file of three chunks plus one byte.\n");
   // Clean up the file the test created.
-  free(chunk_content);
-  free(chunk_file_contents);
+  allocator_free(chunk_content);
+  allocator_free(chunk_file_contents);
   remove(chunk_file_path);
   return READ_SUCCESS;
 }
@@ -152,7 +153,7 @@ static int check_fails_on_a_directory(void) {
   char *directory_contents = file_get_contents(".");
   if (directory_contents != NULL) {
     printf("[Failed] file_get_contents did not fail on a directory.\n");
-    free(directory_contents);
+    allocator_free(directory_contents);
     return READ_FAILURE;
   }
   // Print success message.
@@ -173,7 +174,7 @@ static int check_fails_on_a_null_filepath(void) {
   char *null_path_contents = file_get_contents(NULL);
   if (null_path_contents != NULL) {
     printf("[Failed] file_get_contents did not fail on a NULL filepath.\n");
-    free(null_path_contents);
+    allocator_free(null_path_contents);
     return READ_FAILURE;
   }
   // Print success message.
@@ -198,7 +199,7 @@ static int check_fails_on_a_missing_file(void) {
   char *missing_file_contents = file_get_contents(missing_file_path);
   if (missing_file_contents != NULL) {
     printf("[Failed] file_get_contents did not fail on a missing file.\n");
-    free(missing_file_contents);
+    allocator_free(missing_file_contents);
     return READ_FAILURE;
   }
   // Print success message.
@@ -237,14 +238,14 @@ static int check_returns_an_empty_string_for_an_empty_file(void) {
   }
   if (strcmp(empty_file_contents, "") != 0) {
     printf("[Failed] file_get_contents did not return an empty string for an empty file.\n");
-    free(empty_file_contents);
+    allocator_free(empty_file_contents);
     remove(empty_file_path);
     return READ_FAILURE;
   }
   // Print success message.
   printf("[Passed] file_get_contents returns an empty string for an empty file.\n");
   // Clean up the file the test created.
-  free(empty_file_contents);
+  allocator_free(empty_file_contents);
   remove(empty_file_path);
   return READ_SUCCESS;
 }
@@ -291,21 +292,21 @@ static int check_returns_the_full_content_of_a_file_with_an_embedded_nul(void) {
   // Every byte must come back, the embedded NUL included.
   if (memcmp(nul_file_contents, nul_content, nul_content_length) != 0) {
     printf("[Failed] file_get_contents did not return the full content of the NUL file.\n");
-    free(nul_file_contents);
+    allocator_free(nul_file_contents);
     remove(nul_file_path);
     return READ_FAILURE;
   }
   // The string must be terminated right after the full content.
   if (nul_file_contents[nul_content_length] != '\0') {
     printf("[Failed] file_get_contents did not terminate the NUL file content after its full length.\n");
-    free(nul_file_contents);
+    allocator_free(nul_file_contents);
     remove(nul_file_path);
     return READ_FAILURE;
   }
   // Print success message.
   printf("[Passed] file_get_contents returns the full content of a file with an embedded NUL.\n");
   // Clean up the file the test created.
-  free(nul_file_contents);
+  allocator_free(nul_file_contents);
   remove(nul_file_path);
   return READ_SUCCESS;
 }
@@ -326,7 +327,7 @@ static int check_returns_the_full_content_of_a_file_with_an_embedded_nul(void) {
 static int check_reads_with_length(size_t size) {
   const char *path = "./tests/test-length-file.txt";
   // One byte more, so that an empty file has a block too.
-  char *content = malloc(size + 1);
+  char *content = allocator_allocate(size + 1, sizeof(char));
   if (content == NULL) {
     perror("Error allocating the content for the test");
     return READ_FAILURE;
@@ -346,8 +347,8 @@ static int check_reads_with_length(size_t size) {
   if (contents != NULL && length == size) {
     is_right = (memcmp(contents, content, size + 1) == 0);
   }
-  free(contents);
-  free(content);
+  allocator_free(contents);
+  allocator_free(content);
   if (is_right == 0) {
     printf("[Failed] file_read did not give the %zu bytes of the file; the length was %zu.\n", size, length);
     return READ_FAILURE;
@@ -390,7 +391,7 @@ static int check_file_read_refusals(void) {
     char *contents = file_read(paths[i], &length);
     if (contents != NULL || length != 4711) {
       printf("[Failed] file_read did not refuse %s, or it changed the length.\n", descriptions[i]);
-      free(contents);
+      allocator_free(contents);
       exit_status = READ_FAILURE;
     } else {
       printf("[Passed] file_read refuses %s and leaves the length alone.\n", descriptions[i]);
@@ -399,7 +400,7 @@ static int check_file_read_refusals(void) {
   char *contents = file_read("./tests/test-read-file.txt", NULL);
   if (contents != NULL) {
     printf("[Failed] file_read did not refuse a missing place for the length.\n");
-    free(contents);
+    allocator_free(contents);
     return READ_FAILURE;
   }
   printf("[Passed] file_read refuses a missing place for the length.\n");

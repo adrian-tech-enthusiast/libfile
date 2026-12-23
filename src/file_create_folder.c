@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <allocator.h>
 #include "../include/filehelper.h"
 
 /**
@@ -40,7 +41,7 @@ int file_create_folder(const char *path) {
     return 1;
   }
   size_t size = strlen(path) + 1;
-  char *partial_path = malloc(size);
+  char *partial_path = allocator_allocate(size, sizeof(char));
   if (partial_path == NULL) {
     return 1;
   }
@@ -61,9 +62,9 @@ int file_create_folder(const char *path) {
   if (status == 0) {
     status = create_one_folder(partial_path);
   }
-  // free() may change errno on older systems.
+  // Freeing the copy may change errno.
   const int folder_error = errno;
-  free(partial_path);
+  allocator_free(partial_path);
   errno = folder_error;
   return status;
 }
