@@ -55,10 +55,11 @@ static char *join_texts(const char *beginning, size_t beginning_length, const ch
  */
 static char *join_folder(const char *folder, size_t folder_length, const char *name) {
   // Nothing is left of the folder "/", and the separator brings it back.
-  while (folder_length > 0 && folder[folder_length - 1] == '/') {
-    folder_length--;
+  size_t length = folder_length;
+  while (length > 0 && folder[length - 1] == '/') {
+    length--;
   }
-  return join_texts(folder, folder_length, "/", name);
+  return join_texts(folder, length, "/", name);
 }
 
 /** {@inheritdoc} */
@@ -68,15 +69,14 @@ char *file_join_path(const char *folder, const char *name) {
     return NULL;
   }
   // The name begins behind its slashes, so the result is inside the folder.
-  while (name[0] == '/') {
-    name++;
-  }
+  size_t slash_count = strspn(name, "/");
+  const char *inner_name = &name[slash_count];
   // An empty folder is the current one. A slash would make it the folder "/".
   if (folder[0] == '\0') {
-    return join_texts("", 0, "", name);
+    return join_texts("", 0, "", inner_name);
   }
   size_t folder_length = strlen(folder);
-  return join_folder(folder, folder_length, name);
+  return join_folder(folder, folder_length, inner_name);
 }
 
 /** {@inheritdoc} */

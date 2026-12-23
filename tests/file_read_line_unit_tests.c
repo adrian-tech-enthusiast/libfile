@@ -12,13 +12,10 @@
 #include <string.h>
 #include <unistd.h>
 #include <allocator.h>
+#include <prng.h>
+#include <test.h>
 #include "../include/filehelper.h"
 #include "file_read_line_unit_tests.h"
-
-/**
- * The file that the checks write and read.
- */
-#define LINE_FILE "build/file_read_line_unit_tests.txt"
 
 /**
  * The longest line of the checks: every length from 0 on is read, so all sizes
@@ -31,6 +28,11 @@
  */
 #define RANDOM_FILE_COUNT 500
 #define RANDOM_FILE_LENGTH 2000
+
+/**
+ * The start of the random numbers. It draws the same files in every run.
+ */
+#define RANDOM_SEED 1
 
 /**
  * What the length holds before each call that must not write it.
@@ -55,46 +57,6 @@ struct byte_text {
    */
   size_t length;
 };
-
-/**
- * Prints the result of one check.
- *
- * @param int is_right
- *   1 when the check passed, otherwise 0.
- * @param const char *name
- *   What was checked.
- *
- * @return int
- *   The number of failures: 0 or 1.
- */
-static int report(int is_right, const char *name) {
-  printf("[%s] %s\n", (is_right == 1) ? "Passed" : "Failed", name);
-  return (is_right == 1) ? 0 : 1;
-}
-
-/**
- * Writes the file of the checks, and opens it.
- *
- * @param const char *bytes
- *   What the file has to hold.
- * @param size_t length
- *   The number of bytes.
- *
- * @return FILE*
- *   The stream, or NULL when a part of it failed.
- */
-static FILE *open_bytes(const char *bytes, size_t length) {
-  FILE *stream = file_overwrite(LINE_FILE);
-  if (stream == NULL) {
-    return NULL;
-  }
-  const size_t written_length = fwrite(bytes, 1, length, stream);
-  const int close_status = file_close(stream);
-  if (written_length != length || close_status != 0) {
-    return NULL;
-  }
-  return file_open(LINE_FILE);
-}
 
 /**
  * Reads a line, and compares it.
@@ -167,7 +129,7 @@ static int gives_no_line(FILE *stream, size_t max_length, enum file_line_status 
  *   end comes twice after them; otherwise 0.
  */
 static int gives_lines(const char *bytes, size_t length) {
-  FILE *stream = open_bytes(bytes, length);
+  FILE *stream = unit_test_open_text(bytes, length);
   if (stream == NULL) {
     return 0;
   }
@@ -194,22 +156,22 @@ static int gives_lines(const char *bytes, size_t length) {
  *   The number of failures.
  */
 static int check_small_files(void) {
-  FILE *stream = open_bytes("one\n\ntwo\r\na\0b\nend", 17);
+  FILE *stream = unit_test_open_text("one\n\ntwo\r\na\0b\nend", 17);
   if (stream == NULL) {
-    return report(0, "the file with a few lines is there");
+    return unit_test_report("file_read_line()", 0, "the file with a few lines is there");
   }
   int is_right = is_next_line(stream, "one\n", 4);
-  int failure_count = report(is_right, "a line");
+  int failure_count = unit_test_report("file_read_line()", is_right, "a line");
   is_right = is_next_line(stream, "\n", 1);
-  failure_count += report(is_right, "an empty line");
+  failure_count += unit_test_report("file_read_line()", is_right, "an empty line");
   is_right = is_next_line(stream, "two\r\n", 5);
-  failure_count += report(is_right, "a line that ends as on Windows");
+  failure_count += unit_test_report("file_read_line()", is_right, "a line that ends as on Windows");
   is_right = is_next_line(stream, "a\0b\n", 4);
-  failure_count += report(is_right, "a line with a zero byte");
+  failure_count += unit_test_report("file_read_line()", is_right, "a line with a zero byte");
   is_right = is_next_line(stream, "end", 3);
-  failure_count += report(is_right, "a last line without its line break");
+  failure_count += unit_test_report("file_read_line()", is_right, "a last line without its line break");
   is_right = gives_no_line(stream, SIZE_MAX, FILE_END, 0);
-  failure_count += report(is_right, "the end of the file");
+  failure_count += unit_test_report("file_read_line()", is_right, "the end of the file");
   (void)file_close(stream);
 
   const struct byte_text texts[] = {{"", 0}, {"\n", 1}, {"\0", 1}, {"\0\n\0", 3}, {"a", 1}, {"\n\n\n", 3}, {"\xFF\n\xFF", 3}};
@@ -217,7 +179,7 @@ static int check_small_files(void) {
   for (size_t i = 0; i < sizeof(texts) / sizeof(texts[0]); i++) {
     right_count += gives_lines(texts[i].bytes, texts[i].length);
   }
-  return failure_count + report(right_count == 7, "7 files with up to three bytes");
+  return failure_count + unit_test_report("file_read_line()", right_count == 7, "7 files with up to three bytes");
 }
 
 /**
@@ -236,27 +198,23 @@ static int check_lengths(void) {
     const int is_right = gives_lines(bytes, 2 * length + 1);
     wrong_count += (is_right == 1) ? 0 : 1;
   }
-  int failure_count = report(wrong_count == 0, "lines of every length up to 600");
+  int failure_count = unit_test_report("file_read_line()", wrong_count == 0, "lines of every length up to 600");
 
-  uint64_t state = 88172645463325252ULL;
+  struct prng prng;
+  prng_seed(&prng, RANDOM_SEED);
   wrong_count = 0;
   for (size_t i = 0; i < RANDOM_FILE_COUNT; i++) {
-    state ^= state << 13;
-    state ^= state >> 7;
-    state ^= state << 17;
-    const size_t length = (size_t)(state % RANDOM_FILE_LENGTH);
+    const size_t length = (size_t)prng_next_below(&prng, RANDOM_FILE_LENGTH);
     // Few line breaks in one file, and many in another one.
-    const uint64_t spread = 2 + (state >> 32) % 200;
+    const uint64_t spread = 2 + prng_next_below(&prng, 200);
     for (size_t k = 0; k < length; k++) {
-      state ^= state << 13;
-      state ^= state >> 7;
-      state ^= state << 17;
-      bytes[k] = (state % spread == 0) ? '\n' : (char)(state >> 40);
+      const uint64_t bits = prng_next(&prng);
+      bytes[k] = (bits % spread == 0) ? '\n' : (char)(bits >> 40);
     }
     const int is_right = gives_lines(bytes, length);
     wrong_count += (is_right == 1) ? 0 : 1;
   }
-  return failure_count + report(wrong_count == 0, "500 files with random bytes");
+  return failure_count + unit_test_report("file_read_line()", wrong_count == 0, "500 files with random bytes");
 }
 
 /**
@@ -266,25 +224,25 @@ static int check_lengths(void) {
  *   The number of failures.
  */
 static int check_limit(void) {
-  FILE *stream = open_bytes("four\nfour\n", 10);
+  FILE *stream = unit_test_open_text("four\nfour\n", 10);
   if (stream == NULL) {
-    return report(0, "the file for the limit is there");
+    return unit_test_report("file_read_line()", 0, "the file for the limit is there");
   }
   int is_right = is_next_line(stream, "four\n", 5);
-  int failure_count = report(is_right, "a line as long as the limit");
+  int failure_count = unit_test_report("file_read_line()", is_right, "a line as long as the limit");
   is_right = gives_no_line(stream, 4, FILE_FAILURE, EMSGSIZE);
-  failure_count += report(is_right, "a line that is longer only by its line break");
+  failure_count += unit_test_report("file_read_line()", is_right, "a line that is longer only by its line break");
   (void)file_close(stream);
 
   char bytes[LONGEST_LINE];
   memset(bytes, 'x', sizeof(bytes));
-  stream = open_bytes(bytes, sizeof(bytes));
+  stream = unit_test_open_text(bytes, sizeof(bytes));
   is_right = (stream != NULL) ? gives_no_line(stream, LONGEST_LINE - 1, FILE_FAILURE, EMSGSIZE) : 0;
-  failure_count += report(is_right, "a last line that is one byte too long");
+  failure_count += unit_test_report("file_read_line()", is_right, "a last line that is one byte too long");
   (void)file_close(stream);
-  stream = open_bytes(bytes, 1);
+  stream = unit_test_open_text(bytes, 1);
   is_right = (stream != NULL) ? gives_no_line(stream, 0, FILE_FAILURE, EMSGSIZE) : 0;
-  failure_count += report(is_right, "no byte is allowed");
+  failure_count += unit_test_report("file_read_line()", is_right, "no byte is allowed");
   (void)file_close(stream);
   return failure_count;
 }
@@ -296,25 +254,25 @@ static int check_limit(void) {
  *   The number of failures.
  */
 static int check_missing_pointers(void) {
-  FILE *stream = open_bytes("line\n", 5);
+  FILE *stream = unit_test_open_text("line\n", 5);
   if (stream == NULL) {
-    return report(0, "the file for the missing pointers is there");
+    return unit_test_report("file_read_line()", 0, "the file for the missing pointers is there");
   }
   int is_right = gives_no_line(NULL, SIZE_MAX, FILE_FAILURE, EINVAL);
-  int failure_count = report(is_right, "no stream");
+  int failure_count = unit_test_report("file_read_line()", is_right, "no stream");
   size_t length = UNTOUCHED_LENGTH;
   errno = 0;
   enum file_line_status status = file_read_line(stream, SIZE_MAX, NULL, &length);
   int error = errno;
-  failure_count += report(status == FILE_FAILURE && error == EINVAL && length == UNTOUCHED_LENGTH, "no place for the line");
+  failure_count += unit_test_report("file_read_line()", status == FILE_FAILURE && error == EINVAL && length == UNTOUCHED_LENGTH, "no place for the line");
   char *line = NULL;
   errno = 0;
   status = file_read_line(stream, SIZE_MAX, &line, NULL);
   error = errno;
-  failure_count += report(status == FILE_FAILURE && error == EINVAL && line == NULL, "no place for the length");
+  failure_count += unit_test_report("file_read_line()", status == FILE_FAILURE && error == EINVAL && line == NULL, "no place for the length");
   allocator_free(line);
   is_right = is_next_line(stream, "line\n", 5);
-  failure_count += report(is_right, "a refused call reads nothing");
+  failure_count += unit_test_report("file_read_line()", is_right, "a refused call reads nothing");
   (void)file_close(stream);
   return failure_count;
 }
@@ -328,11 +286,11 @@ static int check_missing_pointers(void) {
 static int check_folder(void) {
   FILE *stream = file_open("build");
   if (stream == NULL) {
-    return report(0, "a folder can be opened");
+    return unit_test_report("file_read_line()", 0, "a folder can be opened");
   }
   const int is_right = gives_no_line(stream, SIZE_MAX, FILE_FAILURE, EISDIR);
   (void)file_close(stream);
-  return report(is_right, "a folder can't be read");
+  return unit_test_report("file_read_line()", is_right, "a folder can't be read");
 }
 
 /**
@@ -344,28 +302,28 @@ static int check_folder(void) {
 static int check_failure_in_a_line(void) {
   int ends[2] = {-1, -1};
   if (pipe(ends) != 0 || fcntl(ends[0], F_SETFL, O_NONBLOCK) != 0) {
-    return report(0, "the pipe for the test is there");
+    return unit_test_report("file_read_line()", 0, "the pipe for the test is there");
   }
   FILE *stream = fdopen(ends[0], "rb");
   if (stream == NULL) {
-    return report(0, "the pipe can be read");
+    return unit_test_report("file_read_line()", 0, "the pipe can be read");
   }
   // An empty pipe that somebody can still write into isn't at its end: the read
   // fails, because this one doesn't wait.
   ssize_t written_length = write(ends[1], "one\ntw", 6);
   int is_right = is_next_line(stream, "one\n", 4);
-  int failure_count = report(written_length == 6 && is_right == 1, "the line before a failure");
+  int failure_count = unit_test_report("file_read_line()", written_length == 6 && is_right == 1, "the line before a failure");
   is_right = gives_no_line(stream, SIZE_MAX, FILE_FAILURE, EAGAIN);
-  failure_count += report(is_right, "a read that fails in a line gives no half line");
+  failure_count += unit_test_report("file_read_line()", is_right, "a read that fails in a line gives no half line");
   // The stream remembers its failure, so its end isn't a good one.
   written_length = write(ends[1], "three\n", 6);
   (void)close(ends[1]);
   is_right = is_next_line(stream, "three\n", 6);
-  failure_count += report(written_length == 6 && is_right == 1, "a line after the failure");
+  failure_count += unit_test_report("file_read_line()", written_length == 6 && is_right == 1, "a line after the failure");
   is_right = gives_no_line(stream, SIZE_MAX, FILE_FAILURE, EIO);
-  failure_count += report(is_right, "the end after an earlier failure");
+  failure_count += unit_test_report("file_read_line()", is_right, "the end after an earlier failure");
   const int close_status = file_close(stream);
-  failure_count += report(close_status == 1, "file_close() reports the earlier failure too");
+  failure_count += unit_test_report("file_close()", close_status == 1, "it reports the earlier failure too");
   return failure_count;
 }
 
@@ -377,6 +335,5 @@ int run_file_read_line_unit_tests(void) {
   failure_count += check_missing_pointers();
   failure_count += check_folder();
   failure_count += check_failure_in_a_line();
-  (void)remove(LINE_FILE);
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
