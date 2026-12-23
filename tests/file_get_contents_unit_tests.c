@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -309,9 +310,105 @@ static int check_returns_the_full_content_of_a_file_with_an_embedded_nul(void) {
   return READ_SUCCESS;
 }
 
+/**
+ * Checks the length, the bytes and the closing NUL that file_read gives for a
+ * file of the given size.
+ *
+ * The bytes count from 0 to 255 again and again, so the first one is zero, and
+ * so is every 256th after it.
+ *
+ * @param size_t size
+ *   The number of bytes in the file.
+ *
+ * @return int
+ *   Returns READ_SUCCESS if all of it is right, otherwise READ_FAILURE.
+ */
+static int check_reads_with_length(size_t size) {
+  const char *path = "./tests/test-length-file.txt";
+  // One byte more, so that an empty file has a block too.
+  char *content = malloc(size + 1);
+  if (content == NULL) {
+    perror("Error allocating the content for the test");
+    return READ_FAILURE;
+  }
+  for (size_t i = 0; i < size; i++) {
+    content[i] = (char)(i % 256);
+  }
+  content[size] = '\0';
+  size_t length = SIZE_MAX;
+  char *contents = NULL;
+  if (write_fixture_file(path, content, size) == READ_SUCCESS) {
+    contents = file_read(path, &length);
+  }
+  remove(path);
+  // The comparison takes the closing NUL too.
+  int is_right = 0;
+  if (contents != NULL && length == size) {
+    is_right = (memcmp(contents, content, size + 1) == 0);
+  }
+  free(contents);
+  free(content);
+  if (is_right == 0) {
+    printf("[Failed] file_read did not give the %zu bytes of the file; the length was %zu.\n", size, length);
+    return READ_FAILURE;
+  }
+  printf("[Passed] file_read gives all %zu bytes of a file, and their number.\n", size);
+  return READ_SUCCESS;
+}
+
+/**
+ * Checks file_read around the size of one chunk, for a small and an empty file,
+ * and for a file of four chunks.
+ *
+ * @return int
+ *   Returns READ_SUCCESS if every size reads back right, otherwise READ_FAILURE.
+ */
+static int check_reads_files_of_every_size(void) {
+  const size_t sizes[] = {0, 1, 300, 4095, 4096, 4097, 8192, 12289};
+  int exit_status = READ_SUCCESS;
+  for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
+    if (check_reads_with_length(sizes[i]) == READ_FAILURE) {
+      exit_status = READ_FAILURE;
+    }
+  }
+  return exit_status;
+}
+
+/**
+ * Checks what file_read refuses: a missing file, a folder, no path, and no place
+ * for the length. The length must stay as it was.
+ *
+ * @return int
+ *   Returns READ_SUCCESS if every call gives NULL, otherwise READ_FAILURE.
+ */
+static int check_file_read_refusals(void) {
+  const char *paths[] = {"./tests/test-missing-file.txt", ".", NULL};
+  const char *descriptions[] = {"a missing file", "a folder", "no path"};
+  int exit_status = READ_SUCCESS;
+  for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+    size_t length = 4711;
+    char *contents = file_read(paths[i], &length);
+    if (contents != NULL || length != 4711) {
+      printf("[Failed] file_read did not refuse %s, or it changed the length.\n", descriptions[i]);
+      free(contents);
+      exit_status = READ_FAILURE;
+    } else {
+      printf("[Passed] file_read refuses %s and leaves the length alone.\n", descriptions[i]);
+    }
+  }
+  char *contents = file_read("./tests/test-read-file.txt", NULL);
+  if (contents != NULL) {
+    printf("[Failed] file_read did not refuse a missing place for the length.\n");
+    free(contents);
+    return READ_FAILURE;
+  }
+  printf("[Passed] file_read refuses a missing place for the length.\n");
+  return exit_status;
+}
+
 /** {@inheritdoc} */
 int run_file_get_contents_unit_tests(void) {
-  // Each check covers one behaviour of file_get_contents; the first failure
+  // Each check covers one behaviour of the two functions; the first failure
   // ends the run, in the order the behaviours are checked.
   if (check_reads_a_regular_file() == READ_FAILURE) {
     return READ_FAILURE;
@@ -332,6 +429,12 @@ int run_file_get_contents_unit_tests(void) {
     return READ_FAILURE;
   }
   if (check_returns_the_full_content_of_a_file_with_an_embedded_nul() == READ_FAILURE) {
+    return READ_FAILURE;
+  }
+  if (check_reads_files_of_every_size() == READ_FAILURE) {
+    return READ_FAILURE;
+  }
+  if (check_file_read_refusals() == READ_FAILURE) {
     return READ_FAILURE;
   }
   return READ_SUCCESS;

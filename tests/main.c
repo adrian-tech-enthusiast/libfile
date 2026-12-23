@@ -2,6 +2,7 @@
 #include "../include/filehelper.h"
 #include "file_get_contents_unit_tests.h"
 #include "file_put_contents_unit_tests.h"
+#include "file_resolve_path_unit_tests.h"
 
 /**
  * Main Unit Testing controller function.
@@ -15,6 +16,10 @@ int main(void) {
     return EXIT_FAILURE;
   }
   if (run_file_put_contents_unit_tests() == WRITE_FAILURE) {
+    // Unit tests failed.
+    return EXIT_FAILURE;
+  }
+  if (run_file_resolve_path_unit_tests() == EXIT_FAILURE) {
     // Unit tests failed.
     return EXIT_FAILURE;
   }
