@@ -1,4 +1,4 @@
-#include <stdlib.h>
+#include <errno.h>
 #include <string.h>
 #include <allocator.h>
 #include "../include/filehelper.h"
@@ -16,7 +16,8 @@
  *   The last text.
  *
  * @return char*
- *   The new text, which the caller frees, or NULL when the memory is missing.
+ *   The new text, which the caller frees. NULL when the memory is missing, with
+ *   ENOMEM in errno.
  */
 static char *join_texts(const char *beginning, size_t beginning_length, const char *separator, const char *ending) {
   // The sum fits a size_t: no text in memory is longer than half of it.
@@ -25,6 +26,7 @@ static char *join_texts(const char *beginning, size_t beginning_length, const ch
   size_t length = beginning_length + separator_length + ending_length;
   char *text = allocator_allocate(length + 1, sizeof(char));
   if (text == NULL) {
+    errno = ENOMEM;
     return NULL;
   }
   char *position = text;
@@ -62,6 +64,7 @@ static char *join_folder(const char *folder, size_t folder_length, const char *n
 /** {@inheritdoc} */
 char *file_join_path(const char *folder, const char *name) {
   if (folder == NULL || name == NULL) {
+    errno = EINVAL;
     return NULL;
   }
   // The name begins behind its slashes, so the result is inside the folder.
@@ -79,6 +82,7 @@ char *file_join_path(const char *folder, const char *name) {
 /** {@inheritdoc} */
 char *file_resolve_path(const char *base_file, const char *path) {
   if (base_file == NULL || path == NULL) {
+    errno = EINVAL;
     return NULL;
   }
   // Without a folder to add, the result is a copy of the path.

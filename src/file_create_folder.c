@@ -4,7 +4,6 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
-#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <allocator.h>
@@ -43,6 +42,7 @@ int file_create_folder(const char *path) {
   size_t size = strlen(path) + 1;
   char *partial_path = allocator_allocate(size, sizeof(char));
   if (partial_path == NULL) {
+    errno = ENOMEM;
     return 1;
   }
   memcpy(partial_path, path, size);
