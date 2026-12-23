@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -56,13 +57,14 @@ struct allocating_job {
 };
 
 /**
- * Says how a call ended that gave NULL.
+ * Says whether a call that failed gave the right reason. It is called straight
+ * after it.
  *
  * @return enum job_result
- *   JOB_REFUSED.
+ *   JOB_REFUSED when errno says that the memory is missing, otherwise JOB_WRONG.
  */
 static enum job_result check_refusal(void) {
-  return JOB_REFUSED;
+  return (errno == ENOMEM) ? JOB_REFUSED : JOB_WRONG;
 }
 
 /**

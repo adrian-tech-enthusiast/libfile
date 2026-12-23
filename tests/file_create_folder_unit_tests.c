@@ -1,5 +1,6 @@
 /**
- * Asks the system's headers for POSIX, for stat(), chmod() and geteuid().
+ * Asks the system's headers for POSIX, for stat(), chmod(), umask() and
+ * geteuid(): C has nothing for folders and permissions.
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -71,6 +72,7 @@ static const struct folder_case folder_cases[] = {
  */
 static const char *const created_paths[] = {
   TEST_FOLDER "/closed",
+  TEST_FOLDER "/permissions",
   TEST_FOLDER "/beside",
   TEST_FOLDER "/two/slashes",
   TEST_FOLDER "/two",
@@ -168,6 +170,35 @@ static int check_closed_folder(void) {
 }
 
 /**
+ * Checks the permissions of a new folder: all of them, without those that the
+ * program's umask takes away.
+ *
+ * @param mode_t mask
+ *   The umask.
+ * @param mode_t expected_permissions
+ *   The permissions that the folder must have.
+ *
+ * @return int
+ *   0 if they are right, otherwise 1.
+ */
+static int check_permissions(mode_t mask, mode_t expected_permissions) {
+  const char *folder = TEST_FOLDER "/permissions";
+  const mode_t earlier_mask = umask(mask);
+  const int create_status = file_create_folder(folder);
+  (void)umask(earlier_mask);
+  struct stat status;
+  if (create_status != 0 || stat(folder, &status) != 0) {
+    printf("[Failed] The folder for the permissions could not be made.\n");
+    return 1;
+  }
+  (void)remove(folder);
+  const unsigned int permissions = (unsigned int)(status.st_mode & (S_IRWXU | S_IRWXG | S_IRWXO));
+  const int is_right = (permissions == (unsigned int)expected_permissions);
+  printf("[%s] With the umask %03o a new folder has the permissions %03o, expected %03o.\n", (is_right == 1) ? "Passed" : "Failed", (unsigned int)mask, permissions, (unsigned int)expected_permissions);
+  return (is_right == 1) ? 0 : 1;
+}
+
+/**
  * Checks a name that is too long for the file system.
  *
  * @return int
@@ -197,6 +228,9 @@ int run_file_create_folder_unit_tests(void) {
     failure_count += check_created_folder(path, folder_cases[i].expected_error, (path != NULL) ? path : "NULL");
   }
   failure_count += check_closed_folder();
+  failure_count += check_permissions(0, 0777);
+  failure_count += check_permissions(022, 0755);
+  failure_count += check_permissions(077, 0700);
   failure_count += check_too_long_name();
   remove_test_folders();
   if (is_folder(TEST_FOLDER) == 1) {
