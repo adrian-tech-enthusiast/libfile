@@ -24,7 +24,7 @@ static int check_reads_a_regular_file(void) {
   }
   // Compare the file content with the expected content.
   if (strcmp(file_content, expected_content) != 0) {
-    perror("File content does not match expected content");
+    printf("[Failed] file_get_contents did not give the content of the file.\n");
     // Free the memory.
     free(file_content);
     return READ_FAILURE;
