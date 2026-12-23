@@ -2,6 +2,7 @@
 #define FILEHELPER_H
 
 #include <stddef.h>
+#include <stdio.h>
 
 /**
  * What holds for all functions:
@@ -26,6 +27,27 @@
  */
 #define WRITE_FAILURE 1
 #define WRITE_SUCCESS 0
+
+/**
+ * What file_read_line() found.
+ */
+enum file_line_status {
+
+  /**
+   * A line.
+   */
+  FILE_LINE,
+
+  /**
+   * The end of the file: every line was read.
+   */
+  FILE_END,
+
+  /**
+   * No line, for the reason in errno.
+   */
+  FILE_FAILURE
+};
 
 /**
  * Reads entire file into a string.
@@ -155,6 +177,109 @@ int file_create_folder(const char *path);
  *   hold a part of the text.
  */
 int file_put_contents(const char *filepath, const char *data);
+
+#ifndef FILEHELPER_FOR_ANALYZER // For gcc's analyzer, they stand in filehelper_analyzer.h.
+
+/**
+ * Opens a file to read it.
+ *
+ * On Linux a folder can be opened too, and the first read of it fails with EISDIR.
+ *
+ * @param const char *path
+ *   The path of the file.
+ *
+ * @return FILE*
+ *   The stream at the start of the file, which the caller closes with file_close().
+ *   NULL when the path is NULL or the file can't be opened.
+ */
+FILE *file_open(const char *path);
+
+/**
+ * Creates a new file to write into it. A file that is there stays as it is.
+ *
+ * @param const char *path
+ *   The path of the file. Its folder has to be there.
+ *
+ * @return FILE*
+ *   The stream, which the caller closes with file_close(). NULL when the path is
+ *   NULL or the file can't be created; errno is EEXIST when there is one already.
+ */
+FILE *file_create(const char *path);
+
+/**
+ * Opens a file to write it anew. A file that is there loses its contents, and one
+ * that isn't there is created.
+ *
+ * @param const char *path
+ *   The path of the file. Its folder has to be there.
+ *
+ * @return FILE*
+ *   The stream, which the caller closes with file_close(). NULL when the path is
+ *   NULL or the file can't be opened; its contents are as they were then.
+ */
+FILE *file_overwrite(const char *path);
+
+/**
+ * Closes a file, and says whether all went well with it.
+ *
+ * What was written may arrive only now, so a full disk can show here for the first
+ * time. A read or a write that failed earlier counts too. So a program can write as
+ * often as it likes, and look once, at the end.
+ *
+ * @param FILE *stream
+ *   The stream. It is closed in every case, also after a failure, and must not be
+ *   used again.
+ *
+ * @return int
+ *   0 when every read and write on the stream went well, and the file is closed. 1
+ *   when the stream is NULL, or something failed; a written file may then hold a
+ *   part only. errno is EIO when it was an earlier call and its reason is gone.
+ */
+int file_close(FILE *stream);
+
+#endif // FILEHELPER_FOR_ANALYZER
+
+/**
+ * Reads the next line of a stream, of any length up to a limit.
+ *
+ * All lines together are the file, byte for byte: a line ends with its line break,
+ * and only the last one can be without. A line break is "\n"; a "\r" before it is
+ * part of the line.
+ *
+ * After a failure, the stream may be in the middle of a line.
+ *
+ * @param FILE *stream
+ *   The stream, such as one of file_open().
+ * @param size_t max_length
+ *   The largest number of bytes that a line may have, with its line break. It keeps
+ *   a damaged file from taking all the memory. SIZE_MAX takes every line.
+ * @param char **line_out
+ *   Receives the line with a closing NUL, for FILE_LINE only. The caller frees it
+ *   with allocator_free().
+ * @param size_t *length_out
+ *   Receives the number of its bytes without the closing NUL, for FILE_LINE only. A
+ *   line can hold zero bytes, and strlen() stops at the first one.
+ *
+ * @return enum file_line_status
+ *   FILE_LINE for a line, and FILE_END when there is none left. FILE_FAILURE when a
+ *   pointer is NULL, the stream can't be read, or the memory is missing, and with
+ *   EMSGSIZE in errno when the line is longer than max_length.
+ */
+enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out);
+
+/**
+ * Deletes a file. A folder is refused, also an empty one.
+ *
+ * It needs a POSIX system: remove(), the function of C, deletes empty folders too.
+ *
+ * @param const char *path
+ *   The path of the file.
+ *
+ * @return int
+ *   0 when the file is gone. 1 when the path is NULL, there is no such file, or it
+ *   can't be deleted.
+ */
+int file_delete(const char *path);
 
 /**
  * Says why a function of this library failed, as a text for a message.

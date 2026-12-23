@@ -21,6 +21,13 @@
 #define LARGE_LENGTH 9000
 
 /**
+ * The longest line that fits into the first block of file_read_line(), and one for
+ * which the block grows three times.
+ */
+#define SHORT_LINE_LENGTH 127
+#define LONG_LINE_LENGTH 1000
+
+/**
  * How a job can end.
  */
 enum job_result {
@@ -176,6 +183,71 @@ static enum job_result read_large_file(void) {
 }
 
 /**
+ * Reads a line with a number of letters. It has no line break.
+ *
+ * @param size_t letter_count
+ *   The number of letters.
+ *
+ * @return enum job_result
+ *   How the job ended.
+ */
+static enum job_result read_line(size_t letter_count) {
+  static char text[LARGE_LENGTH + 1];
+  memset(text, 'x', letter_count);
+  text[letter_count] = '\0';
+  const int write_status = file_put_contents(JOB_FILE, text);
+  FILE *stream = file_open(JOB_FILE);
+  if (write_status != WRITE_SUCCESS || stream == NULL) {
+    return JOB_WRONG;
+  }
+  char *line = NULL;
+  size_t length = 0;
+  const enum file_line_status status = file_read_line(stream, LARGE_LENGTH, &line, &length);
+  enum job_result result = JOB_WRONG;
+  if (status == FILE_FAILURE && line == NULL && length == 0) {
+    result = check_refusal();
+  } else if (status == FILE_LINE && length == letter_count) {
+    result = (memcmp(line, text, length + 1) == 0) ? JOB_DONE : JOB_WRONG;
+  } else {
+    // There was no line, or another one: the job stays wrong.
+  }
+  allocator_free(line);
+  (void)file_close(stream);
+  (void)remove(JOB_FILE);
+  return result;
+}
+
+/**
+ * Reads a line that fits into the first block with its closing NUL.
+ *
+ * @return enum job_result
+ *   How the job ended.
+ */
+static enum job_result read_short_line(void) {
+  return read_line(SHORT_LINE_LENGTH);
+}
+
+/**
+ * Reads a line that is one byte longer.
+ *
+ * @return enum job_result
+ *   How the job ended.
+ */
+static enum job_result read_longer_line(void) {
+  return read_line(SHORT_LINE_LENGTH + 1);
+}
+
+/**
+ * Reads a line for which the block grows several times.
+ *
+ * @return enum job_result
+ *   How the job ended.
+ */
+static enum job_result read_long_line(void) {
+  return read_line(LONG_LINE_LENGTH);
+}
+
+/**
  * Writes a file, which needs no memory.
  *
  * @return enum job_result
@@ -225,6 +297,9 @@ int run_allocation_unit_tests(struct allocator_counter *counter) {
   const struct allocating_job jobs[] = {
     {"file_read(), a small file", read_small_file, 1},
     {"file_read(), a large file", read_large_file, 3},
+    {"file_read_line(), a short line", read_short_line, 1},
+    {"file_read_line(), one byte more", read_longer_line, 2},
+    {"file_read_line(), a long line", read_long_line, 4},
     {"file_put_contents()", write_file, 0},
     {"file_resolve_path()", resolve_path, 1},
     {"file_join_path()", join_path, 1},

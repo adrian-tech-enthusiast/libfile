@@ -4,7 +4,7 @@
 |---|---|
 | ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libfile/actions/workflows/unit-tests.yml) |
 
-A C library for files: it reads a whole file into a string, writes a string to a file, and helps with
+A C library for files: it reads a file whole or line by line, writes a string to a file, and helps with
 paths and folders.
 
 ## Features
@@ -13,6 +13,13 @@ paths and folders.
   whose size isn't known at the start, such as a pipe.
 - **Zero bytes aren't lost:** `file_read()` gives the length of the contents too, so a zero byte inside
   a file doesn't hide the rest.
+- **Large files line by line:** `file_read_line()` gives the next line with its length, and says whether
+  it was a line, the end or an error. You set how long a line may be, so a damaged file can't take all
+  the memory.
+- **Nothing is overwritten by accident:** `file_create()` refuses a file that is there, and
+  `file_overwrite()` is the one that empties it.
+- **A full disk isn't missed:** `file_close()` fails when something that you wrote didn't arrive, also
+  when it was an earlier write that nobody looked at.
 - **Files that name other files:** `file_resolve_path()` finds a file that is named relative to the
   folder of another one, such as a settings file.
 - **Folders for results:** `file_create_folder()` creates a folder with the ones above it, and
@@ -24,8 +31,9 @@ paths and folders.
 ## Requirements
 
 You need a C compiler, such as `gcc` or `clang`, and a POSIX system, such as Linux or macOS:
-`file_create_folder()` uses its `mkdir()`, and `file_error_text()` its `strerror_r()`. Everything else
-is plain C. This library comes first:
+`file_create_folder()` uses its `mkdir()`, `file_delete()` its `unlink()`, `file_read_line()` its
+`getc_unlocked()`, and `file_error_text()` its `strerror_r()`. Everything else is plain C. This library
+comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
@@ -155,6 +163,63 @@ int main(void) {
 
 It prints `The table is in results/2026/table.csv.`
 
+### Example 4: write names, and read them line by line
+
+It writes three names to `names.txt`, and reads the file one line at a time:
+
+```c
+#include <allocator.h>
+#include <filehelper.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+  const char *path = "names.txt";
+  char reason[200];
+  FILE *stream = file_overwrite(path);
+  if (stream == NULL) {
+    return EXIT_FAILURE;
+  }
+  // A write that fails here shows when the file is closed.
+  (void)fputs("Anna\nBerta\nCarla\n", stream);
+  if (file_close(stream) != 0) {
+    (void)file_error_text(path, reason, sizeof(reason));
+    printf("The names can't be saved: %s.\n", reason);
+    return EXIT_FAILURE;
+  }
+
+  stream = file_open(path);
+  if (stream == NULL) {
+    return EXIT_FAILURE;
+  }
+  // A line of more than 1000 bytes is refused.
+  char *line = NULL;
+  size_t length = 0;
+  int line_count = 0;
+  enum file_line_status status = file_read_line(stream, 1000, &line, &length);
+  while (status == FILE_LINE) {
+    line_count++;
+    printf("Line %d has %zu bytes: %s", line_count, length, line);
+    allocator_free(line);
+    status = file_read_line(stream, 1000, &line, &length);
+  }
+  if (status == FILE_FAILURE) {
+    (void)file_error_text(path, reason, sizeof(reason));
+    printf("Line %d can't be read: %s.\n", line_count + 1, reason);
+  }
+  (void)file_close(stream);
+  return (status == FILE_END) ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+```
+
+It prints the names. Each line keeps its line break, and the length counts it:
+
+```
+Line 1 has 5 bytes: Anna
+Line 2 has 6 bytes: Berta
+Line 3 has 6 bytes: Carla
+```
+
 ### Compiling
 
 Save an example as `my_program.c`, and link it with both libraries:
@@ -162,6 +227,22 @@ Save an example as `my_program.c`, and link it with both libraries:
 ```bash
 gcc -o my_program my_program.c -lfile -lallocator
 ```
+
+### gcc's static analyzer
+
+`gcc -fanalyzer` knows `fopen()` and `fclose()` by their names, and says nothing about a file that stays
+open behind other functions. `filehelper_analyzer.h` shows it what the functions that open and close a
+file do. For that check, and only there, let it take the place of `filehelper.h`, with a file in a folder
+of its own:
+
+```bash
+mkdir analyzer
+echo '#include <filehelper_analyzer.h>' > analyzer/filehelper.h
+gcc -fanalyzer -Wsystem-headers -Ianalyzer -c my_program.c
+```
+
+The shared checks of [c-library-ci](https://github.com/adrian-tech-enthusiast/c-library-ci) put this
+header in place for a library that names libfile in `.github/deps.txt`.
 
 ## API
 
@@ -171,6 +252,12 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 |---|---|
 | `char *file_get_contents(const char *filepath)` | returns the file's contents, which the caller frees with `allocator_free()`, or NULL |
 | `char *file_read(const char *path, size_t *length_out)` | returns the file's contents and writes their length, or returns NULL; the caller frees them with `allocator_free()` |
+| `FILE *file_open(const char *path)` | opens a file to read it; returns the stream, which the caller closes with `file_close()`, or NULL |
+| `FILE *file_create(const char *path)` | the same for a new file to write; NULL when the file is there already |
+| `FILE *file_overwrite(const char *path)` | the same, and a file that is there loses its contents |
+| `enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out)` | reads the next line, which the caller frees with `allocator_free()`; returns `FILE_LINE`, `FILE_END` or `FILE_FAILURE` |
+| `int file_close(FILE *stream)` | closes the file; returns 0, or 1 when a read, a write or the closing failed |
+| `int file_delete(const char *path)` | deletes a file, and never a folder; returns 0, or 1 with `errno` set |
 | `char *file_resolve_path(const char *base_file, const char *path)` | returns the path of a file that `base_file` names, which the caller frees with `allocator_free()`, or NULL |
 | `char *file_join_path(const char *folder, const char *name)` | returns the path of a file in a folder, which the caller frees with `allocator_free()`, or NULL |
 | `int file_has_extension(const char *path, const char *extension)` | returns 1 when the file's name ends in the extension, such as `.csv`, otherwise 0 |

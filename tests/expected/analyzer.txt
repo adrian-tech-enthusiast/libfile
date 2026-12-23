@@ -1,0 +1,2 @@
+create 0, create again 1, overwrite 0
+open: written anew, close 0
