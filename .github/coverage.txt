@@ -1,0 +1,18 @@
+# The lines and branches that no test runs; c-library-ci's README explains the check.
+# <file> | <function> | <the line's text> | <the reason>
+src/file_get_contents.c | grow_contents_buffer | if (current_capacity > largest_capacity) { | no test yet
+src/file_get_contents.c | grow_contents_buffer | fprintf(stderr, "Error: The given file is too large to read.\n"); | no test yet
+src/file_get_contents.c | grow_contents_buffer | return 1; | no test yet
+src/file_get_contents.c | grow_contents_buffer | if (next_buffer == NULL) { | no test yet
+src/file_get_contents.c | grow_contents_buffer | perror("Failed to allocate memory for the given file"); | no test yet
+src/file_get_contents.c | grow_contents_buffer | return 1; | no test yet
+src/file_get_contents.c | read_file_contents | if (buffer == NULL) { | no test yet
+src/file_get_contents.c | read_file_contents | perror("Failed to allocate memory for the given file"); | no test yet
+src/file_get_contents.c | read_file_contents | return NULL; | no test yet
+src/file_get_contents.c | read_file_contents | if (grow_contents_buffer(&buffer, &capacity) != 0) { | no test yet
+src/file_get_contents.c | read_file_contents | free(buffer); | no test yet
+src/file_get_contents.c | read_file_contents | return NULL; | no test yet
+src/file_put_contents.c | file_put_contents | if (fputs(data, stream) == EOF) { | no test yet
+src/file_put_contents.c | file_put_contents | perror("Error writing to file"); | no test yet
+src/file_put_contents.c | file_put_contents | fclose(stream); | no test yet
+src/file_put_contents.c | file_put_contents | return WRITE_FAILURE; | no test yet
