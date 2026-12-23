@@ -228,9 +228,9 @@ int run_file_create_folder_unit_tests(void) {
     failure_count += check_created_folder(path, folder_cases[i].expected_error, (path != NULL) ? path : "NULL");
   }
   failure_count += check_closed_folder();
-  failure_count += check_permissions(0, 0777);
-  failure_count += check_permissions(022, 0755);
-  failure_count += check_permissions(077, 0700);
+  failure_count += check_permissions(0, S_IRWXU | S_IRWXG | S_IRWXO);
+  failure_count += check_permissions(S_IWGRP | S_IWOTH, S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH);
+  failure_count += check_permissions(S_IRWXG | S_IRWXO, S_IRWXU);
   failure_count += check_too_long_name();
   remove_test_folders();
   if (is_folder(TEST_FOLDER) == 1) {

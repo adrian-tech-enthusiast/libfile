@@ -147,6 +147,8 @@ static enum job_result read_letters(size_t length) {
     result = (read_length == 0) ? check_refusal() : JOB_WRONG;
   } else if (read_length == length) {
     result = (memcmp(contents, text, length + 1) == 0) ? JOB_DONE : JOB_WRONG;
+  } else {
+    // The contents have another length: the job stays wrong.
   }
   allocator_free(contents);
   (void)remove(JOB_FILE);
