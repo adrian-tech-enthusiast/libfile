@@ -35,12 +35,12 @@ is plain C. This library comes first:
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libfile/releases). These commands install
-version 1.1.0:
+version 2.0.0:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v1.1.0
+   VERSION=v2.0.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libfile/releases/download/$VERSION/libfile.so -o /usr/local/lib/libfile.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libfile/$VERSION/include/filehelper.h -o /usr/local/include/filehelper.h
    ```
