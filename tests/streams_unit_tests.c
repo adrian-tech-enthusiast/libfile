@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <allocator.h>
+#include <test.h>
 #include "../include/filehelper.h"
 #include "streams_unit_tests.h"
 
@@ -45,7 +46,14 @@ typedef FILE *(*open_function)(const char *path);
  */
 struct refused_path {
   /**
-   * What the call is, for the line that is printed.
+   * The function's name, for the line that is printed.
+   *
+   * @var const char *function.
+   */
+  const char *function;
+
+  /**
+   * What is wrong with the path, for the same line.
    *
    * @var const char *name.
    */
@@ -72,22 +80,6 @@ struct refused_path {
    */
   int expected_error;
 };
-
-/**
- * Prints the result of one check.
- *
- * @param int is_right
- *   1 when the check passed, otherwise 0.
- * @param const char *name
- *   What was checked.
- *
- * @return int
- *   The number of failures: 0 or 1.
- */
-static int report(int is_right, const char *name) {
-  printf("[%s] %s\n", (is_right == 1) ? "Passed" : "Failed", name);
-  return (is_right == 1) ? 0 : 1;
-}
 
 /**
  * Says whether a file holds a text and nothing else.
@@ -143,28 +135,28 @@ static int write_with(open_function open, const char *path, const char *text) {
  */
 static int check_refused_paths(void) {
   const struct refused_path paths[] = {
-    {"file_open() of a file that isn't there", file_open, MISSING_FILE, ENOENT},
-    {"file_open() without a path", file_open, NULL, EINVAL},
-    {"file_create() where a file is", file_create, STREAM_FILE, EEXIST},
-    {"file_create() where a folder is", file_create, EMPTY_FOLDER, EEXIST},
-    {"file_create() in a folder that isn't there", file_create, FILE_IN_MISSING_FOLDER, ENOENT},
-    {"file_create() without a path", file_create, NULL, EINVAL},
-    {"file_overwrite() of a folder", file_overwrite, EMPTY_FOLDER, EISDIR},
-    {"file_overwrite() in a folder that isn't there", file_overwrite, FILE_IN_MISSING_FOLDER, ENOENT},
-    {"file_overwrite() without a path", file_overwrite, NULL, EINVAL}
+    {"file_open()", "a file that isn't there", file_open, MISSING_FILE, ENOENT},
+    {"file_open()", "without a path", file_open, NULL, EINVAL},
+    {"file_create()", "where a file is", file_create, STREAM_FILE, EEXIST},
+    {"file_create()", "where a folder is", file_create, EMPTY_FOLDER, EEXIST},
+    {"file_create()", "in a folder that isn't there", file_create, FILE_IN_MISSING_FOLDER, ENOENT},
+    {"file_create()", "without a path", file_create, NULL, EINVAL},
+    {"file_overwrite()", "a folder", file_overwrite, EMPTY_FOLDER, EISDIR},
+    {"file_overwrite()", "in a folder that isn't there", file_overwrite, FILE_IN_MISSING_FOLDER, ENOENT},
+    {"file_overwrite()", "without a path", file_overwrite, NULL, EINVAL}
   };
   int failure_count = 0;
   for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
     errno = 0;
     FILE *stream = paths[i].open(paths[i].path);
     const int error = errno;
-    failure_count += report(stream == NULL && error == paths[i].expected_error, paths[i].name);
+    failure_count += unit_test_report(paths[i].function, stream == NULL && error == paths[i].expected_error, paths[i].name);
     if (stream != NULL) {
       (void)fclose(stream);
     }
   }
   const int is_unchanged = file_holds(STREAM_FILE, FIRST_TEXT);
-  return failure_count + report(is_unchanged, "the file that was there is unchanged");
+  return failure_count + unit_test_report("the functions of a stream", is_unchanged, "the file that was there is unchanged");
 }
 
 /**
@@ -177,22 +169,22 @@ static int check_open_files(void) {
   const char *path = STREAM_FOLDER "/new.txt";
   int is_written = write_with(file_create, path, "a long text\n");
   int is_right = file_holds(path, "a long text\n");
-  int failure_count = report(is_written == 1 && is_right == 1, "file_create() makes a new file");
+  int failure_count = unit_test_report("file_create()", is_written == 1 && is_right == 1, "it makes a new file");
   is_written = write_with(file_overwrite, path, "short\n");
   is_right = file_holds(path, "short\n");
-  failure_count += report(is_written == 1 && is_right == 1, "file_overwrite() leaves nothing of the old contents");
+  failure_count += unit_test_report("file_overwrite()", is_written == 1 && is_right == 1, "it leaves nothing of the old contents");
   (void)remove(path);
   is_written = write_with(file_overwrite, path, "new\n");
   is_right = file_holds(path, "new\n");
-  failure_count += report(is_written == 1 && is_right == 1, "file_overwrite() makes a file that isn't there");
+  failure_count += unit_test_report("file_overwrite()", is_written == 1 && is_right == 1, "it makes a file that isn't there");
 
   FILE *stream = file_open(path);
   char text[] = "untouched";
   const char *line = (stream != NULL) ? fgets(text, sizeof(text), stream) : NULL;
   const int status = file_close(stream);
   const int difference = strcmp(text, "new\n");
-  failure_count += report(line != NULL && difference == 0, "file_open() reads from the start");
-  failure_count += report(status == 0, "file_close() of a file that was read");
+  failure_count += unit_test_report("file_open()", line != NULL && difference == 0, "it reads from the start");
+  failure_count += unit_test_report("file_close()", status == 0, "a file that was read");
   (void)remove(path);
   return failure_count;
 }
@@ -207,7 +199,7 @@ static int check_close(void) {
   errno = 0;
   int status = file_close(NULL);
   int error = errno;
-  int failure_count = report(status == 1 && error == EINVAL, "file_close() without a stream");
+  int failure_count = unit_test_report("file_close()", status == 1 && error == EINVAL, "without a stream");
 
   // A short text waits in the stream, so only closing it shows the full disk.
   FILE *stream = file_overwrite(FULL_DEVICE);
@@ -215,7 +207,7 @@ static int check_close(void) {
   errno = 0;
   status = file_close(stream);
   error = errno;
-  failure_count += report(write_status != EOF && status == 1 && error == ENOSPC, "file_close() on a full disk");
+  failure_count += unit_test_report("file_close()", write_status != EOF && status == 1 && error == ENOSPC, "on a full disk");
 
   // A long one fails while it is written.
   static char large_text[LARGE_LENGTH + 1];
@@ -225,7 +217,7 @@ static int check_close(void) {
   errno = 0;
   status = file_close(stream);
   error = errno;
-  failure_count += report(write_status == EOF && status == 1 && error != 0, "file_close() after a write that failed");
+  failure_count += unit_test_report("file_close()", write_status == EOF && status == 1 && error != 0, "after a write that failed");
 
   // The stream is for writing only. The close itself goes well here.
   stream = file_overwrite(STREAM_FILE);
@@ -233,7 +225,7 @@ static int check_close(void) {
   errno = 0;
   status = file_close(stream);
   error = errno;
-  failure_count += report(character == EOF && status == 1 && error == EIO, "file_close() after a read that failed");
+  failure_count += unit_test_report("file_close()", character == EOF && status == 1 && error == EIO, "after a read that failed");
   return failure_count;
 }
 
@@ -246,27 +238,27 @@ static int check_close(void) {
 static int check_delete(void) {
   const int status = file_delete(STREAM_FILE);
   FILE *stream = fopen(STREAM_FILE, "rb");
-  int failure_count = report(status == 0 && stream == NULL, "file_delete() of a file");
+  int failure_count = unit_test_report("file_delete()", status == 0 && stream == NULL, "a file");
   if (stream != NULL) {
     (void)fclose(stream);
   }
   errno = 0;
   const int missing_status = file_delete(STREAM_FILE);
   int error = errno;
-  failure_count += report(missing_status == 1 && error == ENOENT, "file_delete() of a file that isn't there");
+  failure_count += unit_test_report("file_delete()", missing_status == 1 && error == ENOENT, "a file that isn't there");
   errno = 0;
   const int null_status = file_delete(NULL);
   error = errno;
-  failure_count += report(null_status == 1 && error == EINVAL, "file_delete() without a path");
+  failure_count += unit_test_report("file_delete()", null_status == 1 && error == EINVAL, "without a path");
 
   // Linux says EISDIR here, and other systems EPERM.
   errno = 0;
   const int folder_status = file_delete(EMPTY_FOLDER);
   error = errno;
-  failure_count += report(folder_status == 1 && (error == EISDIR || error == EPERM), "file_delete() of an empty folder");
+  failure_count += unit_test_report("file_delete()", folder_status == 1 && (error == EISDIR || error == EPERM), "an empty folder");
   struct stat folder;
   const int stat_status = stat(EMPTY_FOLDER, &folder);
-  failure_count += report(stat_status == 0, "the empty folder is still there");
+  failure_count += unit_test_report("file_delete()", stat_status == 0, "the empty folder is still there");
   return failure_count;
 }
 
@@ -286,19 +278,19 @@ static int check_permissions(void) {
   const char *path = EMPTY_FOLDER "/file.txt";
   const int write_status = file_put_contents(path, "text");
   if (write_status != WRITE_SUCCESS || chmod(path, 0) != 0 || chmod(EMPTY_FOLDER, S_IRUSR | S_IXUSR) != 0) {
-    return report(0, "the closed file for the test could be made");
+    return unit_test_report("the functions of a stream", 0, "the closed file for the test could be made");
   }
   const struct refused_path paths[] = {
-    {"file_open() of a file that may not be read", file_open, EMPTY_FOLDER "/file.txt", EACCES},
-    {"file_overwrite() of a file that may not be written", file_overwrite, EMPTY_FOLDER "/file.txt", EACCES},
-    {"file_create() in a folder that may not be changed", file_create, EMPTY_FOLDER "/new.txt", EACCES}
+    {"file_open()", "a file that may not be read", file_open, EMPTY_FOLDER "/file.txt", EACCES},
+    {"file_overwrite()", "a file that may not be written", file_overwrite, EMPTY_FOLDER "/file.txt", EACCES},
+    {"file_create()", "in a folder that may not be changed", file_create, EMPTY_FOLDER "/new.txt", EACCES}
   };
   int failure_count = 0;
   for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
     errno = 0;
     FILE *stream = paths[i].open(paths[i].path);
     const int error = errno;
-    failure_count += report(stream == NULL && error == paths[i].expected_error, paths[i].name);
+    failure_count += unit_test_report(paths[i].function, stream == NULL && error == paths[i].expected_error, paths[i].name);
     if (stream != NULL) {
       (void)fclose(stream);
     }
@@ -306,7 +298,7 @@ static int check_permissions(void) {
   errno = 0;
   const int delete_status = file_delete(path);
   const int error = errno;
-  failure_count += report(delete_status == 1 && error == EACCES, "file_delete() in a folder that may not be changed");
+  failure_count += unit_test_report("file_delete()", delete_status == 1 && error == EACCES, "in a folder that may not be changed");
   (void)chmod(EMPTY_FOLDER, S_IRWXU);
   (void)remove(path);
   return failure_count;
@@ -316,7 +308,7 @@ static int check_permissions(void) {
 int run_streams_unit_tests(void) {
   const int folder_status = file_create_folder(EMPTY_FOLDER);
   const int file_status = file_put_contents(STREAM_FILE, FIRST_TEXT);
-  int failure_count = report(folder_status == 0 && file_status == WRITE_SUCCESS, "the files for the tests are there");
+  int failure_count = unit_test_report("the functions of a stream", folder_status == 0 && file_status == WRITE_SUCCESS, "the files for the tests are there");
   failure_count += check_refused_paths();
   failure_count += check_open_files();
   failure_count += check_close();
