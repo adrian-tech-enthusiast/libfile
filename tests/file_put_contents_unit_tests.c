@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <allocator.h>
 #include "../include/filehelper.h"
 #include "file_put_contents_unit_tests.h"
 
@@ -34,13 +35,13 @@ static int check_writes_constant_data(void) {
   // Compare the written content with the expected content.
   if (strcmp(literal_read_back, literal_content) != 0) {
     printf("[Failed] file_put_contents did not write the constant content.\n");
-    free(literal_read_back);
+    allocator_free(literal_read_back);
     return WRITE_FAILURE;
   }
   // Print success message.
   printf("[Passed] file_put_contents writes constant data.\n");
   // Free the memory.
-  free(literal_read_back);
+  allocator_free(literal_read_back);
   return WRITE_SUCCESS;
 }
 
@@ -70,13 +71,13 @@ static int check_writes_content(void) {
   // Compare the written content with the expected content.
   if (strcmp(file_content, expected_content) != 0) {
     printf("[Failed] file_put_contents did not write the content.\n");
-    free(file_content);
+    allocator_free(file_content);
     return WRITE_FAILURE;
   }
   // Print success message.
   printf("[Passed] file_put_contents.\n");
   // Clean up and return success.
-  free(file_content);
+  allocator_free(file_content);
   return WRITE_SUCCESS;
 }
 
@@ -170,14 +171,14 @@ static int check_fails_on_null_data(void) {
   }
   if (strcmp(survived_content, kept_content) != 0) {
     printf("[Failed] file_put_contents truncated the file for NULL data.\n");
-    free(survived_content);
+    allocator_free(survived_content);
     remove(null_data_path);
     return WRITE_FAILURE;
   }
   // Print success message.
   printf("[Passed] file_put_contents fails on NULL data without creating or truncating the file.\n");
   // Clean up and return success.
-  free(survived_content);
+  allocator_free(survived_content);
   remove(null_data_path);
   return WRITE_SUCCESS;
 }
@@ -236,14 +237,14 @@ static int check_writes_an_empty_string_into_an_empty_file(void) {
   }
   if (strcmp(empty_content_read_back, "") != 0) {
     printf("[Failed] the file written with an empty string is not empty.\n");
-    free(empty_content_read_back);
+    allocator_free(empty_content_read_back);
     remove(empty_content_path);
     return WRITE_FAILURE;
   }
   // Print success message.
   printf("[Passed] file_put_contents writes an empty string into an empty file.\n");
   // Clean up the file the test created.
-  free(empty_content_read_back);
+  allocator_free(empty_content_read_back);
   remove(empty_content_path);
   return WRITE_SUCCESS;
 }
@@ -268,7 +269,7 @@ static int check_round_trips_a_large_file(void) {
   // a NUL-terminated string, so the block holds one more byte than the content
   // and the last byte is the NUL that ends it; fputs writes the 1 MiB of
   // content and not the terminator.
-  char *large_content = malloc(large_content_size + 1);
+  char *large_content = allocator_allocate(large_content_size + 1, sizeof(char));
   if (large_content == NULL) {
     perror("Error allocating the large content for the test");
     return WRITE_FAILURE;
@@ -279,29 +280,29 @@ static int check_round_trips_a_large_file(void) {
   large_content[large_content_size] = '\0';
   if (file_put_contents(large_content_path, large_content) != WRITE_SUCCESS) {
     perror("Error writing the large content");
-    free(large_content);
+    allocator_free(large_content);
     return WRITE_FAILURE;
   }
   char *large_content_read_back = file_get_contents(large_content_path);
   if (large_content_read_back == NULL) {
     perror("Error reading the large content back");
-    free(large_content);
+    allocator_free(large_content);
     remove(large_content_path);
     return WRITE_FAILURE;
   }
   // Every byte must come back equal.
   if (memcmp(large_content_read_back, large_content, large_content_size) != 0) {
     printf("[Failed] the large content read back does not match what was written.\n");
-    free(large_content);
-    free(large_content_read_back);
+    allocator_free(large_content);
+    allocator_free(large_content_read_back);
     remove(large_content_path);
     return WRITE_FAILURE;
   }
   // Print success message.
   printf("[Passed] file_put_contents and file_get_contents round-trip a 1 MiB file.\n");
   // Clean up the file the test created.
-  free(large_content);
-  free(large_content_read_back);
+  allocator_free(large_content);
+  allocator_free(large_content_read_back);
   remove(large_content_path);
   return WRITE_SUCCESS;
 }
@@ -362,7 +363,7 @@ static int check_fails_when_a_large_write_fails(void) {
   fclose(full_device_stream);
   // One mebibyte is far more than the buffer of a stream.
   const size_t length = 1024 * 1024;
-  char *large_content = malloc(length + 1);
+  char *large_content = allocator_allocate(length + 1, sizeof(char));
   if (large_content == NULL) {
     printf("[Failed] file_put_contents: the large text could not be created.\n");
     return WRITE_FAILURE;
@@ -370,7 +371,7 @@ static int check_fails_when_a_large_write_fails(void) {
   memset(large_content, 'x', length);
   large_content[length] = '\0';
   int write_status = file_put_contents(full_device_path, large_content);
-  free(large_content);
+  allocator_free(large_content);
   if (write_status != WRITE_FAILURE) {
     printf("[Failed] file_put_contents did not fail when a large write fails.\n");
     return WRITE_FAILURE;

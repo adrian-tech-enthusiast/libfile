@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <allocator.h>
 #include "../include/filehelper.h"
 #include "file_resolve_path_unit_tests.h"
 
@@ -73,7 +74,7 @@ static int check_resolved_path(const struct resolve_case *resolve_case) {
   } else {
     printf("[Passed] file_resolve_path(\"%s\", \"%s\") gives \"%s\".\n", resolve_case->base_file, resolve_case->path, resolved);
   }
-  free(resolved);
+  allocator_free(resolved);
   return (difference != 0) ? 1 : 0;
 }
 
@@ -87,8 +88,8 @@ static int check_refuses_null(void) {
   char *without_base_file = file_resolve_path(NULL, "names.txt");
   char *without_path = file_resolve_path("settings/main.ini", NULL);
   const int is_refused = (without_base_file == NULL && without_path == NULL);
-  free(without_base_file);
-  free(without_path);
+  allocator_free(without_base_file);
+  allocator_free(without_path);
   if (is_refused == 0) {
     printf("[Failed] file_resolve_path() gave a path for a NULL argument.\n");
     return 1;
