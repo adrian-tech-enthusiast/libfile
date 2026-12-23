@@ -230,8 +230,8 @@ static int create_folder_on_file(void) {
  * refused with the right reason in errno.
  *
  * What it prints is compared with tests/expected/refusals.txt. The standard error
- * goes the same way, so a message of the library is seen there, wherever it was
- * printed.
+ * goes the same way, and all lines of this program go there. On the standard output,
+ * they would be written over what the library printed on the standard error.
  *
  * @return int
  *   EXIT_SUCCESS, or EXIT_FAILURE when the standard error can't be moved.
@@ -262,7 +262,7 @@ int main(void) {
     errno = 0;
     const int is_call_refused = calls[i].run();
     const int is_reason_right = (errno == calls[i].expected_error);
-    printf("%s: refused %d, with the right reason %d\n", calls[i].name, is_call_refused, is_reason_right);
+    (void)fprintf(stderr, "%s: refused %d, with the right reason %d\n", calls[i].name, is_call_refused, is_reason_right);
   }
   return EXIT_SUCCESS;
 }
