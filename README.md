@@ -4,8 +4,8 @@
 |---|---|
 | ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libfile/actions/workflows/unit-tests.yml) |
 
-A C library with two functions: one reads a whole file into a string, and the other writes a string
-to a file.
+A C library for files: it reads a whole file into a string, writes a string to a file, and helps with
+paths and folders.
 
 ## Features
 
@@ -17,14 +17,19 @@ to a file.
   folder of another one, such as a settings file.
 - **Folders for results:** `file_create_folder()` creates a folder with the ones above it, and
   `file_join_path()` puts a file's name behind it, with one slash and at any length.
-- **Every error is reported:** a file that can't be opened, read, written or closed gives a message
-  on standard error and a failure to the caller.
+- **Every error is reported to the caller,** and the library prints nothing. `errno` says why a file
+  can't be opened, read, written or closed, and `file_error_text()` makes a text of it.
 - **NULL is safe:** a NULL path or text is a failure, and no file is opened.
 
 ## Requirements
 
 You need a C compiler, such as `gcc` or `clang`, and a POSIX system, such as Linux or macOS:
-`file_create_folder()` uses its `mkdir()`. Everything else is plain C.
+`file_create_folder()` uses its `mkdir()`, and `file_error_text()` its `strerror_r()`. Everything else
+is plain C. This library comes first:
+
+| Library | Version | What it does here |
+|---|---|---|
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v1.0.0) or later | gives the memory, and lets your program replace where it comes from |
 
 ## Installation
 
@@ -47,9 +52,9 @@ version 1.1.0:
    ldconfig -p | grep libfile.so
    ```
 
-To put the library into your program instead, link `libfile.a` from the same release. To build both
-yourself, clone the repository and run `.github/build.sh install`, which writes to `/usr/local`, or
-to the folder in `PREFIX`.
+To put the library into your program instead, link `libfile.a` from the same release, and
+`liballocator.a` after it. To build both yourself, clone the repository and run
+`.github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.
 
 ## Usage
 
@@ -58,6 +63,7 @@ to the folder in `PREFIX`.
 It writes a text to `example.txt` and reads it back:
 
 ```c
+#include <allocator.h>
 #include <filehelper.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -74,7 +80,7 @@ int main(void) {
     return EXIT_FAILURE;
   }
   printf("The file holds: %s\n", contents);
-  free(contents);
+  allocator_free(contents);
   return EXIT_SUCCESS;
 }
 ```
@@ -86,6 +92,7 @@ It prints `The file holds: Hello, World!`
 `main.ini` in the folder `settings` names a file `names.txt`, which is in the same folder:
 
 ```c
+#include <allocator.h>
 #include <filehelper.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -102,20 +109,26 @@ int main(void) {
   char *contents = file_read(path, &length);
   if (contents != NULL) {
     printf("It has %zu bytes.\n", length);
+  } else {
+    char reason[200];
+    (void)file_error_text(NULL, reason, sizeof(reason));
+    printf("It can't be read: %s.\n", reason);
   }
-  free(contents);
-  free(path);
+  allocator_free(contents);
+  allocator_free(path);
   return EXIT_SUCCESS;
 }
 ```
 
-It prints `The file is settings/names.txt.`, and the number of bytes when the file is there.
+It prints `The file is settings/names.txt.`, and then the number of bytes, or
+`It can't be read: No such file or directory.` when the file isn't there.
 
 ### Example 3: write into a new folder
 
 It creates the folder `results` with the folder `2026` in it, and writes a table there:
 
 ```c
+#include <allocator.h>
 #include <filehelper.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -135,7 +148,7 @@ int main(void) {
   if (status == WRITE_SUCCESS && file_has_extension(path, ".csv") == 1) {
     printf("The table is in %s.\n", path);
   }
-  free(path);
+  allocator_free(path);
   return (status == WRITE_SUCCESS) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 ```
@@ -144,10 +157,10 @@ It prints `The table is in results/2026/table.csv.`
 
 ### Compiling
 
-Save an example as `my_program.c`, and link it with the library:
+Save an example as `my_program.c`, and link it with both libraries:
 
 ```bash
-gcc -o my_program my_program.c -lfile
+gcc -o my_program my_program.c -lfile -lallocator
 ```
 
 ## API
@@ -156,13 +169,14 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 
 | Function | What it does |
 |---|---|
-| `char *file_get_contents(const char *filepath)` | returns the file's contents, which the caller frees, or NULL |
-| `char *file_read(const char *path, size_t *length_out)` | returns the file's contents and writes their length, or returns NULL; the caller frees them |
-| `char *file_resolve_path(const char *base_file, const char *path)` | returns the path of a file that `base_file` names, which the caller frees, or NULL |
-| `char *file_join_path(const char *folder, const char *name)` | returns the path of a file in a folder, which the caller frees, or NULL |
+| `char *file_get_contents(const char *filepath)` | returns the file's contents, which the caller frees with `allocator_free()`, or NULL |
+| `char *file_read(const char *path, size_t *length_out)` | returns the file's contents and writes their length, or returns NULL; the caller frees them with `allocator_free()` |
+| `char *file_resolve_path(const char *base_file, const char *path)` | returns the path of a file that `base_file` names, which the caller frees with `allocator_free()`, or NULL |
+| `char *file_join_path(const char *folder, const char *name)` | returns the path of a file in a folder, which the caller frees with `allocator_free()`, or NULL |
 | `int file_has_extension(const char *path, const char *extension)` | returns 1 when the file's name ends in the extension, such as `.csv`, otherwise 0 |
 | `int file_create_folder(const char *path)` | creates a folder and the missing ones above it; returns 0, or 1 with `errno` set |
 | `int file_put_contents(const char *filepath, const char *data)` | replaces the file's contents; returns `WRITE_SUCCESS` or `WRITE_FAILURE` |
+| `int file_error_text(const char *path, char *text, size_t size)` | writes why the last call failed, such as `No such file or directory: settings/main.ini`; returns 0, or 1 when the text was cut off |
 
 ## Contributing
 

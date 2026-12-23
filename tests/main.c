@@ -5,6 +5,7 @@
 #include <allocator_counter.h>
 #include "allocation_unit_tests.h"
 #include "file_create_folder_unit_tests.h"
+#include "file_error_text_unit_tests.h"
 #include "file_get_contents_unit_tests.h"
 #include "file_has_extension_unit_tests.h"
 #include "file_join_path_unit_tests.h"
@@ -102,7 +103,8 @@ int main(void) {
     run_file_resolve_path_unit_tests,
     run_file_join_path_unit_tests,
     run_file_has_extension_unit_tests,
-    run_file_create_folder_unit_tests
+    run_file_create_folder_unit_tests,
+    run_file_error_text_unit_tests
   };
   for (size_t i = 0; i < sizeof(groups) / sizeof(groups[0]); i++) {
     const int status = groups[i]();
