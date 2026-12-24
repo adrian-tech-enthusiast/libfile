@@ -47,6 +47,7 @@ static const struct extension_case extension_cases[] = {
   {"archive.tar.gz", ".tar.gz", 1},
   {"..csv", ".csv", 1},
   {"a.csv.gz", ".csv", 0},
+  {"a.cfg", ".csv", 0},
   {"a.CSV", ".csv", 0},
   {"a.csv", ".CSV", 0},
   {"a.csv ", ".csv", 0},

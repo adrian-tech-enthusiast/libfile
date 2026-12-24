@@ -70,11 +70,12 @@ static const struct resolve_case resolve_cases[] = {
  */
 static int check_resolved_path(const struct resolve_case *resolve_case) {
   char *resolved = file_resolve_path(resolve_case->base_file, resolve_case->path);
+  char name[NAME_SIZE];
   if (resolved == NULL) {
-    return unit_test_report("file_resolve_path()", 0, "a path came back as NULL");
+    snprintf(name, sizeof(name), "\"%s\" and \"%s\" give NULL", resolve_case->base_file, resolve_case->path);
+    return unit_test_report("file_resolve_path()", 0, name);
   }
   const int difference = strcmp(resolved, resolve_case->expected);
-  char name[NAME_SIZE];
   snprintf(name, sizeof(name), "\"%s\" and \"%s\" give \"%s\" (\"%s\")", resolve_case->base_file, resolve_case->path, resolve_case->expected, resolved);
   allocator_free(resolved);
   return unit_test_report("file_resolve_path()", difference == 0, name);

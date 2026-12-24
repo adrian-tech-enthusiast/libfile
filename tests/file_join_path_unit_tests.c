@@ -80,11 +80,12 @@ static const struct join_case join_cases[] = {
  */
 static int check_joined_path(const struct join_case *join_case) {
   char *joined = file_join_path(join_case->folder, join_case->name);
+  char name[NAME_SIZE];
   if (joined == NULL) {
-    return unit_test_report("file_join_path()", 0, "a path came back as NULL");
+    snprintf(name, sizeof(name), "\"%s\" and \"%s\" give NULL", join_case->folder, join_case->name);
+    return unit_test_report("file_join_path()", 0, name);
   }
   const int difference = strcmp(joined, join_case->expected);
-  char name[NAME_SIZE];
   snprintf(name, sizeof(name), "\"%s\" and \"%s\" give \"%s\" (\"%s\")", join_case->folder, join_case->name, join_case->expected, joined);
   allocator_free(joined);
   return unit_test_report("file_join_path()", difference == 0, name);
