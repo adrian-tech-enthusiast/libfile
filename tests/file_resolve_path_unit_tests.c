@@ -2,8 +2,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <allocator.h>
+#include <test.h>
 #include "../include/filehelper.h"
 #include "file_resolve_path_unit_tests.h"
+
+/**
+ * Room for the name of a check: its text, some paths, and some numbers.
+ */
+#define NAME_SIZE 512
 
 /**
  * One path, the file that names it, and the path that comes out.
@@ -65,17 +71,13 @@ static const struct resolve_case resolve_cases[] = {
 static int check_resolved_path(const struct resolve_case *resolve_case) {
   char *resolved = file_resolve_path(resolve_case->base_file, resolve_case->path);
   if (resolved == NULL) {
-    printf("[Failed] file_resolve_path(\"%s\", \"%s\") gave NULL.\n", resolve_case->base_file, resolve_case->path);
-    return 1;
+    return unit_test_report("file_resolve_path()", 0, "a path came back as NULL");
   }
   const int difference = strcmp(resolved, resolve_case->expected);
-  if (difference != 0) {
-    printf("[Failed] file_resolve_path(\"%s\", \"%s\") gave \"%s\" instead of \"%s\".\n", resolve_case->base_file, resolve_case->path, resolved, resolve_case->expected);
-  } else {
-    printf("[Passed] file_resolve_path(\"%s\", \"%s\") gives \"%s\".\n", resolve_case->base_file, resolve_case->path, resolved);
-  }
+  char name[NAME_SIZE];
+  snprintf(name, sizeof(name), "\"%s\" and \"%s\" give \"%s\" (\"%s\")", resolve_case->base_file, resolve_case->path, resolve_case->expected, resolved);
   allocator_free(resolved);
-  return (difference != 0) ? 1 : 0;
+  return unit_test_report("file_resolve_path()", difference == 0, name);
 }
 
 /**
@@ -90,12 +92,7 @@ static int check_refuses_null(void) {
   const int is_refused = (without_base_file == NULL && without_path == NULL);
   allocator_free(without_base_file);
   allocator_free(without_path);
-  if (is_refused == 0) {
-    printf("[Failed] file_resolve_path() gave a path for a NULL argument.\n");
-    return 1;
-  }
-  printf("[Passed] file_resolve_path() gives NULL for a NULL argument.\n");
-  return 0;
+  return unit_test_report("file_resolve_path()", is_refused, "it gives NULL for a NULL argument");
 }
 
 /** {@inheritdoc} */

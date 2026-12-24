@@ -272,8 +272,7 @@ static int check_permissions(void) {
   // The administrator may read and write everywhere.
   const uid_t user = geteuid();
   if (user == 0) {
-    printf("[Passed] No file is closed for the administrator, so this check does nothing.\n");
-    return 0;
+    return unit_test_report("file_open()", 1, "a check is skipped, because no file is closed for the administrator");
   }
   const char *path = EMPTY_FOLDER "/file.txt";
   const int write_status = file_put_contents(path, "text");

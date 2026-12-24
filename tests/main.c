@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include <allocator.h>
 #include <allocator_counter.h>
+#include <test.h>
 #include "allocation_unit_tests.h"
 #include "file_create_folder_unit_tests.h"
 #include "file_error_text_unit_tests.h"
@@ -73,6 +74,11 @@ static void release_and_spoil_errno(void *block, void *context) {
 }
 
 /**
+ * Room for the name of a check: its text, and two numbers of up to 20 digits.
+ */
+#define MAIN_NAME_SIZE 80
+
+/**
  * Runs all tests, and checks after each group that no block is left.
  *
  * @return int
@@ -83,8 +89,7 @@ int main(void) {
   // uses memory.
   static struct allocator_counter counter;
   if (allocator_counter_start(&counter, NULL) != 0) {
-    printf("[Failed] The counter could not be started.\n");
-    return EXIT_FAILURE;
+    return unit_test_report("allocator_counter_start()", 0, "the counter could not be started");
   }
   static struct allocator counting_allocator;
   counting_allocator = allocator_counter_functions(&counter);
@@ -95,8 +100,7 @@ int main(void) {
     .context = &counting_allocator
   };
   if (allocator_set(&spoiling_allocator) != 0) {
-    printf("[Failed] The allocator for the tests could not be set.\n");
-    return EXIT_FAILURE;
+    return unit_test_report("allocator_set()", 0, "the allocator for the tests could not be set");
   }
 
   int (*groups[])(void) = {
@@ -113,10 +117,10 @@ int main(void) {
   for (size_t i = 0; i < sizeof(groups) / sizeof(groups[0]); i++) {
     const int status = groups[i]();
     const size_t block_count = allocator_counter_blocks(&counter);
-    if (block_count != 0) {
-      printf("[Failed] After test group %zu, %zu blocks are left.\n", i + 1, block_count);
-    }
-    if (status != EXIT_SUCCESS || block_count != 0) {
+    char name[MAIN_NAME_SIZE];
+    snprintf(name, sizeof(name), "%zu blocks are left after test group %zu", block_count, i + 1);
+    const int left = unit_test_report("allocator_counter_blocks()", block_count == 0, name);
+    if ((status != EXIT_SUCCESS) || (left != 0)) {
       return EXIT_FAILURE;
     }
   }
