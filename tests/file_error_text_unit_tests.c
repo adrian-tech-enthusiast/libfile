@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <test.h>
 #include "../include/filehelper.h"
 #include "file_error_text_unit_tests.h"
 
@@ -15,6 +16,11 @@
  * What the place of a text holds before each call.
  */
 #define UNTOUCHED "untouched"
+
+/**
+ * Room for the name of a check: two texts of up to 100 bytes, and some numbers.
+ */
+#define NAME_SIZE 320
 
 /**
  * One reason, and what must be written.
@@ -93,8 +99,9 @@ static int check_reason(const struct reason_case *test_case) {
   if (strcmp(text, test_case->expected_text) != 0) {
     is_right = 0;
   }
-  printf("[%s] file_error_text() for errno %d and size %zu: %d, \"%s\", expected %d, \"%s\"; errno is %d.\n", (is_right == 1) ? "Passed" : "Failed", test_case->error, test_case->size, status, text, test_case->expected_status, test_case->expected_text, error);
-  return (is_right == 1) ? 0 : 1;
+  char name[NAME_SIZE];
+  snprintf(name, sizeof(name), "errno %d and size %zu give %d and \"%s\" (%d and \"%s\", errno %d)", test_case->error, test_case->size, test_case->expected_status, test_case->expected_text, status, text, error);
+  return unit_test_report("file_error_text()", is_right, name);
 }
 
 /**
@@ -116,8 +123,9 @@ static int check_failed_read(void) {
   if (error != ENOENT || strcmp(text, "No such file or directory: ./tests/test-missing-file.txt") != 0) {
     is_right = 0;
   }
-  printf("[%s] After a file that is missing, the reason is \"%s\".\n", (is_right == 1) ? "Passed" : "Failed", text);
-  return (is_right == 1) ? 0 : 1;
+  char name[NAME_SIZE];
+  snprintf(name, sizeof(name), "it gives the reason for a file that is missing (\"%s\")", text);
+  return unit_test_report("file_error_text()", is_right, name);
 }
 
 /** {@inheritdoc} */

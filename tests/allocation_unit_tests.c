@@ -4,8 +4,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <allocator.h>
+#include <test.h>
 #include "../include/filehelper.h"
 #include "allocation_unit_tests.h"
+
+/**
+ * Room for the name of a check: its text, some paths, and some numbers.
+ */
+#define NAME_SIZE 256
 
 /**
  * The file and the folder that the jobs create.
@@ -41,7 +47,7 @@ enum job_result {
  */
 struct allocating_job {
   /**
-   * What the job is, for the pass or fail line.
+   * What the job is, for the lines of its checks.
    *
    * @var const char *name.
    */
@@ -269,13 +275,15 @@ static enum job_result write_file(void) {
  *   The counter behind the allocator. It has no block now.
  *
  * @return int
- *   The number of failures: 0 or 1.
+ *   The number of failures.
  */
 static int check_job(const struct allocating_job *job, struct allocator_counter *counter) {
   const size_t earlier_call_count = allocator_counter_calls(counter);
   const enum job_result result = job->run();
   const size_t call_count = allocator_counter_calls(counter) - earlier_call_count;
-  int is_right = (result == JOB_DONE && call_count == job->call_count);
+  char name[NAME_SIZE];
+  snprintf(name, sizeof(name), "it asks for memory %zu times (%zu), and gives its result (%d)", job->call_count, call_count, (int)result);
+  int failure_count = unit_test_report(job->name, result == JOB_DONE && call_count == job->call_count, name);
   for (size_t i = 1; i <= call_count; i++) {
     allocator_counter_fail_once(counter, i);
     const enum job_result result_of_one = job->run();
@@ -283,13 +291,11 @@ static int check_job(const struct allocating_job *job, struct allocator_counter 
     const enum job_result result_of_all = job->run();
     allocator_counter_fail_none(counter);
     const size_t block_count = allocator_counter_blocks(counter);
-    if (result_of_one != JOB_REFUSED || result_of_all != JOB_REFUSED || block_count != 0) {
-      printf("  Allocation %zu fails: results %d and %d, and %zu blocks are left.\n", i, (int)result_of_one, (int)result_of_all, block_count);
-      is_right = 0;
-    }
+    const int is_reported = (result_of_one == JOB_REFUSED && result_of_all == JOB_REFUSED && block_count == 0);
+    snprintf(name, sizeof(name), "it reports that request %zu fails (%d and %d, %zu blocks left)", i, (int)result_of_one, (int)result_of_all, block_count);
+    failure_count += unit_test_report(job->name, is_reported, name);
   }
-  printf("[%s] %s: %zu calls for memory, expected %zu, and each failure is reported.\n", (is_right == 1) ? "Passed" : "Failed", job->name, call_count, job->call_count);
-  return (is_right == 1) ? 0 : 1;
+  return failure_count;
 }
 
 /** {@inheritdoc} */

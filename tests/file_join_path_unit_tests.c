@@ -2,8 +2,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <allocator.h>
+#include <test.h>
 #include "../include/filehelper.h"
 #include "file_join_path_unit_tests.h"
+
+/**
+ * Room for the name of a check: its text, some paths, and some numbers.
+ */
+#define NAME_SIZE 512
 
 /**
  * The length of a folder's path that is longer than most systems allow, so a
@@ -75,17 +81,13 @@ static const struct join_case join_cases[] = {
 static int check_joined_path(const struct join_case *join_case) {
   char *joined = file_join_path(join_case->folder, join_case->name);
   if (joined == NULL) {
-    printf("[Failed] file_join_path(\"%s\", \"%s\") gave NULL.\n", join_case->folder, join_case->name);
-    return 1;
+    return unit_test_report("file_join_path()", 0, "a path came back as NULL");
   }
   const int difference = strcmp(joined, join_case->expected);
-  if (difference != 0) {
-    printf("[Failed] file_join_path(\"%s\", \"%s\") gave \"%s\" instead of \"%s\".\n", join_case->folder, join_case->name, joined, join_case->expected);
-  } else {
-    printf("[Passed] file_join_path(\"%s\", \"%s\") gives \"%s\".\n", join_case->folder, join_case->name, joined);
-  }
+  char name[NAME_SIZE];
+  snprintf(name, sizeof(name), "\"%s\" and \"%s\" give \"%s\" (\"%s\")", join_case->folder, join_case->name, join_case->expected, joined);
   allocator_free(joined);
-  return (difference != 0) ? 1 : 0;
+  return unit_test_report("file_join_path()", difference == 0, name);
 }
 
 /**
@@ -107,12 +109,9 @@ static int check_long_path(void) {
     is_whole = (strcmp(joined, expected) == 0);
   }
   allocator_free(joined);
-  if (is_whole == 0) {
-    printf("[Failed] file_join_path() did not give a path of more than %d characters whole.\n", LONG_FOLDER_LENGTH);
-    return 1;
-  }
-  printf("[Passed] file_join_path() gives a path of more than %d characters whole.\n", LONG_FOLDER_LENGTH);
-  return 0;
+  char name[NAME_SIZE];
+  snprintf(name, sizeof(name), "it gives a path of more than %d characters whole", LONG_FOLDER_LENGTH);
+  return unit_test_report("file_join_path()", is_whole, name);
 }
 
 /**
@@ -127,12 +126,7 @@ static int check_refuses_null(void) {
   const int is_refused = (without_folder == NULL && without_name == NULL);
   allocator_free(without_folder);
   allocator_free(without_name);
-  if (is_refused == 0) {
-    printf("[Failed] file_join_path() gave a path for a NULL argument.\n");
-    return 1;
-  }
-  printf("[Passed] file_join_path() gives NULL for a NULL argument.\n");
-  return 0;
+  return unit_test_report("file_join_path()", is_refused, "it gives NULL for a NULL argument");
 }
 
 /** {@inheritdoc} */

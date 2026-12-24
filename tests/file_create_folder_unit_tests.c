@@ -10,8 +10,14 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <test.h>
 #include "../include/filehelper.h"
 #include "file_create_folder_unit_tests.h"
+
+/**
+ * Room for the name of a check: its text, some paths, and some numbers.
+ */
+#define NAME_SIZE 256
 
 /**
  * The folder that holds everything these tests create, and a file in it.
@@ -137,12 +143,10 @@ static int check_created_folder(const char *path, int expected_error, const char
   } else {
     is_right = (status == 1 && error == expected_error);
   }
-  if (is_right == 0) {
-    printf("[Failed] file_create_folder(\"%s\") returned %d with errno %d; expected errno %d.\n", description, status, error, expected_error);
-    return 1;
-  }
-  printf("[Passed] file_create_folder(\"%s\") %s.\n", description, (expected_error == 0) ? "gives the folder" : "is refused");
-  return 0;
+  const char *expected_result = (expected_error == 0) ? "gives the folder" : "is refused";
+  char name[NAME_SIZE];
+  snprintf(name, sizeof(name), "\"%s\" %s (%d, errno %d)", description, expected_result, status, error);
+  return unit_test_report("file_create_folder()", is_right, name);
 }
 
 /**
@@ -156,13 +160,11 @@ static int check_closed_folder(void) {
   // The administrator may write everywhere.
   const uid_t user = geteuid();
   if (user == 0) {
-    printf("[Passed] No folder is closed for the administrator, so this check does nothing.\n");
-    return 0;
+    return unit_test_report("file_create_folder()", 1, "a check is skipped, because no folder is closed for the administrator");
   }
   const char *closed_folder = TEST_FOLDER "/closed";
   if (file_create_folder(closed_folder) != 0 || chmod(closed_folder, S_IRUSR | S_IXUSR) != 0) {
-    printf("[Failed] The closed folder for the test could not be made.\n");
-    return 1;
+    return unit_test_report("file_create_folder()", 0, "the closed folder for the test could not be made");
   }
   int failure_count = check_created_folder(TEST_FOLDER "/closed/inside", EACCES, "closed/inside");
   failure_count += check_created_folder(closed_folder, 0, "closed");
@@ -188,14 +190,13 @@ static int check_permissions(mode_t mask, mode_t expected_permissions) {
   (void)umask(earlier_mask);
   struct stat status;
   if (create_status != 0 || stat(folder, &status) != 0) {
-    printf("[Failed] The folder for the permissions could not be made.\n");
-    return 1;
+    return unit_test_report("file_create_folder()", 0, "the folder for the permissions could not be made");
   }
   (void)remove(folder);
   const unsigned int permissions = (unsigned int)(status.st_mode & (S_IRWXU | S_IRWXG | S_IRWXO));
-  const int is_right = (permissions == (unsigned int)expected_permissions);
-  printf("[%s] With the umask %03o a new folder has the permissions %03o, expected %03o.\n", (is_right == 1) ? "Passed" : "Failed", (unsigned int)mask, permissions, (unsigned int)expected_permissions);
-  return (is_right == 1) ? 0 : 1;
+  char name[NAME_SIZE];
+  snprintf(name, sizeof(name), "with the umask %03o a new folder has the permissions %03o (%03o)", (unsigned int)mask, (unsigned int)expected_permissions, permissions);
+  return unit_test_report("file_create_folder()", permissions == (unsigned int)expected_permissions, name);
 }
 
 /**
@@ -220,8 +221,7 @@ int run_file_create_folder_unit_tests(void) {
   // Run every check; one failed check does not hide the ones after it.
   int failure_count = check_created_folder(TEST_FOLDER, 0, TEST_FOLDER);
   if (file_put_contents(TEST_FILE, "in the way") != WRITE_SUCCESS) {
-    printf("[Failed] The file for the test could not be written.\n");
-    failure_count++;
+    failure_count += unit_test_report("file_put_contents()", 0, "the file for the test could not be written");
   }
   for (size_t i = 0; i < sizeof(folder_cases) / sizeof(folder_cases[0]); ++i) {
     const char *path = folder_cases[i].path;
@@ -234,8 +234,7 @@ int run_file_create_folder_unit_tests(void) {
   failure_count += check_too_long_name();
   remove_test_folders();
   if (is_folder(TEST_FOLDER) == 1) {
-    printf("[Failed] The test folders could not be removed.\n");
-    failure_count++;
+    failure_count += unit_test_report("remove()", 0, "the test folders could not be removed");
   }
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

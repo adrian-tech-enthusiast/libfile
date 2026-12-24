@@ -1,7 +1,13 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <test.h>
 #include "../include/filehelper.h"
 #include "file_has_extension_unit_tests.h"
+
+/**
+ * Room for the name of a check: its text, some paths, and some numbers.
+ */
+#define NAME_SIZE 256
 
 /**
  * One path, one extension, and the answer.
@@ -66,11 +72,11 @@ int run_file_has_extension_unit_tests(void) {
     const char *extension = extension_cases[i].extension;
     const int answer = file_has_extension(path, extension);
     const int is_right = (answer == extension_cases[i].expected);
-    const char *result = (is_right == 1) ? "Passed" : "Failed";
     const char *shown_path = (path != NULL) ? path : "NULL";
     const char *shown_extension = (extension != NULL) ? extension : "NULL";
-    printf("[%s] file_has_extension(\"%s\", \"%s\") gives %d.\n", result, shown_path, shown_extension, answer);
-    failure_count += (is_right == 1) ? 0 : 1;
+    char name[NAME_SIZE];
+    snprintf(name, sizeof(name), "\"%s\" and \"%s\" give %d (%d)", shown_path, shown_extension, extension_cases[i].expected, answer);
+    failure_count += unit_test_report("file_has_extension()", is_right, name);
   }
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
