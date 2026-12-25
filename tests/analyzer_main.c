@@ -64,6 +64,7 @@ static void print_lines(struct allocator_counter *counter) {
   print_line("no memory", stream, 1);
   allocator_counter_fail_none(counter);
   print_line("the next byte", stream, 1);
+  print_line("a byte that was not changed", stream, 1);
   (void)fseek(stream, 0, SEEK_END);
   print_line("after the last byte", stream, 1);
   const int close_status = file_close(stream);
@@ -79,7 +80,7 @@ static void print_lines(struct allocator_counter *counter) {
 }
 
 /**
- * Runs the five functions that gcc's analyzer reads: what they show it has to be
+ * Runs the six functions that gcc's analyzer reads: what they show it has to be
  * right too.
  *
  * @return int
@@ -101,7 +102,9 @@ int main(void) {
   const int second_create_status = write_text(stream, "never written");
   stream = file_overwrite(ANALYZER_FILE);
   const int overwrite_status = write_text(stream, "written anew");
-  printf("create %d, create again %d, overwrite %d\n", create_status, second_create_status, overwrite_status);
+  stream = file_update(ANALYZER_FILE);
+  const int update_status = write_text(stream, "WR");
+  printf("create %d, create again %d, overwrite %d, update %d\n", create_status, second_create_status, overwrite_status, update_status);
 
   print_lines(&counter);
   (void)remove(ANALYZER_FILE);

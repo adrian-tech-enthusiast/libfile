@@ -232,9 +232,9 @@ gcc -o my_program my_program.c -lfile -lallocator
 
 `gcc -fanalyzer` knows `fopen()` and `fclose()` by their names, and says nothing about a file that stays
 open behind other functions, or about a line that is never freed. `filehelper_analyzer.h` shows it what
-`file_open()`, `file_create()`, `file_overwrite()`, `file_close()` and `file_read_line()` do. For that
-check, and only there, let it take the place of `filehelper.h`, and the header of the same kind that
-liballocator has the place of `allocator.h`, with two files in a folder of their own:
+`file_open()`, `file_create()`, `file_overwrite()`, `file_update()`, `file_close()` and `file_read_line()`
+do. For that check, and only there, let it take the place of `filehelper.h`, and the header of the same
+kind that liballocator has the place of `allocator.h`, with two files in a folder of their own:
 
 ```bash
 mkdir analyzer
@@ -257,6 +257,7 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 | `FILE *file_open(const char *path)` | opens a file to read it; returns the stream, which the caller closes with `file_close()`, or NULL |
 | `FILE *file_create(const char *path)` | the same for a new file to write; NULL when the file is there already |
 | `FILE *file_overwrite(const char *path)` | the same, and a file that is there loses its contents |
+| `FILE *file_update(const char *path)` | opens a file that is there, to read it and to change a part of it; the rest stays as it is |
 | `enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out)` | reads the next line, which the caller frees with `allocator_free()`; returns `FILE_LINE`, `FILE_END` or `FILE_FAILURE` |
 | `int file_close(FILE *stream)` | closes the file; returns 0, or 1 when a read, a write or the closing failed |
 | `int file_delete(const char *path)` | deletes a file, and never a folder; returns 0, or 1 with `errno` set |

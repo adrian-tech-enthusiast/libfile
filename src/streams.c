@@ -44,6 +44,11 @@ FILE *file_overwrite(const char *path) {
 }
 
 /** {@inheritdoc} */
+FILE *file_update(const char *path) {
+  return open_stream(path, "r+b");
+}
+
+/** {@inheritdoc} */
 int file_close(FILE *stream) {
   if (stream == NULL) {
     errno = EINVAL;
