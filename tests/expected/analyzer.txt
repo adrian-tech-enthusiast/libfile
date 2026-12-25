@@ -1,7 +1,8 @@
-create 0, create again 1, overwrite 0
+create 0, create again 1, overwrite 0, update 0
 no room: a failure, 0 byte, nothing
 no memory: a failure, 0 byte, nothing
-the next byte: a line, 1 byte, r
+the next byte: a line, 1 byte, R
+a byte that was not changed: a line, 1 byte, i
 after the last byte: the end, 0 byte, nothing
 close 0
 a stream to write: a failure, 0 byte, nothing

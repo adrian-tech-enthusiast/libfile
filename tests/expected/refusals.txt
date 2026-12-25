@@ -19,6 +19,7 @@ file_open() of a missing file: refused 1, with the right reason 1
 file_open() without a path: refused 1, with the right reason 1
 file_create() of a file that is there: refused 1, with the right reason 1
 file_overwrite() of a folder: refused 1, with the right reason 1
+file_update() of a missing file: refused 1, with the right reason 1
 file_close() without a stream: refused 1, with the right reason 1
 file_close() after a read that failed: refused 1, with the right reason 1
 file_read_line() of a line that is too long: refused 1, with the right reason 1

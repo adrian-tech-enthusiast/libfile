@@ -318,6 +318,17 @@ static int overwrite_folder(void) {
 }
 
 /**
+ * Changes a file that is not there.
+ *
+ * @return int
+ *   1 when it is refused, otherwise 0.
+ */
+static int update_missing_file(void) {
+  FILE *stream = file_update(MISSING_FILE);
+  return is_not_opened(stream);
+}
+
+/**
  * Closes no stream.
  *
  * @return int
@@ -525,6 +536,7 @@ static const struct refused_call calls[] = {
   {"file_open() without a path", open_without_path, EINVAL, 0},
   {"file_create() of a file that is there", create_present_file, EEXIST, 0},
   {"file_overwrite() of a folder", overwrite_folder, EISDIR, 0},
+  {"file_update() of a missing file", update_missing_file, ENOENT, 0},
   {"file_close() without a stream", close_without_stream, EINVAL, 0},
   {"file_close() after a read that failed", close_after_failed_read, EIO, 0},
   {"file_read_line() of a line that is too long", read_too_long_line, EMSGSIZE, 0},

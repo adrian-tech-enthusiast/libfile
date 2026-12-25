@@ -17,7 +17,7 @@
 #include <allocator.h>
 
 /**
- * Tells filehelper.h that these five functions stand here.
+ * Tells filehelper.h that these six functions stand here.
  */
 #define FILEHELPER_FOR_ANALYZER
 #include "filehelper.h"
@@ -59,6 +59,19 @@ static inline FILE *file_create(const char *path) {
  */
 static inline FILE *file_overwrite(const char *path) {
   return fopen(path, "wb");
+}
+
+/**
+ * Opens a file that is there, to read it and to change it, as filehelper.h says.
+ *
+ * @param const char *path
+ *   The path of the file.
+ *
+ * @return FILE*
+ *   The stream, or NULL.
+ */
+static inline FILE *file_update(const char *path) {
+  return fopen(path, "r+b");
 }
 
 /**

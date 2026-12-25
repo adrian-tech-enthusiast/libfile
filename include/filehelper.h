@@ -220,6 +220,27 @@ FILE *file_create(const char *path);
 FILE *file_overwrite(const char *path);
 
 /**
+ * Opens a file that is there, to read it and to change it. Nothing changes until the
+ * program writes.
+ *
+ * What is written takes the place of the bytes that stand there, and makes the file
+ * longer where it goes on after its end. The file can't become shorter this way.
+ *
+ * C asks for a call between reading and writing on one stream: fseek() or rewind()
+ * before a write that follows a read, and one of them or fflush() before a read that
+ * follows a write.
+ *
+ * @param const char *path
+ *   The path of the file.
+ *
+ * @return FILE*
+ *   The stream at the start of the file, which the caller closes with file_close().
+ *   NULL when the path is NULL or the file can't be opened, such as one that isn't
+ *   there, a folder, or a file that the program may not write. No file is created.
+ */
+FILE *file_update(const char *path);
+
+/**
  * Closes a file, and says whether all went well with it.
  *
  * What was written may arrive only now, so a full disk can show here for the first
