@@ -1,10 +1,14 @@
+#ifdef __linux__
 /**
- * Asks the system's headers for POSIX: unlink() isn't part of C.
+ * Asks the system's headers for POSIX: fileno() and unlink() aren't part of C. macOS and
+ * the BSDs show them without this, and with it, they would hide flock().
  */
 #define _POSIX_C_SOURCE 200809L
+#endif
 
 #include <errno.h>
 #include <stdio.h>
+#include <sys/file.h>
 #include <unistd.h>
 #include "../include/filehelper.h"
 
@@ -73,4 +77,47 @@ int file_delete(const char *path) {
     return 1;
   }
   return (unlink(path) == 0) ? 0 : 1;
+}
+
+/**
+ * Says whether an error of flock() means that the file system has no locks.
+ *
+ * @param int error
+ *   The error.
+ *
+ * @return int
+ *   1 when it does, otherwise 0.
+ */
+static int is_without_locks(int error) {
+  // On some systems, the first two are the same number.
+  const int errors[] = {ENOTSUP, EOPNOTSUPP, ENOLCK};
+  for (size_t i = 0; i < sizeof(errors) / sizeof(errors[0]); i++) {
+    if (error == errors[i]) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+/** {@inheritdoc} */
+int file_lock(FILE *stream) {
+  if (stream == NULL) {
+    errno = EINVAL;
+    return 1;
+  }
+  // It is -1 for a stream without a file, and flock() refuses that.
+  const int descriptor = fileno(stream);
+
+  // fcntl() has a lock too, and it is part of POSIX. But that one belongs to the whole
+  // program: a second stream of the program isn't refused, and closing any stream of
+  // the file drops the lock.
+  const int operation = LOCK_EX | LOCK_NB;
+  int status = flock(descriptor, operation);
+  while (status != 0 && errno == EINTR) {
+    status = flock(descriptor, operation);
+  }
+  if (status == 0) {
+    return 0;
+  }
+  return (is_without_locks(errno) == 1) ? 0 : 1;
 }

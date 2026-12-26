@@ -5,4 +5,6 @@ the next byte: a line, 1 byte, R
 a byte that was not changed: a line, 1 byte, i
 after the last byte: the end, 0 byte, nothing
 close 0
+lock 0
 a stream to write: a failure, 0 byte, nothing
+lock after a failure 1

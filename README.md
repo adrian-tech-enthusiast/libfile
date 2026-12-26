@@ -18,6 +18,8 @@ paths and folders.
   the memory.
 - **Nothing is overwritten by accident:** `file_create()` refuses a file that is there, and
   `file_overwrite()` is the one that empties it.
+- **Two programs don't spoil one file:** `file_lock()` locks an open file, and says at once when
+  another program has it. The lock ends with the program, also when it is killed.
 - **A full disk isn't missed:** `file_close()` fails when something that you wrote didn't arrive, also
   when it was an earlier write that nobody looked at.
 - **Files that name other files:** `file_resolve_path()` finds a file that is named relative to the
@@ -32,8 +34,9 @@ paths and folders.
 
 You need a C compiler, such as `gcc` or `clang`, and a POSIX system, such as Linux or macOS:
 `file_create_folder()` uses its `mkdir()`, `file_delete()` its `unlink()`, `file_read_line()` its
-`getc_unlocked()`, and `file_error_text()` its `strerror_r()`. Everything else is plain C. This library
-comes first:
+`getc_unlocked()`, and `file_error_text()` its `strerror_r()`. `file_lock()` uses `flock()`, which isn't
+part of POSIX, but Linux, macOS and the BSDs have it. Everything else is plain C. This library comes
+first:
 
 | Library | Version | What it does here |
 |---|---|---|
@@ -232,9 +235,10 @@ gcc -o my_program my_program.c -lfile -lallocator
 
 `gcc -fanalyzer` knows `fopen()` and `fclose()` by their names, and says nothing about a file that stays
 open behind other functions, or about a line that is never freed. `filehelper_analyzer.h` shows it what
-`file_open()`, `file_create()`, `file_overwrite()`, `file_update()`, `file_close()` and `file_read_line()`
-do. For that check, and only there, let it take the place of `filehelper.h`, and the header of the same
-kind that liballocator has the place of `allocator.h`, with two files in a folder of their own:
+`file_open()`, `file_create()`, `file_overwrite()`, `file_update()`, `file_lock()`, `file_close()` and
+`file_read_line()` do. For that check, and only there, let it take the place of `filehelper.h`, and the
+header of the same kind that liballocator has the place of `allocator.h`, with two files in a folder of
+their own:
 
 ```bash
 mkdir analyzer
@@ -258,6 +262,7 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 | `FILE *file_create(const char *path)` | the same for a new file to write; NULL when the file is there already |
 | `FILE *file_overwrite(const char *path)` | the same, and a file that is there loses its contents |
 | `FILE *file_update(const char *path)` | opens a file that is there, to read it and to change a part of it; the rest stays as it is |
+| `int file_lock(FILE *stream)` | locks the open file for this stream until it is closed, without waiting; returns 0, or 1 with `EWOULDBLOCK` in `errno` when another stream or program has it |
 | `enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out)` | reads the next line, which the caller frees with `allocator_free()`; returns `FILE_LINE`, `FILE_END` or `FILE_FAILURE` |
 | `int file_close(FILE *stream)` | closes the file; returns 0, or 1 when a read, a write or the closing failed |
 | `int file_delete(const char *path)` | deletes a file, and never a folder; returns 0, or 1 with `errno` set |
