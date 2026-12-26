@@ -316,8 +316,6 @@ int file_lock(FILE *stream);
  */
 enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out);
 
-#endif // FILEHELPER_FOR_ANALYZER
-
 /**
  * Says whether a path still leads to the file behind an open stream.
  *
@@ -365,6 +363,8 @@ int file_is_at(FILE *stream, const char *path);
  *   may already be shortened when a later call fails.
  */
 int file_cut(FILE *stream, size_t length);
+
+#endif // FILEHELPER_FOR_ANALYZER
 
 /**
  * Deletes a file. A folder is refused, also an empty one.

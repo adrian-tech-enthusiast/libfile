@@ -375,13 +375,19 @@ static int check_permissions(void) {
 static int fail_next_fstat;
 
 /**
+ * Whether the next fstat() call, through the wrap below, tells of another drive.
+ */
+static int move_next_fstat;
+
+/**
  * Whether the next fseek() call, through the wrap below, fails.
  */
 static int fail_next_fseek;
 
 /**
  * fstat(), failing once when a test has armed it, as only a test can make it
- * fail on a descriptor that fileno() has just returned.
+ * fail on a descriptor that fileno() has just returned. Or telling of another drive
+ * once, where a file can have the same number as one here.
  *
  * @param int descriptor
  *   The file descriptor.
@@ -397,7 +403,12 @@ int __wrap_fstat(int descriptor, struct stat *information) {
     errno = EIO;
     return -1;
   }
-  return __real_fstat(descriptor, information);
+  const int status = __real_fstat(descriptor, information);
+  if (move_next_fstat != 0) {
+    move_next_fstat = 0;
+    information->st_dev++;
+  }
+  return status;
 }
 
 /**
@@ -780,6 +791,25 @@ static int check_cut(void) {
   return failure_count;
 }
 
+/**
+ * Asks about a file whose number is the same as the stream's, on another drive.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_same_number_on_another_drive(void) {
+  const int write_status = file_put_contents(CUT_FILE, "text");
+  FILE *stream = file_update(CUT_FILE);
+  move_next_fstat = 1;
+  const int is_at = file_is_at(stream, CUT_FILE);
+  int failure_count = unit_test_report("file_is_at()", write_status == WRITE_SUCCESS && stream != NULL, "the file with a number is there");
+  failure_count += unit_test_report("file_is_at()", move_next_fstat == 0 && is_at == 0, "the same number on another drive");
+  const int close_status = file_close(stream);
+  failure_count += unit_test_report("file_close()", close_status == 0, "the file with a number");
+  (void)remove(CUT_FILE);
+  return failure_count;
+}
+
 /** {@inheritdoc} */
 int run_streams_unit_tests(void) {
   const int folder_status = file_create_folder(EMPTY_FOLDER);
@@ -789,6 +819,7 @@ int run_streams_unit_tests(void) {
   failure_count += check_open_files();
   failure_count += check_update();
   failure_count += check_cut();
+  failure_count += check_same_number_on_another_drive();
   failure_count += check_close();
   failure_count += check_delete();
   failure_count += check_permissions();

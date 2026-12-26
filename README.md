@@ -38,8 +38,7 @@ You need a C compiler, such as `gcc` or `clang`, and a POSIX system, such as Lin
 `file_create_folder()` uses its `mkdir()`, `file_delete()` its `unlink()`, `file_read_line()` its
 `getc_unlocked()`, `file_error_text()` its `strerror_r()`, and `file_cut()` its `ftruncate()`.
 `file_lock()` uses `flock()`, which isn't part of POSIX, but Linux, macOS and the BSDs have it.
-`file_is_at()` uses `stat()` and `fstat()`.
-Everything else is plain C. This library comes first:
+`file_is_at()` uses `stat()` and `fstat()`. Everything else is plain C. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
@@ -273,10 +272,10 @@ gcc -o my_program my_program.c -lfile -lallocator
 
 `gcc -fanalyzer` knows `fopen()` and `fclose()` by their names, and says nothing about a file that stays
 open behind other functions, or about a line that is never freed. `filehelper_analyzer.h` shows it what
-`file_open()`, `file_create()`, `file_overwrite()`, `file_update()`, `file_lock()`, `file_close()` and
-`file_read_line()` do. For that check, and only there, let it take the place of `filehelper.h`, and the
-header of the same kind that liballocator has the place of `allocator.h`, with two files in a folder of
-their own:
+`file_open()`, `file_create()`, `file_overwrite()`, `file_update()`, `file_lock()`, `file_is_at()`,
+`file_cut()`, `file_close()` and `file_read_line()` do. For that check, and only there, let it take the
+place of `filehelper.h`, and the header of the same kind that liballocator has the place of
+`allocator.h`, with two files in a folder of their own:
 
 ```bash
 mkdir analyzer
