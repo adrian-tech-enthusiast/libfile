@@ -150,6 +150,16 @@ static int put_without_text(void) {
 }
 
 /**
+ * Replaces a file without a text.
+ *
+ * @return int
+ *   1 when it is refused, otherwise 0.
+ */
+static int replace_without_text(void) {
+  return file_replace_contents("build/refusals_replace.txt", NULL, 1);
+}
+
+/**
  * Writes into a folder that is not there.
  *
  * @return int
@@ -593,6 +603,7 @@ static const struct refused_call calls[] = {
   {"file_put_contents() without a path", put_without_path, EINVAL, 0},
   {"file_put_contents() without a text", put_without_text, EINVAL, 0},
   {"file_put_contents() into a missing folder", put_into_missing_folder, ENOENT, 0},
+  {"file_replace_contents() without a text", replace_without_text, EINVAL, 0},
   {"file_join_path() without a folder", join_without_folder, EINVAL, 0},
   {"file_join_path() without a name", join_without_name, EINVAL, 0},
   {"file_resolve_path() without the first file", resolve_without_base_file, EINVAL, 0},

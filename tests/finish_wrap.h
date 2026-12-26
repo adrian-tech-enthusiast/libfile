@@ -47,4 +47,22 @@ int __wrap_fclose(FILE *stream);
  */
 int __wrap_fsync(int descriptor);
 
+/**
+ * Makes the next fclose() fail, once. It closes the stream all the same.
+ */
+void arm_fclose_failure(void);
+
+/**
+ * Makes the next fsync() fail, once.
+ */
+void arm_fsync_failure(void);
+
+/**
+ * Lets fsync() work again, and says whether one was called since it was armed.
+ *
+ * @return int
+ *   1 when it was still armed, so none was called; otherwise 0.
+ */
+int disarm_fsync_failure(void);
+
 #endif // FINISH_WRAP_H

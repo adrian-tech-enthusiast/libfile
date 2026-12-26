@@ -83,6 +83,23 @@ int __wrap_fsync(int descriptor) {
   return __real_fsync(descriptor);
 }
 
+/** {@inheritdoc} */
+void arm_fclose_failure(void) {
+  fail_next_fclose = 1;
+}
+
+/** {@inheritdoc} */
+void arm_fsync_failure(void) {
+  fail_next_fsync = 1;
+}
+
+/** {@inheritdoc} */
+int disarm_fsync_failure(void) {
+  const int was_armed = fail_next_fsync;
+  fail_next_fsync = 0;
+  return was_armed;
+}
+
 /**
  * Says whether a file holds a text and nothing else.
  *

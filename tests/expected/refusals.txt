@@ -6,6 +6,7 @@ file_get_contents() without a path: refused 1, with the right reason 1
 file_put_contents() without a path: refused 1, with the right reason 1
 file_put_contents() without a text: refused 1, with the right reason 1
 file_put_contents() into a missing folder: refused 1, with the right reason 1
+file_replace_contents() without a text: refused 1, with the right reason 1
 file_join_path() without a folder: refused 1, with the right reason 1
 file_join_path() without a name: refused 1, with the right reason 1
 file_resolve_path() without the first file: refused 1, with the right reason 1
