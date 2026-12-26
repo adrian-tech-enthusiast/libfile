@@ -34,9 +34,9 @@ paths and folders.
 
 You need a C compiler, such as `gcc` or `clang`, and a POSIX system, such as Linux or macOS:
 `file_create_folder()` uses its `mkdir()`, `file_delete()` its `unlink()`, `file_read_line()` its
-`getc_unlocked()`, and `file_error_text()` its `strerror_r()`. `file_lock()` uses `flock()`, which isn't
-part of POSIX, but Linux, macOS and the BSDs have it. Everything else is plain C. This library comes
-first:
+`getc_unlocked()`, `file_error_text()` its `strerror_r()`, and `file_cut()` its `ftruncate()`.
+`file_lock()` uses `flock()`, which isn't part of POSIX, but Linux, macOS and the BSDs have it.
+Everything else is plain C. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
@@ -263,6 +263,7 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 | `FILE *file_overwrite(const char *path)` | the same, and a file that is there loses its contents |
 | `FILE *file_update(const char *path)` | opens a file that is there, to read it and to change a part of it; the rest stays as it is |
 | `int file_lock(FILE *stream)` | locks the open file for this stream until it is closed, without waiting; returns 0, or 1 with `EWOULDBLOCK` in `errno` when another stream or program has it |
+| `int file_cut(FILE *stream, size_t length)` | shortens an open file to its first `length` bytes and goes to the new end; returns 0, or 1 with `errno` set |
 | `enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out)` | reads the next line, which the caller frees with `allocator_free()`; returns `FILE_LINE`, `FILE_END` or `FILE_FAILURE` |
 | `int file_close(FILE *stream)` | closes the file; returns 0, or 1 when a read, a write or the closing failed |
 | `int file_delete(const char *path)` | deletes a file, and never a folder; returns 0, or 1 with `errno` set |
