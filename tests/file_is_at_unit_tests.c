@@ -166,10 +166,12 @@ static int check_other_drive(void) {
 static int check_missing_file(void) {
   const int write_status = file_put_contents(IS_AT_FILE, "text");
   FILE *stream = file_update(IS_AT_FILE);
+  // The file behind the stream is the one asked about, as a check of its own.
+  const int first_is_at = file_is_at(stream, IS_AT_FILE);
   errno = 0;
   const int is_at = file_is_at(stream, MISSING_FILE);
   const int error = errno;
-  int failure_count = unit_test_report("file_is_at()", write_status == WRITE_SUCCESS && stream != NULL, "the file for the tests is there");
+  int failure_count = unit_test_report("file_is_at()", write_status == WRITE_SUCCESS && stream != NULL && first_is_at == 1, "the file for the tests is there");
   failure_count += unit_test_report("file_is_at()", is_at == 0 && error == ENOENT, "no file");
   const int close_status = file_close(stream);
   failure_count += unit_test_report("file_close()", close_status == 0, "the file that was asked about");
@@ -226,13 +228,17 @@ static int check_tmpfile(void) {
  */
 static int check_memory_stream(void) {
   const int write_status = file_put_contents(IS_AT_FILE, "text");
+  FILE *file_stream = file_update(IS_AT_FILE);
+  // The file behind the stream is the one asked about, as a check of its own.
+  const int first_is_at = file_is_at(file_stream, IS_AT_FILE);
+  (void)file_close(file_stream);
   char text[] = "a text in the memory";
   FILE *stream = fmemopen(text, sizeof(text), "rb");
   errno = 0;
   const int is_at = file_is_at(stream, IS_AT_FILE);
   const int error = errno;
-  int failure_count = unit_test_report("file_is_at()", write_status == WRITE_SUCCESS && stream != NULL, "a file and a stream without a file are there");
-  failure_count += unit_test_report("file_is_at()", is_at == 0 && error == EBADF, "a stream without a file");
+  int failure_count = unit_test_report("file_is_at()", write_status == WRITE_SUCCESS && file_stream != NULL && first_is_at == 1, "a file and a stream without a file are there");
+  failure_count += unit_test_report("file_is_at()", stream != NULL && is_at == 0 && error == EBADF, "a stream without a file");
   const int close_status = file_close(stream);
   failure_count += unit_test_report("file_close()", close_status == 0, "the stream without a file");
   (void)remove(IS_AT_FILE);
