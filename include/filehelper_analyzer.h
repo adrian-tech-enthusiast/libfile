@@ -1,7 +1,7 @@
 /**
  * @file filehelper_analyzer.h
  * @brief Shows gcc's static analyzer what the functions of filehelper.h that open,
- * lock and close a file and read its lines do.
+ * lock, cut and close a file, ask for its path and read its lines do.
  *
  * gcc's analyzer knows fopen() and fclose() by their names, and says nothing about a
  * file that stays open behind other functions, or about a line that is never freed.
@@ -17,7 +17,7 @@
 #include <allocator.h>
 
 /**
- * Tells filehelper.h that these seven functions stand here.
+ * Tells filehelper.h that these nine functions stand here.
  */
 #define FILEHELPER_FOR_ANALYZER
 #include "filehelper.h"
@@ -99,6 +99,40 @@ static inline int file_close(FILE *stream) {
  */
 static inline int file_lock(FILE *stream) {
   return (ferror(stream) == 0) ? 0 : 1;
+}
+
+/**
+ * Looks at a stream and leaves it open, as file_is_at() does. It asks for no file: the
+ * analyzer only follows the stream.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param const char *path
+ *   The path.
+ *
+ * @return int
+ *   1 or 0.
+ */
+static inline int file_is_at(FILE *stream, const char *path) {
+  (void)path;
+  return (ferror(stream) == 0) ? 1 : 0;
+}
+
+/**
+ * Goes to the end of a stream and leaves it open, as file_cut() does. It cuts nothing:
+ * the analyzer only follows the stream.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param size_t length
+ *   The number of bytes that the file must have.
+ *
+ * @return int
+ *   0 or 1.
+ */
+static inline int file_cut(FILE *stream, size_t length) {
+  (void)length;
+  return (fseek(stream, 0, SEEK_END) == 0) ? 0 : 1;
 }
 
 /**

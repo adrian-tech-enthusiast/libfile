@@ -20,6 +20,8 @@ paths and folders.
   `file_overwrite()` is the one that empties it.
 - **Two programs don't spoil one file:** `file_lock()` locks an open file, and says at once when
   another program has it. The lock ends with the program, also when it is killed.
+- **A lock that still names its file:** `file_is_at()` says whether a path still leads to the
+  file a lock holds, after another program may have replaced the file.
 - **A full disk isn't missed:** `file_close()` fails when something that you wrote didn't arrive, also
   when it was an earlier write that nobody looked at.
 - **Files that name other files:** `file_resolve_path()` finds a file that is named relative to the
@@ -36,7 +38,7 @@ You need a C compiler, such as `gcc` or `clang`, and a POSIX system, such as Lin
 `file_create_folder()` uses its `mkdir()`, `file_delete()` its `unlink()`, `file_read_line()` its
 `getc_unlocked()`, `file_error_text()` its `strerror_r()`, and `file_cut()` its `ftruncate()`.
 `file_lock()` uses `flock()`, which isn't part of POSIX, but Linux, macOS and the BSDs have it.
-Everything else is plain C. This library comes first:
+`file_is_at()` uses `stat()` and `fstat()`. Everything else is plain C. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
@@ -223,6 +225,41 @@ Line 2 has 6 bytes: Berta
 Line 3 has 6 bytes: Carla
 ```
 
+### Example 5: lock a file, and check that the path still leads to it
+
+It opens `locked.txt`, locks it, and asks whether the path still leads to the file
+that is locked, before writing into it:
+
+```c
+#include <filehelper.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+  const char *path = "locked.txt";
+  if (file_put_contents(path, "text") != WRITE_SUCCESS) {
+    return EXIT_FAILURE;
+  }
+  FILE *stream = file_update(path);
+  if (stream == NULL) {
+    return EXIT_FAILURE;
+  }
+  if (file_lock(stream) != 0) {
+    (void)file_close(stream);
+    return EXIT_FAILURE;
+  }
+  if (file_is_at(stream, path) != 1) {
+    printf("The path leads to another file.\n");
+    (void)file_close(stream);
+    return EXIT_FAILURE;
+  }
+  printf("The path still leads to the file.\n");
+  return (file_close(stream) == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+```
+
+It prints `The path still leads to the file.`
+
 ### Compiling
 
 Save an example as `my_program.c`, and link it with both libraries:
@@ -235,10 +272,10 @@ gcc -o my_program my_program.c -lfile -lallocator
 
 `gcc -fanalyzer` knows `fopen()` and `fclose()` by their names, and says nothing about a file that stays
 open behind other functions, or about a line that is never freed. `filehelper_analyzer.h` shows it what
-`file_open()`, `file_create()`, `file_overwrite()`, `file_update()`, `file_lock()`, `file_close()` and
-`file_read_line()` do. For that check, and only there, let it take the place of `filehelper.h`, and the
-header of the same kind that liballocator has the place of `allocator.h`, with two files in a folder of
-their own:
+`file_open()`, `file_create()`, `file_overwrite()`, `file_update()`, `file_lock()`, `file_is_at()`,
+`file_cut()`, `file_close()` and `file_read_line()` do. For that check, and only there, let it take the
+place of `filehelper.h`, and the header of the same kind that liballocator has the place of
+`allocator.h`, with two files in a folder of their own:
 
 ```bash
 mkdir analyzer
@@ -263,6 +300,7 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 | `FILE *file_overwrite(const char *path)` | the same, and a file that is there loses its contents |
 | `FILE *file_update(const char *path)` | opens a file that is there, to read it and to change a part of it; the rest stays as it is |
 | `int file_lock(FILE *stream)` | locks the open file for this stream until it is closed, without waiting; returns 0, or 1 with `EWOULDBLOCK` in `errno` when another stream or program has it |
+| `int file_is_at(FILE *stream, const char *path)` | returns 1 when the path still leads to the stream's file, otherwise 0; ask after `file_lock()`, before writing |
 | `int file_cut(FILE *stream, size_t length)` | shortens an open file to its first `length` bytes and goes to the new end; returns 0, or 1 with `errno` set |
 | `enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out)` | reads the next line, which the caller frees with `allocator_free()`; returns `FILE_LINE`, `FILE_END` or `FILE_FAILURE` |
 | `int file_close(FILE *stream)` | closes the file; returns 0, or 1 when a read, a write or the closing failed |

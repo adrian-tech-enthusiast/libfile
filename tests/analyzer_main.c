@@ -76,15 +76,18 @@ static void print_lines(struct allocator_counter *counter) {
     return;
   }
   int lock_status = file_lock(stream);
-  printf("lock %d\n", lock_status);
+  int is_at = file_is_at(stream, ANALYZER_FILE);
+  const int cut_status = file_cut(stream, 0);
+  printf("lock %d, at its path %d, cut %d\n", lock_status, is_at, cut_status);
   print_line("a stream to write", stream, 1);
   lock_status = file_lock(stream);
-  printf("lock after a failure %d\n", lock_status);
+  is_at = file_is_at(stream, ANALYZER_FILE);
+  printf("after a failure: lock %d, at its path %d\n", lock_status, is_at);
   (void)file_close(stream);
 }
 
 /**
- * Runs the seven functions that gcc's analyzer reads: what they show it has to be
+ * Runs the nine functions that gcc's analyzer reads: what they show it has to be
  * right too.
  *
  * @return int
