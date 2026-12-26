@@ -111,9 +111,10 @@ int file_lock(FILE *stream) {
   // fcntl() has a lock too, and it is part of POSIX. But that one belongs to the whole
   // program: a second stream of the program isn't refused, and closing any stream of
   // the file drops the lock.
-  int status = flock(descriptor, LOCK_EX | LOCK_NB);
+  const int operation = LOCK_EX | LOCK_NB;
+  int status = flock(descriptor, operation);
   while (status != 0 && errno == EINTR) {
-    status = flock(descriptor, LOCK_EX | LOCK_NB);
+    status = flock(descriptor, operation);
   }
   if (status == 0) {
     return 0;
