@@ -1,9 +1,9 @@
 #ifdef __linux__
 /**
- * Asks the system's headers for POSIX: fileno(), fstat(), ftruncate() and unlink() aren't
- * part of C, which has no way to shorten an open file or to say its size without moving
- * the stream. macOS and the BSDs show them without this, and with it, they would hide
- * flock().
+ * Asks the system's headers for POSIX: fileno(), fstat(), ftruncate(), stat() and unlink()
+ * aren't part of C, which has no way to shorten an open file, to say its size without
+ * moving the stream, or to say whether a path and a stream lead to one file. macOS and
+ * the BSDs show them without this, and with it, they would hide flock().
  */
 #define _POSIX_C_SOURCE 200809L
 #endif
@@ -158,4 +158,25 @@ int file_lock(FILE *stream) {
     return 0;
   }
   return (is_without_locks(errno) == 1) ? 0 : 1;
+}
+
+/** {@inheritdoc} */
+int file_is_at(FILE *stream, const char *path) {
+  if (stream == NULL || path == NULL) {
+    errno = EINVAL;
+    return 0;
+  }
+  // The file behind the stream, by its descriptor, so its position is untouched.
+  const int descriptor = fileno(stream);
+  struct stat stream_info;
+  if (fstat(descriptor, &stream_info) != 0) {
+    return 0;
+  }
+  // The file behind the path, following links as the opening functions do.
+  struct stat path_info;
+  if (stat(path, &path_info) != 0) {
+    return 0;
+  }
+  // Only the drive and the file number identify one file.
+  return (stream_info.st_dev == path_info.st_dev && stream_info.st_ino == path_info.st_ino) ? 1 : 0;
 }

@@ -107,7 +107,8 @@ static int check_replaced(void) {
 static int check_symbolic_link(void) {
   const int write_status = file_put_contents(IS_AT_FILE, "text");
   FILE *stream = file_update(IS_AT_FILE);
-  const int link_status = symlink(IS_AT_FILE, IS_AT_LINK);
+  // The link stands in build/, so its target is the name only, as seen from there.
+  const int link_status = symlink("file_is_at_unit_tests.txt", IS_AT_LINK);
   const int is_at = file_is_at(stream, IS_AT_LINK);
   int failure_count = unit_test_report("file_is_at()", write_status == WRITE_SUCCESS && link_status == 0, "a link to the file is there");
   failure_count += unit_test_report("file_is_at()", is_at == 1, "a link to it");

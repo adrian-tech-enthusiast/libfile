@@ -264,7 +264,10 @@ int file_close(FILE *stream);
  *
  * The lock only keeps away those who ask for it: a program that doesn't call this
  * function can still read and write the file. It belongs to the file, and not to its
- * path: a new file that takes the same path isn't locked.
+ * path: a new file that takes the same path isn't locked. After the lock, ask with
+ * file_is_at() whether the path still leads to this file, and only write when it
+ * returns 1: another program may have deleted the file and created a new one at
+ * the same path while it was open.
  *
  * The lock ends when the stream is closed, and when the program ends or is killed, so
  * nobody has to delete it. A child that fork() makes shares it: then it ends when the
