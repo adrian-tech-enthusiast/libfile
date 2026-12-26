@@ -329,6 +329,34 @@ static int update_missing_file(void) {
 }
 
 /**
+ * Locks a file that another stream has locked.
+ *
+ * @return int
+ *   1 when it is refused, otherwise 0.
+ */
+static int lock_file_in_use(void) {
+  FILE *first = file_open(PRESENT_FILE);
+  FILE *second = file_open(PRESENT_FILE);
+  const int first_status = file_lock(first);
+  const int second_status = file_lock(second);
+  const int error = errno;
+  (void)file_close(first);
+  (void)file_close(second);
+  errno = error;
+  return (first_status == 0 && second_status == 1);
+}
+
+/**
+ * Locks no stream.
+ *
+ * @return int
+ *   1 when it is refused, otherwise 0.
+ */
+static int lock_without_stream(void) {
+  return file_lock(NULL);
+}
+
+/**
  * Closes no stream.
  *
  * @return int
@@ -537,6 +565,8 @@ static const struct refused_call calls[] = {
   {"file_create() of a file that is there", create_present_file, EEXIST, 0},
   {"file_overwrite() of a folder", overwrite_folder, EISDIR, 0},
   {"file_update() of a missing file", update_missing_file, ENOENT, 0},
+  {"file_lock() of a file that is in use", lock_file_in_use, EWOULDBLOCK, 0},
+  {"file_lock() without a stream", lock_without_stream, EINVAL, 0},
   {"file_close() without a stream", close_without_stream, EINVAL, 0},
   {"file_close() after a read that failed", close_after_failed_read, EIO, 0},
   {"file_read_line() of a line that is too long", read_too_long_line, EMSGSIZE, 0},

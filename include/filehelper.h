@@ -259,6 +259,32 @@ FILE *file_update(const char *path);
 int file_close(FILE *stream);
 
 /**
+ * Locks an open file for its stream, so that no other stream gets the lock. It doesn't
+ * wait for a lock that another one has.
+ *
+ * The lock only keeps away those who ask for it: a program that doesn't call this
+ * function can still read and write the file. It belongs to the file, and not to its
+ * path: a new file that takes the same path isn't locked.
+ *
+ * The lock ends when the stream is closed, and when the program ends or is killed, so
+ * nobody has to delete it. A child that fork() makes shares it: then it ends when the
+ * last of them has closed the stream or is gone.
+ *
+ * It needs flock(), which isn't part of POSIX. Linux, macOS and the BSDs have it.
+ *
+ * @param FILE *stream
+ *   The stream, such as one of file_update(). It may only read, but some network drives
+ *   refuse the lock then, with EBADF in errno.
+ *
+ * @return int
+ *   0 when the stream has the lock, also when it had it before. It is 0 too when the
+ *   file system has no locks, as on some network drives: then two programs don't
+ *   notice each other. 1 when there is no lock for the stream; errno is EWOULDBLOCK
+ *   when another stream or program has it.
+ */
+int file_lock(FILE *stream);
+
+/**
  * Reads the next line of a stream, of any length up to a limit.
  *
  * All lines together are the file, byte for byte: a line ends with its line break,

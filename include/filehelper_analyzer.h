@@ -1,7 +1,7 @@
 /**
  * @file filehelper_analyzer.h
- * @brief Shows gcc's static analyzer what the functions of filehelper.h that open
- * and close a file and read its lines do.
+ * @brief Shows gcc's static analyzer what the functions of filehelper.h that open,
+ * lock and close a file and read its lines do.
  *
  * gcc's analyzer knows fopen() and fclose() by their names, and says nothing about a
  * file that stays open behind other functions, or about a line that is never freed.
@@ -17,7 +17,7 @@
 #include <allocator.h>
 
 /**
- * Tells filehelper.h that these six functions stand here.
+ * Tells filehelper.h that these seven functions stand here.
  */
 #define FILEHELPER_FOR_ANALYZER
 #include "filehelper.h"
@@ -85,6 +85,20 @@ static inline FILE *file_update(const char *path) {
  */
 static inline int file_close(FILE *stream) {
   return (fclose(stream) == 0) ? 0 : 1;
+}
+
+/**
+ * Looks at a stream and leaves it open, as file_lock() does. It locks nothing: the
+ * analyzer only follows the stream.
+ *
+ * @param FILE *stream
+ *   The stream.
+ *
+ * @return int
+ *   0 or 1.
+ */
+static inline int file_lock(FILE *stream) {
+  return (ferror(stream) == 0) ? 0 : 1;
 }
 
 /**
