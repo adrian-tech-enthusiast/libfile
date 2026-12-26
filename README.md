@@ -27,6 +27,7 @@ paths and folders.
 - **A name only when it is complete:** `file_start()` writes to `<path>.unfinished`, and
   `file_finish()` gives the file its own name only when it is complete, or deletes the
   unfinished one. A program that is killed in the middle leaves an earlier file as it was.
+  `file_replace_contents()` does it in one call for a text that is there as a whole.
 - **Files that name other files:** `file_resolve_path()` finds a file that is named relative to the
   folder of another one, such as a settings file.
 - **Folders for results:** `file_create_folder()` creates a folder with the ones above it, and
@@ -351,7 +352,8 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 | `char *file_join_path(const char *folder, const char *name)` | returns the path of a file in a folder, which the caller frees with `allocator_free()`, or NULL |
 | `int file_has_extension(const char *path, const char *extension)` | returns 1 when the file's name ends in the extension, such as `.csv`, otherwise 0 |
 | `int file_create_folder(const char *path)` | creates a folder and the missing ones above it; returns 0, or 1 with `errno` set |
-| `int file_put_contents(const char *filepath, const char *data)` | replaces the file's contents; returns `WRITE_SUCCESS` or `WRITE_FAILURE` |
+| `int file_put_contents(const char *filepath, const char *data)` | replaces the file's contents in place, so a full disk destroys an earlier text; returns `WRITE_SUCCESS` or `WRITE_FAILURE` |
+| `int file_replace_contents(const char *path, const char *text, int sync)` | the same through `<path>.unfinished`: an earlier file stays as it was when anything fails; returns 0, or 1 with `errno` set |
 | `int file_error_text(const char *path, char *text, size_t size)` | writes why the last call failed, such as `No such file or directory: settings/main.ini`; returns 0, or 1 when the text was cut off |
 
 ## Contributing

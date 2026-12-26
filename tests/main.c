@@ -15,6 +15,7 @@
 #include "file_lock_unit_tests.h"
 #include "file_put_contents_unit_tests.h"
 #include "file_read_line_unit_tests.h"
+#include "file_replace_contents_unit_tests.h"
 #include "file_resolve_path_unit_tests.h"
 #include "streams_unit_tests.h"
 
@@ -116,6 +117,7 @@ int main(void) {
     run_file_error_text_unit_tests,
     run_streams_unit_tests,
     run_file_start_unit_tests,
+    run_file_replace_contents_unit_tests,
     run_file_lock_unit_tests,
     run_file_is_at_unit_tests,
     run_file_read_line_unit_tests

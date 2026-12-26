@@ -266,6 +266,36 @@ static enum job_result write_file(void) {
 }
 
 /**
+ * Replaces a file, and checks that the earlier one stays when the memory is missing.
+ *
+ * @return enum job_result
+ *   How the job ended.
+ */
+static enum job_result replace_file(void) {
+  // Everything but the call itself works without the allocator.
+  const int earlier_status = file_put_contents(JOB_FILE, "the earlier text");
+  errno = 0;
+  const int status = file_replace_contents(JOB_FILE, "the new text", 0);
+  const int error = errno;
+  char text[NAME_SIZE] = "";
+  FILE *stream = fopen(JOB_FILE, "rb");
+  if (stream != NULL) {
+    const size_t length = fread(text, 1, sizeof(text) - 1, stream);
+    text[length] = '\0';
+    (void)fclose(stream);
+  }
+  (void)remove(JOB_FILE);
+  (void)remove(JOB_FILE ".unfinished");
+  if (earlier_status != WRITE_SUCCESS) {
+    return JOB_WRONG;
+  }
+  if (status == 0) {
+    return (strcmp(text, "the new text") == 0) ? JOB_DONE : JOB_WRONG;
+  }
+  return (error == ENOMEM && strcmp(text, "the earlier text") == 0) ? JOB_REFUSED : JOB_WRONG;
+}
+
+/**
  * Does one job with enough memory, and then with each of its allocations failing:
  * first only that one, and then all from that one on.
  *
@@ -307,6 +337,7 @@ int run_allocation_unit_tests(struct allocator_counter *counter) {
     {"file_read_line(), one byte more", read_longer_line, 2},
     {"file_read_line(), a long line", read_long_line, 4},
     {"file_put_contents()", write_file, 0},
+    {"file_replace_contents()", replace_file, 2},
     {"file_resolve_path()", resolve_path, 1},
     {"file_join_path()", join_path, 1},
     {"file_create_folder()", create_folder, 1}

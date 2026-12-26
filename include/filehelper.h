@@ -163,6 +163,10 @@ int file_create_folder(const char *path);
 /**
  * Write data to a file.
  *
+ * It writes in place: an earlier file is emptied first, so a full disk or a stop in
+ * the middle destroys it. For a file that must not get lost, there is
+ * file_replace_contents().
+ *
  * A NULL filepath or data is a failure: the function returns WRITE_FAILURE
  * without opening any file, so no file is created or truncated.
  *
@@ -177,6 +181,31 @@ int file_create_folder(const char *path);
  *   hold a part of the text.
  */
 int file_put_contents(const char *filepath, const char *data);
+
+/**
+ * Writes a whole text to a file, and keeps an earlier file when something fails.
+ *
+ * It does what file_start(), a write and file_finish() do: the text goes to
+ * "<path>.unfinished", and this file gets its own name only when the text is
+ * complete. What the two say about the new file, about two programs that write the
+ * same path, and about the POSIX system holds here too.
+ *
+ * @param const char *path
+ *   The path of the file. Its folder has to be there.
+ * @param const char *text
+ *   The text. An empty one gives an empty file.
+ * @param int sync
+ *   Any non-zero value to wait until the text is on the disk, before the file gets
+ *   its name: a power cut then leaves the earlier text or the new one. 0 doesn't wait.
+ *
+ * @return int
+ *   0 only when the whole text is in the file. 1 otherwise, with the reason in errno:
+ *   EINVAL for a text that is NULL and for a path that is NULL or empty, ENOMEM
+ *   without memory, or what the system said, such as ENOSPC for a full disk. The
+ *   earlier file is then as it was. When only the renaming failed, or the memory was
+ *   missing after the write, the unfinished file stays, for file_discard().
+ */
+int file_replace_contents(const char *path, const char *text, int sync);
 
 #ifndef FILEHELPER_FOR_ANALYZER // For gcc's analyzer, they stand in filehelper_analyzer.h.
 
