@@ -188,7 +188,7 @@ int file_finish(FILE *stream, const char *path, int is_complete, int sync) {
     return 1;
   }
   if (rename(unfinished, path) != 0) {
-    // The unfinished file stays, so the caller can try again or discard it.
+    // The unfinished file is complete, so it stays: the caller can still use it.
     error = errno;
     allocator_free(unfinished);
     errno = error;

@@ -373,6 +373,9 @@ int file_cut(FILE *stream, size_t length);
  * file_finish(), which gives the file its own name or deletes the unfinished
  * one; closing with file_close() leaves the unfinished file behind.
  *
+ * Two programs that write the same path at the same time write into the same
+ * unfinished file. Where that can happen, take a lock on another file first.
+ *
  * @param const char *path
  *   The path the file gets when it is complete. Its folder has to be there.
  *
@@ -396,6 +399,9 @@ FILE *file_start(const char *path);
  * the reason is what errno holds at this call, so call it before anything
  * that can change errno.
  *
+ * The file is a new one, so it doesn't have the permissions of an earlier one,
+ * and it takes the place of a symbolic link instead of the file behind it.
+ *
  * It needs a POSIX system: C has no function of its own that syncs a file
  * before renaming it.
  *
@@ -416,8 +422,8 @@ FILE *file_start(const char *path);
  *   0 only when the file has its name. 1 otherwise, with errno set: the first
  *   failure's reason, EIO when is_complete is 0 and the unfinished file was
  *   deleted, or EIO when an earlier write failed and its reason is gone.
- *   A rename failure leaves the unfinished file, for a retry or
- *   file_discard().
+ *   A rename that fails and a missing memory (ENOMEM) leave the unfinished
+ *   file, for file_discard().
  */
 int file_finish(FILE *stream, const char *path, int is_complete, int sync);
 
