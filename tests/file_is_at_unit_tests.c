@@ -1,6 +1,7 @@
 /**
- * Asks the system's headers for POSIX, for link(), rename() and symlink():
- * C has nothing for a second name of a file or for a link to one.
+ * Asks the system's headers for POSIX, for fmemopen(), link(), rename() and
+ * symlink(): C has nothing for a stream without a file, a second name of a file
+ * or a link to one.
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -217,6 +218,27 @@ static int check_tmpfile(void) {
   return failure_count;
 }
 
+/**
+ * Asks about a stream without a file behind it.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_memory_stream(void) {
+  const int write_status = file_put_contents(IS_AT_FILE, "text");
+  char text[] = "a text in the memory";
+  FILE *stream = fmemopen(text, sizeof(text), "rb");
+  errno = 0;
+  const int is_at = file_is_at(stream, IS_AT_FILE);
+  const int error = errno;
+  int failure_count = unit_test_report("file_is_at()", write_status == WRITE_SUCCESS && stream != NULL, "a file and a stream without a file are there");
+  failure_count += unit_test_report("file_is_at()", is_at == 0 && error == EBADF, "a stream without a file");
+  const int close_status = file_close(stream);
+  failure_count += unit_test_report("file_close()", close_status == 0, "the stream without a file");
+  (void)remove(IS_AT_FILE);
+  return failure_count;
+}
+
 /** {@inheritdoc} */
 int run_file_is_at_unit_tests(void) {
   (void)remove(IS_AT_FILE);
@@ -232,5 +254,6 @@ int run_file_is_at_unit_tests(void) {
   failure_count += check_missing_file();
   failure_count += check_null_pointers();
   failure_count += check_tmpfile();
+  failure_count += check_memory_stream();
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
