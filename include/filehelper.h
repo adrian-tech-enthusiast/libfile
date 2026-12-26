@@ -316,6 +316,31 @@ enum file_line_status file_read_line(FILE *stream, size_t max_length, char **lin
 #endif // FILEHELPER_FOR_ANALYZER
 
 /**
+ * Says whether a path still leads to the file behind an open stream.
+ *
+ * The lock of file_lock() belongs to the file, and not to its path, so a lock
+ * alone doesn't say that the path still leads to the file that is locked:
+ * another program can delete the file and create a new one at the same path
+ * between the opening and the lock. Open, lock, and then ask with this
+ * function, and only write when it returns 1.
+ *
+ * A link counts as the file that it leads to, as for the functions that open
+ * a file, and two names of one file both count.
+ *
+ * @param FILE *stream
+ *   The stream, such as one of file_update().
+ * @param const char *path
+ *   The path to ask about.
+ *
+ * @return int
+ *   1 when the path leads to the stream's file. 0 when it leads to another
+ *   file, when there is no file there, when a call below failed, or when a
+ *   pointer is NULL; errno is EINVAL for a NULL pointer, and what the system
+ *   said when a call below failed.
+ */
+int file_is_at(FILE *stream, const char *path);
+
+/**
  * Shortens an open file to its first bytes.
  *
  * What the stream still holds is written out first, so the length is counted
