@@ -364,6 +364,80 @@ int file_is_at(FILE *stream, const char *path);
  */
 int file_cut(FILE *stream, size_t length);
 
+/**
+ * Opens a file for writing under another name, until it is complete.
+ *
+ * The stream writes to "<path>.unfinished", not to path itself, so a program
+ * that is killed in the middle leaves the earlier file with the same name as
+ * it was. An unfinished file that is already there is emptied. Finish with
+ * file_finish(), which gives the file its own name or deletes the unfinished
+ * one; closing with file_close() leaves the unfinished file behind.
+ *
+ * @param const char *path
+ *   The path the file gets when it is complete. Its folder has to be there.
+ *
+ * @return FILE*
+ *   The stream at the start of the unfinished file, which the caller closes
+ *   with file_finish(). NULL when the path is NULL or empty, when the name
+ *   with the ending is too long, or when the unfinished file can't be opened;
+ *   errno is EINVAL, ENAMETOOLONG or ENOMEM then, and nothing is opened.
+ *   Otherwise it is what the system said, such as ENOENT for a folder that
+ *   isn't there.
+ */
+FILE *file_start(const char *path);
+
+/**
+ * Closes a file that file_start() opened, and gives it its name when it is
+ * complete.
+ *
+ * A complete file is flushed, synced with fsync() when sync is not 0, closed
+ * and renamed onto path, replacing an earlier file with that name only when
+ * the rename succeeds. Otherwise the stream is closed and the unfinished file
+ * is deleted, and an earlier file stays as it was. A write that failed
+ * earlier keeps its reason in errno, saved before the stream is closed.
+ *
+ * It needs a POSIX system: C has no function of its own that syncs a file
+ * before renaming it.
+ *
+ * @param FILE *stream
+ *   The stream, such as one of file_start(). It is closed in every case
+ *   where it isn't NULL, and must not be used again.
+ * @param const char *path
+ *   The path of file_start(). With a NULL or empty path the stream is
+ *   closed, nothing is deleted, and errno is EINVAL.
+ * @param int is_complete
+ *   Any non-zero value when the file is complete and gets its name. 0 when
+ *   it is not, and the unfinished file is deleted.
+ * @param int sync
+ *   Any non-zero value to fsync() the file before the rename, so a power
+ *   cut leaves the text behind the name. 0 renames without syncing.
+ *
+ * @return int
+ *   0 only when the file has its name. 1 otherwise, with errno set: the first
+ *   failure's reason, EIO when is_complete is 0 and the unfinished file was
+ *   deleted, or EIO when an earlier write failed and its reason is gone.
+ *   A rename failure leaves the unfinished file, for a retry or
+ *   file_discard().
+ */
+int file_finish(FILE *stream, const char *path, int is_complete, int sync);
+
+/**
+ * Deletes the unfinished file of a path, such as one a killed program left.
+ *
+ * It deletes "<path>.unfinished" only, never path itself. A folder is
+ * refused, as with file_delete().
+ *
+ * @param const char *path
+ *   The path whose unfinished file is deleted.
+ *
+ * @return int
+ *   0 when the unfinished file is gone. 1 when the path is NULL or empty,
+ *   the name with the ending is too long, or the unfinished file can't be
+ *   deleted, such as one that isn't there; errno is EINVAL, ENAMETOOLONG or
+ *   ENOENT then.
+ */
+int file_discard(const char *path);
+
 #endif // FILEHELPER_FOR_ANALYZER
 
 /**

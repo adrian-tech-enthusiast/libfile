@@ -39,6 +39,31 @@
 static int fail_next_fsync;
 
 /**
+ * Whether the next fclose() call, through the wrap below, fails.
+ */
+static int fail_next_fclose;
+
+/**
+ * fclose(), failing once when a test has armed it, as only a test can make it
+ * fail after the flush and fsync have gone well. It leaves the stream open,
+ * as a failed close can.
+ *
+ * @param FILE *stream
+ *   The stream.
+ *
+ * @return int
+ *   0 on success, otherwise EOF with errno set.
+ */
+int __wrap_fclose(FILE *stream) {
+  if (fail_next_fclose != 0) {
+    fail_next_fclose = 0;
+    errno = EIO;
+    return EOF;
+  }
+  return __real_fclose(stream);
+}
+
+/**
  * fsync(), failing once when a test has armed it, as only a test can make it
  * fail on a file that is otherwise writable.
  *
@@ -416,12 +441,11 @@ static int check_too_long_with_the_ending(void) {
   char path[600];
   memset(path, 'Z', sizeof(path));
   const int prefix_length = snprintf(path, sizeof(path), "%s/", START_FOLDER);
-  // The buffer starts with Z, a byte no expected name holds, so a name built
-  // without writing its end would be seen.
+  // Fill the buffer first, so the name below is built on a known value.
   for (size_t i = 0; i < 255; i++) {
-    path[prefix_length + i] = 'a';
+    path[(size_t)prefix_length + i] = 'a';
   }
-  path[prefix_length + 255] = '\0';
+  path[(size_t)prefix_length + 255] = '\0';
   errno = 0;
   FILE *stream = file_start(path);
   const int error = errno;
@@ -430,10 +454,11 @@ static int check_too_long_with_the_ending(void) {
   failure_count += unit_test_report("file_start()", final_present == 0, "nothing is opened for a name that is too long with the ending");
   // 244 bytes plus the 11 bytes of the ending is 255, and fits.
   memset(path, 'Z', sizeof(path));
+  snprintf(path, sizeof(path), "%s/", START_FOLDER);
   for (size_t i = 0; i < 244; i++) {
-    path[prefix_length + i] = 'a';
+    path[(size_t)prefix_length + i] = 'a';
   }
-  path[prefix_length + 244] = '\0';
+  path[(size_t)prefix_length + 244] = '\0';
   int build_error = 0;
   const int finish_status = start_write_finish(path, "fits\n", 1, 1, &build_error);
   const int holds_fits = file_holds(path, "fits\n");
@@ -453,7 +478,7 @@ static int check_long_path_works(void) {
   memset(folder_path, 'Z', sizeof(folder_path));
   int offset = snprintf(folder_path, sizeof(folder_path), "%s", START_FOLDER);
   const char *component = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-  for (int i = 0; i < 6; i++) {
+  for (int i = 0; i < 8; i++) {
     offset += snprintf(folder_path + offset, sizeof(folder_path) - (size_t)offset, "/%s", component);
   }
   const int folder_status = file_create_folder(folder_path);
@@ -528,6 +553,151 @@ static int check_discard(void) {
   return failure_count;
 }
 
+/**
+ * Finishes a stream with no file behind it, where the fsync has no descriptor.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_finish_memory_stream(void) {
+  char memory_buffer[16];
+  // The buffer starts with Z, a byte no expected text holds, so a finish that
+  // wrote into it would be seen.
+  memset(memory_buffer, 'Z', sizeof(memory_buffer));
+  FILE *stream = fmemopen(memory_buffer, sizeof(memory_buffer), "w+b");
+  errno = 0;
+  const int finish_status = (stream != NULL) ? file_finish(stream, START_FILE, 1, 1) : 1;
+  const int error = errno;
+  const int temp_present = file_exists(START_TEMP);
+  int failure_count = unit_test_report("file_finish()", stream != NULL, "a memory stream is open");
+  failure_count += unit_test_report("file_finish()", finish_status == 1 && error == EBADF, "a stream with no file descriptor");
+  failure_count += unit_test_report("file_finish()", temp_present == 0, "no unfinished file is made for a memory stream");
+  return failure_count;
+}
+
+/**
+ * Finishes with an empty path, and leaves the unfinished file.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_finish_empty_path(void) {
+  FILE *stream = file_start(START_FILE);
+  const int write_status = (stream != NULL) ? fputs("empty path\n", stream) : EOF;
+  errno = 0;
+  const int finish_status = (stream != NULL) ? file_finish(stream, "", 1, 1) : 1;
+  const int error = errno;
+  const int temp_present = file_exists(START_TEMP);
+  const int discard_status = file_discard(START_FILE);
+  int failure_count = unit_test_report("file_finish()", write_status != EOF && finish_status == 1 && error == EINVAL, "with an empty path");
+  failure_count += unit_test_report("file_finish()", temp_present == 1, "the unfinished file stays when the path is empty");
+  failure_count += unit_test_report("file_discard()", discard_status == 0, "the unfinished file can be discarded after that");
+  return failure_count;
+}
+
+/**
+ * Finishes a long text on a full disk after the write's reason is gone.
+ *
+ * The errno is reset before file_finish(), as another call between the write
+ * and the finish can do: with no reason left, the finish gives EIO.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_full_disk_long_reason_gone(void) {
+  FILE *stream = file_overwrite(FULL_DEVICE);
+  if (stream == NULL) {
+    return unit_test_report("file_finish()", 1, "a check is skipped, because /dev/full could not be opened for writing");
+  }
+  char *large_text = allocator_allocate(LARGE_LENGTH + 1, sizeof(char));
+  if (large_text == NULL) {
+    (void)file_close(stream);
+    return unit_test_report("allocator_allocate()", 0, "there is no memory for the large text");
+  }
+  memset(large_text, 'x', LARGE_LENGTH);
+  large_text[LARGE_LENGTH] = '\0';
+  const int write_status = fputs(large_text, stream);
+  errno = 0;
+  const int finish_status = file_finish(stream, FULL_DEVICE, 1, 1);
+  const int error = errno;
+  allocator_free(large_text);
+  int failure_count = unit_test_report("file_finish()", write_status == EOF, "a long text fails while it is written on a full disk");
+  failure_count += unit_test_report("file_finish()", finish_status == 1 && error == EIO, "a full disk, with the write's reason gone");
+  return failure_count;
+}
+
+/**
+ * Finishes when the close fails, complete and incomplete.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_close_failure(void) {
+  (void)remove(START_FILE);
+  (void)remove(START_TEMP);
+  FILE *stream = file_start(START_FILE);
+  const int write_status = (stream != NULL) ? fputs("close fails\n", stream) : EOF;
+  fail_next_fclose = 1;
+  errno = 0;
+  const int finish_status = (stream != NULL) ? file_finish(stream, START_FILE, 1, 1) : 1;
+  const int error = errno;
+  const int final_present = file_exists(START_FILE);
+  const int temp_present = file_exists(START_TEMP);
+  int failure_count = unit_test_report("file_finish()", write_status != EOF, "a text is written before the close fails");
+  failure_count += unit_test_report("file_finish()", finish_status == 1 && error == EIO, "when the close fails on a complete file");
+  failure_count += unit_test_report("file_finish()", final_present == 0 && temp_present == 0, "nothing takes its name, and the unfinished file is deleted, when the close fails");
+  stream = file_start(START_FILE);
+  const int second_write = (stream != NULL) ? fputs("close fails too\n", stream) : EOF;
+  fail_next_fclose = 1;
+  errno = 0;
+  const int second_finish = (stream != NULL) ? file_finish(stream, START_FILE, 0, 1) : 1;
+  const int second_error = errno;
+  const int second_temp_present = file_exists(START_TEMP);
+  failure_count += unit_test_report("file_finish()", second_write != EOF && second_finish == 1 && second_error == EIO, "when the close fails on an incomplete file");
+  failure_count += unit_test_report("file_finish()", second_temp_present == 0, "the unfinished file is deleted when the close fails on an incomplete file");
+  return failure_count;
+}
+
+/**
+ * Finishes incomplete in a folder that cannot be changed, where deleting
+ * the unfinished file fails.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_delete_failure_on_incomplete(void) {
+  const uid_t user = geteuid();
+  if (user == 0) {
+    return unit_test_report("file_finish()", 1, "a check is skipped, because no file is closed for the administrator");
+  }
+  const char *folder = START_FOLDER "/readonly";
+  char path[256];
+  snprintf(path, sizeof(path), "%s/file.txt", folder);
+  const int folder_status = file_create_folder(folder);
+  FILE *stream = (folder_status == 0) ? file_start(path) : NULL;
+  const int write_status = (stream != NULL) ? fputs("incomplete\n", stream) : EOF;
+  if (chmod(folder, S_IRUSR | S_IXUSR) != 0) {
+    (void)chmod(folder, S_IRWXU);
+    if (stream != NULL) {
+      (void)file_finish(stream, path, 0, 1);
+    }
+    return unit_test_report("file_finish()", 0, "the folder for the test could be made read-only");
+  }
+  errno = 0;
+  const int finish_status = (stream != NULL) ? file_finish(stream, path, 0, 1) : 1;
+  const int error = errno;
+  (void)chmod(folder, S_IRWXU);
+  char temp_path[512];
+  snprintf(temp_path, sizeof(temp_path), "%s.unfinished", path);
+  const int temp_present = file_exists(temp_path);
+  const int discard_status = file_discard(path);
+  int failure_count = unit_test_report("file_finish()", write_status != EOF && finish_status == 1 && error == EACCES, "when the unfinished file cannot be deleted");
+  failure_count += unit_test_report("file_finish()", temp_present == 1 && discard_status == 0, "the unfinished file stays when it cannot be deleted");
+  (void)remove(path);
+  (void)remove(folder);
+  return failure_count;
+}
+
 /** {@inheritdoc} */
 int run_file_start_unit_tests(void) {
   const int folder_status = file_create_folder(START_FOLDER);
@@ -549,6 +719,11 @@ int run_file_start_unit_tests(void) {
   failure_count += check_long_path_works();
   failure_count += check_killed_program();
   failure_count += check_discard();
+  failure_count += check_finish_memory_stream();
+  failure_count += check_finish_empty_path();
+  failure_count += check_full_disk_long_reason_gone();
+  failure_count += check_close_failure();
+  failure_count += check_delete_failure_on_incomplete();
   (void)remove(START_FILE);
   (void)remove(START_TEMP);
   (void)remove(FINAL_FOLDER ".unfinished");

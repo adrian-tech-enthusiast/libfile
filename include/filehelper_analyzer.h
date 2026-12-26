@@ -1,7 +1,7 @@
 /**
  * @file filehelper_analyzer.h
  * @brief Shows gcc's static analyzer what the functions of filehelper.h that open,
- * lock, cut and close a file, ask for its path and read its lines do.
+ * lock, cut, close and finish a file, ask for its path and read its lines do.
  *
  * gcc's analyzer knows fopen() and fclose() by their names, and says nothing about a
  * file that stays open behind other functions, or about a line that is never freed.
@@ -17,7 +17,7 @@
 #include <allocator.h>
 
 /**
- * Tells filehelper.h that these nine functions stand here.
+ * Tells filehelper.h that these twelve functions stand here.
  */
 #define FILEHELPER_FOR_ANALYZER
 #include "filehelper.h"
@@ -170,6 +170,56 @@ static inline enum file_line_status file_read_line(FILE *stream, size_t max_leng
   *line_out = line;
   *length_out = 1;
   return FILE_LINE;
+}
+
+/**
+ * Opens a file under its unfinished name, as file_start() does. The analyzer
+ * only follows the stream, so it opens the path itself.
+ *
+ * @param const char *path
+ *   The path of the file.
+ *
+ * @return FILE*
+ *   The stream, or NULL.
+ */
+static inline FILE *file_start(const char *path) {
+  return fopen(path, "wb");
+}
+
+/**
+ * Closes a stream, as file_finish() does. It renames nothing: the analyzer
+ * only follows the stream.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param const char *path
+ *   The path of the file.
+ * @param int is_complete
+ *   Whether the file is complete.
+ * @param int sync
+ *   Whether to fsync before the rename.
+ *
+ * @return int
+ *   0 when the stream closes and the file is complete, otherwise 1.
+ */
+static inline int file_finish(FILE *stream, const char *path, int is_complete, int sync) {
+  (void)path;
+  (void)sync;
+  return (fclose(stream) == 0 && is_complete != 0) ? 0 : 1;
+}
+
+/**
+ * Deletes an unfinished file, as file_discard() does. The analyzer only
+ * follows the result, so it deletes the path itself.
+ *
+ * @param const char *path
+ *   The path of the file.
+ *
+ * @return int
+ *   0 or 1.
+ */
+static inline int file_discard(const char *path) {
+  return (remove(path) == 0) ? 0 : 1;
 }
 
 #endif // FILEHELPER_ANALYZER_H

@@ -24,6 +24,9 @@ paths and folders.
   file a lock holds, after another program may have replaced the file.
 - **A full disk isn't missed:** `file_close()` fails when something that you wrote didn't arrive, also
   when it was an earlier write that nobody looked at.
+- **A name only when it is complete:** `file_start()` writes to `<path>.unfinished`, and
+  `file_finish()` gives the file its own name only when it is complete, or deletes the
+  unfinished one. A program that is killed in the middle leaves an earlier file as it was.
 - **Files that name other files:** `file_resolve_path()` finds a file that is named relative to the
   folder of another one, such as a settings file.
 - **Folders for results:** `file_create_folder()` creates a folder with the ones above it, and
@@ -38,7 +41,8 @@ You need a C compiler, such as `gcc` or `clang`, and a POSIX system, such as Lin
 `file_create_folder()` uses its `mkdir()`, `file_delete()` its `unlink()`, `file_read_line()` its
 `getc_unlocked()`, `file_error_text()` its `strerror_r()`, and `file_cut()` its `ftruncate()`.
 `file_lock()` uses `flock()`, which isn't part of POSIX, but Linux, macOS and the BSDs have it.
-`file_is_at()` uses `stat()` and `fstat()`. Everything else is plain C. This library comes first:
+`file_is_at()` uses `stat()` and `fstat()`, and `file_finish()` uses `fsync()` and `fileno()`.
+Everything else is plain C. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
@@ -260,6 +264,40 @@ int main(void) {
 
 It prints `The path still leads to the file.`
 
+### Example 6: write a file under another name, until it is complete
+
+It writes a report to `report.txt.unfinished`, and gives it its own name only when the
+writing is complete. A program that is killed in the middle leaves an earlier report as
+it was:
+
+```c
+#include <allocator.h>
+#include <filehelper.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+  const char *path = "report.txt";
+  FILE *stream = file_start(path);
+  if (stream == NULL) {
+    return EXIT_FAILURE;
+  }
+  (void)fputs("The report is complete.\n", stream);
+  if (file_finish(stream, path, 1, 1) != 0) {
+    return EXIT_FAILURE;
+  }
+  char *contents = file_get_contents(path);
+  if (contents == NULL) {
+    return EXIT_FAILURE;
+  }
+  printf("The report holds: %s", contents);
+  allocator_free(contents);
+  return EXIT_SUCCESS;
+}
+```
+
+It prints `The report holds: The report is complete.`
+
 ### Compiling
 
 Save an example as `my_program.c`, and link it with both libraries:
@@ -273,7 +311,7 @@ gcc -o my_program my_program.c -lfile -lallocator
 `gcc -fanalyzer` knows `fopen()` and `fclose()` by their names, and says nothing about a file that stays
 open behind other functions, or about a line that is never freed. `filehelper_analyzer.h` shows it what
 `file_open()`, `file_create()`, `file_overwrite()`, `file_update()`, `file_lock()`, `file_is_at()`,
-`file_cut()`, `file_close()` and `file_read_line()` do. For that check, and only there, let it take the
+`file_cut()`, `file_close()`, `file_read_line()`, `file_start()`, `file_finish()` and `file_discard()` do. For that check, and only there, let it take the
 place of `filehelper.h`, and the header of the same kind that liballocator has the place of
 `allocator.h`, with two files in a folder of their own:
 
@@ -304,6 +342,9 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 | `int file_cut(FILE *stream, size_t length)` | shortens an open file to its first `length` bytes and goes to the new end; returns 0, or 1 with `errno` set |
 | `enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out)` | reads the next line, which the caller frees with `allocator_free()`; returns `FILE_LINE`, `FILE_END` or `FILE_FAILURE` |
 | `int file_close(FILE *stream)` | closes the file; returns 0, or 1 when a read, a write or the closing failed |
+| `FILE *file_start(const char *path)` | opens `<path>.unfinished` for writing; returns the stream, which the caller closes with `file_finish()`, or NULL |
+| `int file_finish(FILE *stream, const char *path, int is_complete, int sync)` | closes the stream of `file_start()`, and renames a complete file onto `path`, or deletes the unfinished one; returns 0 only when the file has its name |
+| `int file_discard(const char *path)` | deletes `<path>.unfinished`, and never `path` itself; returns 0, or 1 with `errno` set |
 | `int file_delete(const char *path)` | deletes a file, and never a folder; returns 0, or 1 with `errno` set |
 | `char *file_resolve_path(const char *base_file, const char *path)` | returns the path of a file that `base_file` names, which the caller frees with `allocator_free()`, or NULL |
 | `char *file_join_path(const char *folder, const char *name)` | returns the path of a file in a folder, which the caller frees with `allocator_free()`, or NULL |
