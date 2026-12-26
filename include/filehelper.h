@@ -316,6 +316,29 @@ enum file_line_status file_read_line(FILE *stream, size_t max_length, char **lin
 #endif // FILEHELPER_FOR_ANALYZER
 
 /**
+ * Shortens an open file to its first bytes.
+ *
+ * What the stream still holds is written out first, so the length is counted
+ * against the file as it stands then. The stream goes to the new end, so the
+ * next write stands there. It needs a POSIX system: C has no function of its
+ * own that shortens a file.
+ *
+ * @param FILE *stream
+ *   The stream, such as one of file_update().
+ * @param size_t length
+ *   The number of bytes that the file must have.
+ *
+ * @return int
+ *   0 when the file is shortened and the stream is at its new end. 1 when the
+ *   stream is NULL, the length is longer than the file, or a call below
+ *   failed; errno is EINVAL for the first two, and otherwise what the system
+ *   said. For a stream that only reads, POSIX allows EBADF and EINVAL, and a
+ *   pipe can't be cut. The file is unchanged when the length is too long, and
+ *   may already be shortened when a later call fails.
+ */
+int file_cut(FILE *stream, size_t length);
+
+/**
  * Deletes a file. A folder is refused, also an empty one.
  *
  * It needs a POSIX system: remove(), the function of C, deletes empty folders too.

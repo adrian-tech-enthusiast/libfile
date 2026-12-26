@@ -1,7 +1,9 @@
 #ifdef __linux__
 /**
- * Asks the system's headers for POSIX: fileno() and unlink() aren't part of C. macOS and
- * the BSDs show them without this, and with it, they would hide flock().
+ * Asks the system's headers for POSIX: fileno(), fstat(), ftruncate() and unlink() aren't
+ * part of C, which has no way to shorten an open file or to say its size without moving
+ * the stream. macOS and the BSDs show them without this, and with it, they would hide
+ * flock().
  */
 #define _POSIX_C_SOURCE 200809L
 #endif
@@ -9,6 +11,7 @@
 #include <errno.h>
 #include <stdio.h>
 #include <sys/file.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include "../include/filehelper.h"
 
@@ -65,6 +68,41 @@ int file_close(FILE *stream) {
   }
   if (earlier_failure != 0) {
     errno = EIO;
+    return 1;
+  }
+  return 0;
+}
+
+/** {@inheritdoc} */
+int file_cut(FILE *stream, size_t length) {
+  if (stream == NULL) {
+    errno = EINVAL;
+    return 1;
+  }
+  // Write out what the stream still holds, so the size below counts it.
+  if (fflush(stream) != 0) {
+    return 1;
+  }
+  const int descriptor = fileno(stream);
+  if (descriptor == -1) {
+    return 1;
+  }
+  struct stat file_info;
+  if (fstat(descriptor, &file_info) != 0) {
+    return 1;
+  }
+  // A length past off_t casts to a negative value, which ftruncate() refuses
+  // with EINVAL, so the cast below can't shorten the file by accident.
+  if ((off_t)length > file_info.st_size) {
+    errno = EINVAL;
+    return 1;
+  }
+  if (ftruncate(descriptor, (off_t)length) != 0) {
+    return 1;
+  }
+  // Go to the new end, whatever its size: from the end needs no cast of the
+  // length, and it clears the end-of-file indicator.
+  if (fseek(stream, 0, SEEK_END) != 0) {
     return 1;
   }
   return 0;
