@@ -45,8 +45,8 @@ static int fail_next_fclose;
 
 /**
  * fclose(), failing once when a test has armed it, as only a test can make it
- * fail after the flush and fsync have gone well. It leaves the stream open,
- * as a failed close can.
+ * fail after the flush and fsync have gone well. The stream is closed all the
+ * same, as after a real failure.
  *
  * @param FILE *stream
  *   The stream.
@@ -57,6 +57,7 @@ static int fail_next_fclose;
 int __wrap_fclose(FILE *stream) {
   if (fail_next_fclose != 0) {
     fail_next_fclose = 0;
+    (void)__real_fclose(stream);
     errno = EIO;
     return EOF;
   }
@@ -468,6 +469,30 @@ static int check_too_long_with_the_ending(void) {
 }
 
 /**
+ * Writes a file with a short name in a folder whose own name is so long that the
+ * ending wouldn't fit behind it.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_folder_with_a_long_name(void) {
+  char folder_path[600];
+  memset(folder_path, 'Z', sizeof(folder_path));
+  const int folder_length = snprintf(folder_path, sizeof(folder_path), "%s/%0250d", START_FOLDER, 0);
+  const int folder_status = file_create_folder(folder_path);
+  char path[620];
+  memset(path, 'Z', sizeof(path));
+  snprintf(path, sizeof(path), "%s/file.txt", folder_path);
+  int error = 0;
+  const int finish_status = start_write_finish(path, "in a folder\n", 1, 1, &error);
+  const int holds_text = file_holds(path, "in a folder\n");
+  (void)remove(path);
+  (void)remove(folder_path);
+  int failure_count = unit_test_report("file_start()", folder_status == 0 && folder_length > 250, "a folder with a name of 250 bytes is there");
+  return failure_count + unit_test_report("file_start()", finish_status == 0 && holds_text == 1, "a file in a folder with a name of 250 bytes");
+}
+
+/**
  * Writes a file whose path is a few hundred characters long.
  *
  * @return int
@@ -716,6 +741,7 @@ int run_file_start_unit_tests(void) {
   failure_count += check_full_disk_long();
   failure_count += check_fsync_failure();
   failure_count += check_too_long_with_the_ending();
+  failure_count += check_folder_with_a_long_name();
   failure_count += check_long_path_works();
   failure_count += check_killed_program();
   failure_count += check_discard();

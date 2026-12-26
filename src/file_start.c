@@ -9,7 +9,6 @@
 #endif
 
 #include <errno.h>
-#include <limits.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -22,29 +21,6 @@
 #define UNFINISHED_SUFFIX ".unfinished"
 
 /**
- * Says whether adding the unfinished ending makes a name too long.
- *
- * @param const char *path
- *   The path, without the ending.
- *
- * @return int
- *   1 when a part of the path with the ending is longer than NAME_MAX, or the
- *   whole path with the ending reaches PATH_MAX, otherwise 0.
- */
-static int name_too_long_with_the_ending(const char *path) {
-  const size_t suffix_length = strlen(UNFINISHED_SUFFIX);
-  size_t component_length = 0;
-  for (size_t i = 0; path[i] != '\0'; i++) {
-    component_length = (path[i] == '/') ? 0 : component_length + 1;
-    if (component_length + suffix_length > (size_t)NAME_MAX) {
-      return 1;
-    }
-  }
-  const size_t path_length = strlen(path);
-  return (path_length + suffix_length >= (size_t)PATH_MAX) ? 1 : 0;
-}
-
-/**
  * Builds the unfinished name of a path in a new block.
  *
  * @param const char *path
@@ -52,16 +28,11 @@ static int name_too_long_with_the_ending(const char *path) {
  *
  * @return char*
  *   The unfinished name, which the caller frees with allocator_free(). NULL
- *   when the path is NULL or empty (EINVAL), too long with the ending
- *   (ENAMETOOLONG), or the memory is missing (ENOMEM).
+ *   when the path is NULL or empty (EINVAL), or the memory is missing (ENOMEM).
  */
 static char *unfinished_path(const char *path) {
   if (path == NULL || path[0] == '\0') {
     errno = EINVAL;
-    return NULL;
-  }
-  if (name_too_long_with_the_ending(path) != 0) {
-    errno = ENAMETOOLONG;
     return NULL;
   }
   const size_t suffix_length = strlen(UNFINISHED_SUFFIX);

@@ -311,9 +311,10 @@ gcc -o my_program my_program.c -lfile -lallocator
 `gcc -fanalyzer` knows `fopen()` and `fclose()` by their names, and says nothing about a file that stays
 open behind other functions, or about a line that is never freed. `filehelper_analyzer.h` shows it what
 `file_open()`, `file_create()`, `file_overwrite()`, `file_update()`, `file_lock()`, `file_is_at()`,
-`file_cut()`, `file_close()`, `file_read_line()`, `file_start()`, `file_finish()` and `file_discard()` do. For that check, and only there, let it take the
-place of `filehelper.h`, and the header of the same kind that liballocator has the place of
-`allocator.h`, with two files in a folder of their own:
+`file_cut()`, `file_close()`, `file_read_line()`, `file_start()`, `file_finish()` and
+`file_discard()` do. For that check, and only there, let it take the place of `filehelper.h`, and the
+header of the same kind that liballocator has the place of `allocator.h`, with two files in a folder
+of their own:
 
 ```bash
 mkdir analyzer

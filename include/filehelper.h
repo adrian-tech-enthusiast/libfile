@@ -378,11 +378,10 @@ int file_cut(FILE *stream, size_t length);
  *
  * @return FILE*
  *   The stream at the start of the unfinished file, which the caller closes
- *   with file_finish(). NULL when the path is NULL or empty, when the name
- *   with the ending is too long, or when the unfinished file can't be opened;
- *   errno is EINVAL, ENAMETOOLONG or ENOMEM then, and nothing is opened.
- *   Otherwise it is what the system said, such as ENOENT for a folder that
- *   isn't there.
+ *   with file_finish(). NULL when nothing was opened, with the reason in
+ *   errno: EINVAL for a NULL or empty path, ENOMEM without memory, or what
+ *   the system said, such as ENOENT for a folder that isn't there, or
+ *   ENAMETOOLONG for a name that is too long with the ending.
  */
 FILE *file_start(const char *path);
 
@@ -393,8 +392,9 @@ FILE *file_start(const char *path);
  * A complete file is flushed, synced with fsync() when sync is not 0, closed
  * and renamed onto path, replacing an earlier file with that name only when
  * the rename succeeds. Otherwise the stream is closed and the unfinished file
- * is deleted, and an earlier file stays as it was. A write that failed
- * earlier keeps its reason in errno, saved before the stream is closed.
+ * is deleted, and an earlier file stays as it was. After a write that failed,
+ * the reason is what errno holds at this call, so call it before anything
+ * that can change errno.
  *
  * It needs a POSIX system: C has no function of its own that syncs a file
  * before renaming it.
@@ -431,10 +431,9 @@ int file_finish(FILE *stream, const char *path, int is_complete, int sync);
  *   The path whose unfinished file is deleted.
  *
  * @return int
- *   0 when the unfinished file is gone. 1 when the path is NULL or empty,
- *   the name with the ending is too long, or the unfinished file can't be
- *   deleted, such as one that isn't there; errno is EINVAL, ENAMETOOLONG or
- *   ENOENT then.
+ *   0 when the unfinished file is gone. 1 otherwise, with the reason in errno:
+ *   EINVAL for a NULL or empty path, ENOMEM without memory, or what the system
+ *   said, such as ENOENT for a file that isn't there.
  */
 int file_discard(const char *path);
 

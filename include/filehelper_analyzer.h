@@ -205,7 +205,8 @@ static inline FILE *file_start(const char *path) {
 static inline int file_finish(FILE *stream, const char *path, int is_complete, int sync) {
   (void)path;
   (void)sync;
-  return (fclose(stream) == 0 && is_complete != 0) ? 0 : 1;
+  const int close_status = file_close(stream);
+  return (is_complete != 0) ? close_status : 1;
 }
 
 /**

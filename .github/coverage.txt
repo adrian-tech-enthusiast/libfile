@@ -1,3 +1,0 @@
-# The lines and branches that no test runs; c-library-ci's README explains the check.
-# <file> | <function> | <the line's text> | <the reason>
-include/filehelper_analyzer.h | file_finish | return (fclose(stream) == 0 && is_complete != 0) ? 0 : 1; | the analyzer stub shows the stream only, so a failed fclose is not modelled; the real file_finish() is tested for a failed close
