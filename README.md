@@ -48,12 +48,12 @@ You need a C compiler, such as `gcc` or `clang`, and a POSIX system, such as Lin
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libfile/releases). These commands install
-version 2.3.0:
+version 2.4.0:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v2.3.0
+   VERSION=v2.4.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libfile/releases/download/$VERSION/libfile.so -o /usr/local/lib/libfile.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libfile/$VERSION/include/filehelper.h -o /usr/local/include/filehelper.h
    ```
