@@ -553,10 +553,11 @@ static int start_without_memory(void) {
 /**
  * Finishes a file without memory for its unfinished name.
  *
- * The start is the first allocation, so the finish's name is the second.
+ * The start is the first allocation, so the finish's name is the second. The
+ * text waits in the stream, so the file holds it only when the stream is closed.
  *
  * @return int
- *   1 when it is refused, otherwise 0.
+ *   1 when it is refused and the stream is closed, otherwise 0.
  */
 static int finish_without_memory(void) {
   FILE *stream = file_start("build/refusals_finish.txt");
@@ -566,10 +567,18 @@ static int finish_without_memory(void) {
   (void)fputs("text", stream);
   const int status = file_finish(stream, "build/refusals_finish.txt", 1, 1);
   const int error = errno;
+  char text[8] = "";
+  size_t length = 0;
+  FILE *unfinished = fopen("build/refusals_finish.txt.unfinished", "rb");
+  if (unfinished != NULL) {
+    length = fread(text, 1, sizeof(text), unfinished);
+    (void)fclose(unfinished);
+  }
+  const int is_closed = (length == 4 && memcmp(text, "text", 4) == 0) ? 1 : 0;
   (void)remove("build/refusals_finish.txt.unfinished");
   (void)remove("build/refusals_finish.txt");
   errno = error;
-  return (status != 0) ? 1 : 0;
+  return (status != 0 && is_closed == 1) ? 1 : 0;
 }
 
 /**

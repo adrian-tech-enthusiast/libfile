@@ -310,9 +310,10 @@ static int check_null_and_empty(void) {
   errno = 0;
   const int finish_no_path = (stream != NULL) ? file_finish(stream, NULL, 1, 1) : 1;
   error = errno;
-  const int temp_present = file_exists(START_TEMP);
+  // The text waits in the stream, and only closing it writes it into the file.
+  const int temp_holds = file_holds(START_TEMP, "no path\n");
   failure_count += unit_test_report("file_finish()", write_status != EOF && finish_no_path == 1 && error == EINVAL, "a stream without a path");
-  failure_count += unit_test_report("file_finish()", temp_present == 1, "the unfinished file stays when the path is missing");
+  failure_count += unit_test_report("file_finish()", temp_holds == 1, "the stream is closed and the unfinished file stays when the path is missing");
   const int discard_status = file_discard(START_FILE);
   failure_count += unit_test_report("file_discard()", discard_status == 0, "the unfinished file can be discarded after that");
   errno = 0;
@@ -612,10 +613,10 @@ static int check_finish_empty_path(void) {
   errno = 0;
   const int finish_status = (stream != NULL) ? file_finish(stream, "", 1, 1) : 1;
   const int error = errno;
-  const int temp_present = file_exists(START_TEMP);
+  const int temp_holds = file_holds(START_TEMP, "empty path\n");
   const int discard_status = file_discard(START_FILE);
   int failure_count = unit_test_report("file_finish()", write_status != EOF && finish_status == 1 && error == EINVAL, "with an empty path");
-  failure_count += unit_test_report("file_finish()", temp_present == 1, "the unfinished file stays when the path is empty");
+  failure_count += unit_test_report("file_finish()", temp_holds == 1, "the stream is closed and the unfinished file stays when the path is empty");
   failure_count += unit_test_report("file_discard()", discard_status == 0, "the unfinished file can be discarded after that");
   return failure_count;
 }
