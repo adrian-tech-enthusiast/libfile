@@ -36,3 +36,5 @@ file_read_line() without memory: refused 1, with the right reason 1
 file_read_line() without memory to go on: refused 1, with the right reason 1
 file_join_path() without memory: refused 1, with the right reason 1
 file_create_folder() without memory: refused 1, with the right reason 1
+file_start() without memory: refused 1, with the right reason 1
+file_finish() without memory: refused 1, with the right reason 1

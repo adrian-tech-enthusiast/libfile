@@ -87,7 +87,32 @@ static void print_lines(struct allocator_counter *counter) {
 }
 
 /**
- * Runs the nine functions that gcc's analyzer reads: what they show it has to be
+ * Starts a file, writes into it, and finishes it complete and incomplete.
+ *
+ * @return int
+ *   The status of the incomplete finish, or 1 when a start failed.
+ */
+static int start_and_finish(void) {
+  FILE *stream = file_start(ANALYZER_FILE);
+  if (stream == NULL) {
+    return 1;
+  }
+  (void)fputs("started text", stream);
+  const int complete_status = file_finish(stream, ANALYZER_FILE, 1, 1);
+  stream = file_start(ANALYZER_FILE);
+  if (stream == NULL) {
+    return complete_status;
+  }
+  (void)fputs("a part", stream);
+  const int incomplete_status = file_finish(stream, ANALYZER_FILE, 0, 0);
+  printf("start and finish: complete %d, incomplete %d\n", complete_status, incomplete_status);
+  const int discard_status = file_discard(ANALYZER_FILE);
+  printf("discard %d\n", discard_status);
+  return incomplete_status;
+}
+
+/**
+ * Runs the twelve functions that gcc's analyzer reads: what they show it has to be
  * right too.
  *
  * @return int
@@ -114,6 +139,8 @@ int main(void) {
   printf("create %d, create again %d, overwrite %d, update %d\n", create_status, second_create_status, overwrite_status, update_status);
 
   print_lines(&counter);
+  (void)start_and_finish();
   (void)remove(ANALYZER_FILE);
+  (void)remove("build/analyzer_main.txt.unfinished");
   return EXIT_SUCCESS;
 }

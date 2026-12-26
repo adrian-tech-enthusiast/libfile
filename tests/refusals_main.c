@@ -540,7 +540,49 @@ static int create_present_folder(void) {
 }
 
 /**
- * The calls. Without a failing allocation, the last six would be right ones.
+ * Starts a file without memory for its unfinished name.
+ *
+ * @return int
+ *   1 when it is refused, otherwise 0.
+ */
+static int start_without_memory(void) {
+  FILE *stream = file_start("build/refusals_start.txt");
+  return is_not_opened(stream);
+}
+
+/**
+ * Finishes a file without memory for its unfinished name.
+ *
+ * The start is the first allocation, so the finish's name is the second. The
+ * text waits in the stream, so the file holds it only when the stream is closed.
+ *
+ * @return int
+ *   1 when it is refused and the stream is closed, otherwise 0.
+ */
+static int finish_without_memory(void) {
+  FILE *stream = file_start("build/refusals_finish.txt");
+  if (stream == NULL) {
+    return 0;
+  }
+  (void)fputs("text", stream);
+  const int status = file_finish(stream, "build/refusals_finish.txt", 1, 1);
+  const int error = errno;
+  char text[8] = "";
+  size_t length = 0;
+  FILE *unfinished = fopen("build/refusals_finish.txt.unfinished", "rb");
+  if (unfinished != NULL) {
+    length = fread(text, 1, sizeof(text), unfinished);
+    (void)fclose(unfinished);
+  }
+  const int is_closed = (length == 4 && memcmp(text, "text", 4) == 0) ? 1 : 0;
+  (void)remove("build/refusals_finish.txt.unfinished");
+  (void)remove("build/refusals_finish.txt");
+  errno = error;
+  return (status != 0 && is_closed == 1) ? 1 : 0;
+}
+
+/**
+ * The calls. Without a failing allocation, the last eight would be right ones.
  */
 static const struct refused_call calls[] = {
   {"file_read() of a missing file", read_missing_file, ENOENT, 0},
@@ -580,7 +622,9 @@ static const struct refused_call calls[] = {
   {"file_read_line() without memory", read_first_line, ENOMEM, 1},
   {"file_read_line() without memory to go on", read_long_line, ENOMEM, 2},
   {"file_join_path() without memory", join_present_file, ENOMEM, 1},
-  {"file_create_folder() without memory", create_present_folder, ENOMEM, 1}
+  {"file_create_folder() without memory", create_present_folder, ENOMEM, 1},
+  {"file_start() without memory", start_without_memory, ENOMEM, 1},
+  {"file_finish() without memory", finish_without_memory, ENOMEM, 2}
 };
 
 /**
