@@ -1,0 +1,288 @@
+/**
+ * @file file_draft_finish_open_unit_tests.c
+ * @brief The tests of a file that gets its name, and is written further.
+ */
+
+/**
+ * Asks the system's headers for POSIX, for fcntl() and fileno(): C has nothing that says what
+ * another program gets.
+ */
+#define _POSIX_C_SOURCE 200809L
+
+#include <errno.h>
+#include <fcntl.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <test.h>
+#include "../include/filehelper.h"
+#include "file_draft_finish_open_unit_tests.h"
+#include "planned_calls.h"
+#include "test_files.h"
+
+/**
+ * What the checks are about.
+ */
+#define FINISH_OPEN "file_draft_finish_open()"
+
+/**
+ * A folder for the tests, a file in it, and its unfinished name.
+ */
+#define PARTS_FOLDER "build/file_draft_finish_open_unit_tests"
+#define PARTS_FILE PARTS_FOLDER "/parts.txt"
+#define PARTS_UNFINISHED PARTS_FILE ".unfinished"
+
+/**
+ * What the file holds before, what the draft writes, and what comes behind it.
+ */
+#define EARLIER_TEXT "the earlier text, which is long\n"
+#define FIRST_LINE "a first line\n"
+#define SECOND_LINE "a second line\n"
+
+/**
+ * Put the earlier file there, and start a draft in its place with the first line. The line waits
+ * in the stream.
+ *
+ * @return struct file_draft*
+ *   The draft, or NULL.
+ */
+static struct file_draft *start_with_line(void) {
+  if (file_prepare(PARTS_FILE, EARLIER_TEXT) != 0) {
+    return NULL;
+  }
+  struct file_draft *draft = file_draft_start(PARTS_FILE);
+  FILE *stream = file_draft_stream(draft);
+  if (stream != NULL) {
+    (void)fputs(FIRST_LINE, stream); // The finish says whether it went well.
+  }
+  return draft;
+}
+
+/**
+ * Tell why the file has no lock for another stream.
+ *
+ * @return int
+ *   0 when another stream gets the lock; otherwise the reason.
+ */
+static int find_lock_error(void) {
+  FILE *stream = file_update(PARTS_FILE);
+  errno = 0;
+  int lock_status = file_lock(stream);
+  int reason = errno;
+  (void)file_close(stream); // Nothing went through it.
+  return (lock_status == 0) ? 0 : reason;
+}
+
+/**
+ * Give a file its name, and write a second line.
+ *
+ * @param enum file_sync sync
+ *   Whether to wait for the disk.
+ * @param const char *name
+ *   The name of the check.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_second_line(enum file_sync sync, const char *name) {
+  struct file_draft *draft = start_with_line();
+  FILE *stream = file_draft_finish_open(draft, sync);
+  if (stream == NULL) {
+    return unit_test_report(FINISH_OPEN, 0, name);
+  }
+  int is_named = file_holds(PARTS_FILE, FIRST_LINE) && file_exists(PARTS_UNFINISHED) == 0;
+  int failure_count = unit_test_report(FINISH_OPEN, is_named, name);
+  long place = ftell(stream);
+  failure_count += unit_test_report(FINISH_OPEN, place == (long)sizeof(FIRST_LINE) - 1, "the stream stands at the end");
+  int lock_error = find_lock_error();
+  failure_count += unit_test_report(FINISH_OPEN, lock_error == EWOULDBLOCK, "the file is still locked");
+
+  (void)fputs(SECOND_LINE, stream);
+  int close_status = file_close(stream);
+  int is_right = file_holds(PARTS_FILE, FIRST_LINE SECOND_LINE);
+  failure_count += unit_test_report(FINISH_OPEN, close_status == 0 && is_right, "the next line stands behind the first one");
+  lock_error = find_lock_error();
+  return failure_count + unit_test_report(FINISH_OPEN, lock_error == 0, "the lock ends with the stream");
+}
+
+/**
+ * Give a file its name after the program went back in it.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_going_back(void) {
+  struct file_draft *draft = start_with_line();
+  FILE *stream = file_draft_stream(draft);
+  if (stream != NULL) {
+    (void)fseek(stream, 0, SEEK_SET); // The look at the file says whether these went well.
+    (void)fputs("A", stream);
+  }
+  stream = file_draft_finish_open(draft, FILE_NOT_SYNCED);
+  if (stream != NULL) {
+    (void)fputs(SECOND_LINE, stream);
+  }
+  int close_status = file_close(stream);
+  int is_right = file_holds(PARTS_FILE, "A first line\n" SECOND_LINE);
+  return unit_test_report(FINISH_OPEN, close_status == 0 && is_right, "after fseek(), the next line stands at the end too");
+}
+
+/**
+ * Look at what a program gets that is started while the file is open: with the file, it would
+ * keep the lock.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_started_program(void) {
+  struct file_draft *draft = start_with_line();
+  FILE *stream = file_draft_finish_open(draft, FILE_NOT_SYNCED);
+  int descriptor = (stream != NULL) ? fileno(stream) : -1;
+  int flags = fcntl(descriptor, F_GETFD);
+  int close_status = file_close(stream);
+  int is_kept = flags != -1 && (flags & FD_CLOEXEC) != 0;
+  return unit_test_report(FINISH_OPEN, is_kept && close_status == 0, "a program that this one starts doesn't get the file");
+}
+
+/**
+ * Give a file its name where the system has no locks.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_no_locks(void) {
+  fail_call(CALL_FLOCK, 1, ENOLCK);
+  struct file_draft *draft = start_with_line();
+  FILE *stream = file_draft_finish_open(draft, FILE_NOT_SYNCED);
+  fail_call(CALL_FLOCK, 1, ENOLCK);
+  errno = 0;
+  int lock_status = file_lock(stream);
+  int is_refused = has_failed_with(lock_status == 1, ENOLCK);
+  int close_status = file_close(stream);
+  return unit_test_report(FINISH_OPEN, stream != NULL && is_refused && close_status == 0, "on a drive without locks, file_lock() says so");
+}
+
+/**
+ * Finish a draft that has to fail.
+ *
+ * @param struct file_draft *draft
+ *   The draft.
+ * @param enum file_sync sync
+ *   Whether to wait for the disk.
+ * @param int expected_error
+ *   The reason that errno has to have.
+ *
+ * @return int
+ *   1 when it gives no stream for this reason, and the earlier file is as it was; otherwise 0.
+ */
+static int is_refused(struct file_draft *draft, enum file_sync sync, int expected_error) {
+  errno = 0;
+  FILE *stream = file_draft_finish_open(draft, sync);
+  int has_failed = has_failed_with(stream == NULL, expected_error);
+  if (stream != NULL) {
+    (void)file_close(stream); // The check has failed already.
+  }
+  return has_failed && file_holds(PARTS_FILE, EARLIER_TEXT);
+}
+
+/**
+ * A call of the system that fails while a file gets its name.
+ */
+struct failing_call {
+
+  /**
+   * The name of the check.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * The call.
+   *
+   * @var enum system_call call.
+   */
+  enum system_call call;
+
+  /**
+   * Whether the unfinished file has to stay, with the first line.
+   *
+   * @var int is_unfinished_left.
+   */
+  int is_unfinished_left;
+};
+
+/**
+ * Let each call of the system fail. The group notices a stream that stays open.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_failing_calls(void) {
+  static const struct failing_call calls[] = {
+    {"when the file can't be synced", CALL_FSYNC, 0},
+    {"when the end can't be found", CALL_FSEEK, 0},
+    {"when the system can't say where the path leads", CALL_FSTAT, 1},
+    {"when the file can't get its name", CALL_RENAME, 1},
+  };
+  int failure_count = 0;
+  for (size_t i = 0; i < sizeof(calls) / sizeof(calls[0]); i++) {
+    struct file_draft *draft = start_with_line();
+    fail_call(calls[i].call, 1, EIO);
+    int is_right = is_refused(draft, FILE_SYNCED, EIO);
+    int is_left = file_holds(PARTS_UNFINISHED, FIRST_LINE);
+    is_right = is_right && is_left == calls[i].is_unfinished_left && file_exists(PARTS_UNFINISHED) == is_left;
+    failure_count += unit_test_report(FINISH_OPEN, is_right, calls[i].name);
+
+    // Nobody has the unfinished file any more, so a new draft can take its place.
+    draft = file_draft_start(PARTS_FILE);
+    int abandon_status = file_draft_abandon(draft);
+    failure_count += unit_test_report(FINISH_OPEN, abandon_status == 0, "after that, the path is free");
+  }
+  return failure_count;
+}
+
+/**
+ * Finish what can't be finished.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_refusals(void) {
+  int prepare_status = file_prepare(PARTS_FILE, EARLIER_TEXT);
+  int is_right = is_refused(NULL, FILE_SYNCED, EINVAL);
+  int failure_count = unit_test_report(FINISH_OPEN, prepare_status == 0 && is_right, "without a draft");
+  struct file_draft *draft = start_with_line();
+  is_right = is_refused(draft, (enum file_sync)2, EINVAL) && file_exists(PARTS_UNFINISHED) == 0;
+  failure_count += unit_test_report(FINISH_OPEN, is_right, "a sync that is no value of the enum");
+
+  draft = start_with_line();
+  int limit_status = limit_file_size(2);
+  is_right = is_refused(draft, FILE_NOT_SYNCED, EFBIG) && file_exists(PARTS_UNFINISHED) == 0;
+  limit_status += lift_file_limit();
+  failure_count += unit_test_report(FINISH_OPEN, limit_status == 0 && is_right, "a full disk");
+
+  draft = start_with_line();
+  int delete_status = file_delete_draft(PARTS_FILE);
+  is_right = is_refused(draft, FILE_NOT_SYNCED, ENOENT);
+  return failure_count + unit_test_report(FINISH_OPEN, delete_status == 0 && is_right, "when somebody has deleted the unfinished file");
+}
+
+/** {@inheritdoc} */
+int run_file_draft_finish_open_unit_tests(void) {
+  int folder_status = file_create_folder(PARTS_FOLDER);
+  // An earlier run that was stopped can have left it.
+  folder_status += file_prepare(PARTS_UNFINISHED, NULL);
+  int failure_count = unit_test_report("file_create_folder()", folder_status == 0, "the folder for the tests is there");
+  failure_count += check_second_line(FILE_NOT_SYNCED, "the file has its name, and its first line");
+  failure_count += check_second_line(FILE_SYNCED, "the same, on the disk");
+  failure_count += check_going_back();
+  failure_count += check_started_program();
+  failure_count += check_no_locks();
+  failure_count += check_failing_calls();
+  failure_count += check_refusals();
+  int remove_status = remove(PARTS_FILE);
+  remove_status += remove(PARTS_FOLDER);
+  failure_count += unit_test_report("the folder for the tests", remove_status == 0, "nothing but the file is left in it");
+  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+}

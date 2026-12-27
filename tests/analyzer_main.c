@@ -132,6 +132,27 @@ static void print_drafts(void) {
 }
 
 /**
+ * Finish drafts, and go on writing: one that is complete, and one with a call that failed.
+ */
+static void print_open_drafts(void) {
+  struct file_draft *draft = start_with_text("the first line\n");
+  if (draft == NULL) {
+    return;
+  }
+  FILE *stream = file_draft_finish_open(draft, FILE_SYNCED);
+  int write_status = write_text(stream, "the second line\n");
+  draft = start_with_text("a part");
+  if (draft == NULL) {
+    return;
+  }
+  stream = file_draft_stream(draft);
+  (void)fgetc(stream); // The stream only writes, so this call fails.
+  stream = file_draft_finish_open(draft, FILE_SYNCED);
+  int second_write_status = write_text(stream, "never written");
+  printf("open drafts: written %d, after a failure %d\n", write_status, second_write_status);
+}
+
+/**
  * Start drafts that have to be refused.
  *
  * @param struct allocator_counter *counter
@@ -191,6 +212,7 @@ int main(void) {
   print_lines(&counter);
   print_written_file();
   print_drafts();
+  print_open_drafts();
   print_refused_drafts(&counter);
   (void)remove(ANALYZER_FILE);
   return EXIT_SUCCESS;

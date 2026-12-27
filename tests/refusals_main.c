@@ -653,6 +653,17 @@ static int finish_without_draft(void) {
 }
 
 /**
+ * Finish no draft, to go on writing.
+ *
+ * @return int
+ *   1 when it is refused; otherwise 0.
+ */
+static int finish_open_without_draft(void) {
+  FILE *stream = file_draft_finish_open(NULL, FILE_SYNCED);
+  return is_not_opened(stream);
+}
+
+/**
  * Give up no draft.
  *
  * @return int
@@ -721,6 +732,7 @@ static const struct refused_call calls[] = {
   {"file_draft_start() twice for one path", start_twice, EWOULDBLOCK, 0},
   {"file_draft_finish() after a call that failed", finish_after_a_failure, EIO, 0},
   {"file_draft_finish() without a draft", finish_without_draft, EINVAL, 0},
+  {"file_draft_finish_open() without a draft", finish_open_without_draft, EINVAL, 0},
   {"file_draft_abandon() without a draft", abandon_without_draft, EINVAL, 0},
   {"file_delete_draft() of a file that isn't there", delete_missing_draft, ENOENT, 0},
 };

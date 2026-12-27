@@ -18,9 +18,9 @@ with paths and folders.
   can't take all the memory.
 - **Nothing is overwritten by accident:** `file_create()` refuses a file that is there, and
   `file_overwrite()` is the one that empties it.
-- **A new line is a line of its own:** `file_extend()` opens a text file to add lines at its end. When
-  the last line has no line break, because a program was stopped or an editor left it out, it gets
-  one first. With `fopen(path, "a")`, `34` behind `12` makes `1234`.
+- **A new line is a line of its own:** `file_extend()` opens a text file to add lines at its end.
+  When the last line has no line break, because a program was stopped or an editor left it out, it
+  gets one first. With `fopen(path, "a")`, `34` behind `12` makes `1234`.
 - **Two programs don't spoil one file:** `file_lock()` locks an open file, and says at once when
   another program has it. The lock ends with the program, also when it is killed.
 - **A lock that still names its file:** `file_is_at()` says whether a path still leads to the
@@ -31,6 +31,7 @@ with paths and folders.
   `<path>.unfinished`. `file_draft_finish()` gives the file its own name when every write went well,
   and `file_draft_abandon()` deletes it. A program that is killed in the middle leaves an earlier
   file as it was. `file_replace_contents()` does it in one call for a text that is there as a whole.
+  `file_draft_finish_open()` gives the name and goes on writing, with the lock.
 - **A private file stays private:** the new file has the permissions of the earlier one, from before
   its first byte.
 - **Files that name other files:** `file_resolve_path()` finds a file that is named relative to the
@@ -480,6 +481,7 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 | `struct file_draft *file_draft_start(const char *path)` | starts a file that is written to `<path>.unfinished`; returns the draft, or NULL, with `EWOULDBLOCK` in `errno` while another draft has the path |
 | `FILE *file_draft_stream(struct file_draft *draft)` | returns the stream to write to, which the draft closes |
 | `int file_draft_finish(struct file_draft *draft, enum file_sync sync)` | gives the file its name when every write went well; returns 0 only then. When a write failed, the unfinished file is deleted, and it stays when only the name can't be given |
+| `FILE *file_draft_finish_open(struct file_draft *draft, enum file_sync sync)` | the same, and returns the stream, at the end of the file and with its lock, to go on writing; NULL when the file has no name |
 | `int file_draft_abandon(struct file_draft *draft)` | gives up the draft and deletes its file; returns 0, or 1 with `errno` set |
 | `int file_delete_draft(const char *path)` | deletes the `<path>.unfinished` that a killed program has left, and never `path` itself; returns 0, or 1 with `errno` set |
 | `int file_delete(const char *path)` | deletes a file, and never a folder; returns 0, or 1 with `errno` set |

@@ -128,6 +128,18 @@ static char *unfinished_path(const char *path) {
 }
 
 /**
+ * Free the memory of a draft, and nothing else.
+ *
+ * @param struct file_draft *draft
+ *   The draft.
+ */
+static void draft_free(struct file_draft *draft) {
+  allocator_free(draft->unfinished);
+  allocator_free(draft->path);
+  allocator_free(draft);
+}
+
+/**
  * Let go of the lock of a draft, and free it. errno stays as it was.
  *
  * @param struct file_draft *draft
@@ -135,9 +147,7 @@ static char *unfinished_path(const char *path) {
  */
 static void draft_destroy(struct file_draft *draft) {
   file_descriptor_unlock_and_close(draft->descriptor);
-  allocator_free(draft->unfinished);
-  allocator_free(draft->path);
-  allocator_free(draft);
+  draft_free(draft);
 }
 
 /**
@@ -437,7 +447,61 @@ static int draft_complete_file(const struct file_draft *draft, enum file_sync sy
 }
 
 /**
- * Close the stream of a draft, and give its file the name.
+ * Give up a draft because of a failure, and leave its reason in errno.
+ *
+ * @param struct file_draft *draft
+ *   The draft. It is gone after the call.
+ */
+static void draft_give_up(struct file_draft *draft) {
+  int reason = errno;
+  (void)file_draft_abandon(draft); // The first reason is the one that counts.
+  errno = reason;
+}
+
+/**
+ * Make the file of a draft complete, or give up the draft.
+ *
+ * @param struct file_draft *draft
+ *   The draft, or NULL, which is refused.
+ * @param enum file_sync sync
+ *   Whether to wait until the file is on the disk.
+ *
+ * @return int
+ *   0 when it is complete. 1 with the reason in errno, and the draft is gone then.
+ */
+static int draft_complete_or_give_up(struct file_draft *draft, enum file_sync sync) {
+  if (draft == NULL) {
+    errno = EINVAL;
+    return 1;
+  }
+  if (draft_complete_file(draft, sync) != 0) {
+    draft_give_up(draft);
+    return 1;
+  }
+  return 0;
+}
+
+/**
+ * Close the stream of a draft. Some drives only say now that a write has failed.
+ *
+ * @param const struct file_draft *draft
+ *   The draft, whose file is complete.
+ *
+ * @return int
+ *   0 on success. 1 with the reason in errno, and the unfinished file is deleted.
+ */
+static int draft_close_stream(const struct file_draft *draft) {
+  if (fclose(draft->stream) == 0) {
+    return 0;
+  }
+  int reason = errno;
+  (void)draft_delete_file(draft); // The reason of the closing is the one that counts.
+  errno = reason;
+  return 1;
+}
+
+/**
+ * Give the file of a draft its name.
  *
  * @param const struct file_draft *draft
  *   The draft, whose file is complete.
@@ -446,12 +510,6 @@ static int draft_complete_file(const struct file_draft *draft, enum file_sync sy
  *   0 when the file has its name. 1 with the reason in errno.
  */
 static int draft_rename_file(const struct file_draft *draft) {
-  if (fclose(draft->stream) != 0) {
-    int reason = errno;
-    (void)draft_delete_file(draft); // The reason of the closing is the one that counts.
-    errno = reason;
-    return 1;
-  }
   // Somebody can have deleted the file, and another draft can have its place now.
   enum file_place place = file_descriptor_place(draft->descriptor, draft->unfinished);
   if (place == FILE_NOT_AT_PATH) {
@@ -466,19 +524,39 @@ static int draft_rename_file(const struct file_draft *draft) {
 
 /** {@inheritdoc} */
 int file_draft_finish(struct file_draft *draft, enum file_sync sync) {
-  if (draft == NULL) {
-    errno = EINVAL;
+  if (draft_complete_or_give_up(draft, sync) != 0) {
     return 1;
   }
-  if (draft_complete_file(draft, sync) != 0) {
-    int reason = errno;
-    (void)file_draft_abandon(draft); // The first reason is the one that counts.
-    errno = reason;
-    return 1;
+  int status = draft_close_stream(draft);
+  if (status == 0) {
+    status = draft_rename_file(draft);
   }
-  int status = draft_rename_file(draft);
   draft_destroy(draft);
   return status;
+}
+
+/** {@inheritdoc} */
+FILE *file_draft_finish_open(struct file_draft *draft, enum file_sync sync) {
+  if (draft_complete_or_give_up(draft, sync) != 0) {
+    return NULL;
+  }
+  // The program can have gone back to an earlier place.
+  if (fseek(draft->stream, 0, SEEK_END) != 0) {
+    draft_give_up(draft);
+    return NULL;
+  }
+  if (draft_rename_file(draft) != 0) {
+    file_close_quietly(draft->stream);
+    draft_destroy(draft);
+    return NULL;
+  }
+
+  // The stream is on a copy of the descriptor, and both share the lock. To unlock the file here
+  // would take the lock from the stream too.
+  file_descriptor_close_quietly(draft->descriptor);
+  FILE *stream = draft->stream;
+  draft_free(draft);
+  return stream;
 }
 
 /** {@inheritdoc} */
