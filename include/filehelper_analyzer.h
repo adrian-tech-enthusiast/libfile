@@ -74,6 +74,20 @@ static inline FILE *file_update(const char *path) {
 }
 
 /**
+ * Open a text file to add lines, as filehelper.h says. It doesn't look at the last line: the
+ * analyzer only follows the stream.
+ *
+ * @param const char *path
+ *   The path of the file.
+ *
+ * @return FILE*
+ *   The stream, or NULL.
+ */
+static inline FILE *file_extend(const char *path) {
+  return fopen(path, "a+b");
+}
+
+/**
  * Close a file, as filehelper.h says.
  *
  * @param FILE *stream

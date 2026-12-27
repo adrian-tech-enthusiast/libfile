@@ -1,6 +1,7 @@
 /**
  * @file descriptor.c
- * @brief Lock, unlock, compare and close a file by the number that the system has for it.
+ * @brief Lock, unlock, compare and close a file by the number that the system has for it, and
+ *   refuse what is no file.
  */
 
 #ifdef __linux__
@@ -70,6 +71,15 @@ enum file_place file_descriptor_place(int descriptor, const char *path) {
   // One file has one number on its drive, whatever its names are.
   int is_same_file = file.st_dev == file_at_path.st_dev && file.st_ino == file_at_path.st_ino;
   return is_same_file ? FILE_AT_PATH : FILE_NOT_AT_PATH;
+}
+
+/** {@inheritdoc} */
+int file_refuse_other_kinds(mode_t mode) {
+  if (S_ISREG(mode)) {
+    return 0;
+  }
+  errno = S_ISDIR(mode) ? EISDIR : EINVAL;
+  return 1;
 }
 
 /** {@inheritdoc} */

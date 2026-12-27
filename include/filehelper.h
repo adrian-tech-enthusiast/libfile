@@ -283,6 +283,34 @@ FILE *file_overwrite(const char *path);
 FILE *file_update(const char *path);
 
 /**
+ * Open a text file to add lines at its end, or create it. A last line without a line break
+ * gets one first, so that the next line isn't glued to it.
+ *
+ * The stream stands at the end of the file, so ftell() says where the new lines begin. fseek()
+ * leads to what is there already, to read it. Every write goes to the end all the same, and
+ * also when another program has added something meanwhile.
+ *
+ * A line that a stop has cut off gets its line break too, and stays as a line of its own. To
+ * drop such a line, open the file with file_update(), and shorten it with file_cut().
+ *
+ * It asks for no lock. When another program is in the middle of a line, that line gets the
+ * line break there. So let one program at a time add to a file: each of them opens it with
+ * file_update() and takes file_lock() first, and keeps this stream open until it has closed
+ * the one of file_extend().
+ *
+ * @param const char *path
+ *   The path of the file. Its folder has to be there.
+ *
+ * @return FILE*
+ *   The stream, which the caller closes with file_close(). NULL with the reason in errno
+ *   when the file can't be opened, or its last line can't get its line break: EISDIR for a
+ *   folder, EINVAL for a pipe, a device or a path that is NULL, EACCES also for a file that
+ *   may be written and not read, or what the system said, such as ENOSPC for a full disk. A
+ *   file that was there is as it was then.
+ */
+FILE *file_extend(const char *path);
+
+/**
  * Close a file, and tell whether all went well with it.
  *
  * What was written may arrive only now, so a full disk can show here for the first

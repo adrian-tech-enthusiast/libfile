@@ -461,6 +461,80 @@ int __wrap_ftruncate(int descriptor, off_t length) {
 }
 
 /**
+ * Call the real lseek().
+ *
+ * @param int descriptor
+ *   The descriptor.
+ * @param off_t offset
+ *   The place, counted from the origin.
+ * @param int origin
+ *   SEEK_SET, SEEK_CUR or SEEK_END.
+ *
+ * @return off_t
+ *   The place, counted from the start of the file, or -1.
+ */
+off_t __real_lseek(int descriptor, off_t offset, int origin);
+
+/**
+ * Go to a place of a file, or fail as planned.
+ *
+ * @param int descriptor
+ *   The descriptor.
+ * @param off_t offset
+ *   The place, counted from the origin.
+ * @param int origin
+ *   SEEK_SET, SEEK_CUR or SEEK_END.
+ *
+ * @return off_t
+ *   The place, counted from the start of the file, or -1.
+ */
+off_t __wrap_lseek(int descriptor, off_t offset, int origin);
+
+/** {@inheritdoc} */
+off_t __wrap_lseek(int descriptor, off_t offset, int origin) {
+  return has_to_fail(CALL_LSEEK) ? -1 : __real_lseek(descriptor, offset, origin);
+}
+
+/**
+ * Call the real pread().
+ *
+ * @param int descriptor
+ *   The descriptor.
+ * @param void *bytes
+ *   Receives the bytes.
+ * @param size_t length
+ *   The most bytes to read.
+ * @param off_t offset
+ *   Where they stand in the file.
+ *
+ * @return ssize_t
+ *   The number of bytes, or -1.
+ */
+ssize_t __real_pread(int descriptor, void *bytes, size_t length, off_t offset);
+
+/**
+ * Read at a place of a file, or fail as planned.
+ *
+ * @param int descriptor
+ *   The descriptor.
+ * @param void *bytes
+ *   Receives the bytes.
+ * @param size_t length
+ *   The most bytes to read.
+ * @param off_t offset
+ *   Where they stand in the file.
+ *
+ * @return ssize_t
+ *   The number of bytes, or -1.
+ */
+ssize_t __wrap_pread(int descriptor, void *bytes, size_t length, off_t offset);
+
+/** {@inheritdoc} */
+ssize_t __wrap_pread(int descriptor, void *bytes, size_t length, off_t offset) {
+  return has_to_fail(CALL_PREAD) ? -1 : __real_pread(descriptor, bytes, length, offset);
+}
+
+/**
  * Call the real rename().
  *
  * @param const char *old_path

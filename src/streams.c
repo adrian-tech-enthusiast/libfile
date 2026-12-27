@@ -4,9 +4,9 @@
  */
 
 /**
- * Asks the system's headers for POSIX: fileno(), fstat(), ftruncate() and unlink() aren't
- * part of C, which has no way to shorten an open file, or to say its size without moving
- * the stream.
+ * Asks the system's headers for POSIX: fileno(), fstat(), ftruncate(), lseek(), pread(),
+ * unlink() and write() aren't part of C, which has no way to shorten an open file, or to look
+ * at its size, its kind or its last byte without using the stream.
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -17,6 +17,7 @@
 #include <unistd.h>
 #include "../include/filehelper.h"
 #include "descriptor.h"
+#include "quiet.h"
 
 /**
  * Open a file.
@@ -56,6 +57,74 @@ FILE *file_overwrite(const char *path) {
 /** {@inheritdoc} */
 FILE *file_update(const char *path) {
   return open_stream(path, "r+b");
+}
+
+/**
+ * Go to the end of a file, and read its last byte.
+ *
+ * @param int descriptor
+ *   The descriptor of the file.
+ * @param char *last_byte
+ *   Receives the byte. An empty file gives a line break: no line is there that needs one.
+ *
+ * @return int
+ *   0 on success. 1 with the reason in errno.
+ */
+static int read_last_byte(int descriptor, char *last_byte) {
+  off_t size = lseek(descriptor, 0, SEEK_END);
+  if (size == -1) {
+    return 1;
+  }
+  *last_byte = '\n';
+  if (size == 0) {
+    return 0;
+  }
+  // When another program has just emptied the file, nothing is read, and the line break stays.
+  return (pread(descriptor, last_byte, 1, size - 1) == -1) ? 1 : 0;
+}
+
+/**
+ * Go to the end of a file, and give its last line a line break when it has none.
+ *
+ * @param int descriptor
+ *   The descriptor of the file, which is open to read it and to add to it. Nothing went
+ *   through its stream yet.
+ *
+ * @return int
+ *   0 when a new line can follow. 1 with the reason in errno, such as EINVAL for a pipe or
+ *   a device.
+ */
+static int complete_last_line(int descriptor) {
+  struct stat information;
+  if (fstat(descriptor, &information) != 0) {
+    return 1;
+  }
+  if (file_refuse_other_kinds(information.st_mode) != 0) {
+    return 1;
+  }
+  char last_byte = '\n';
+  if (read_last_byte(descriptor, &last_byte) != 0) {
+    return 1;
+  }
+  if (last_byte == '\n') {
+    return 0;
+  }
+  return (write(descriptor, "\n", 1) == 1) ? 0 : 1;
+}
+
+/** {@inheritdoc} */
+FILE *file_extend(const char *path) {
+  // It has to read too, to see the last byte.
+  FILE *stream = open_stream(path, "a+b");
+  if (stream == NULL) {
+    return NULL;
+  }
+  int descriptor = fileno(stream);
+  if (complete_last_line(descriptor) != 0) {
+    file_close_quietly(stream);
+    return NULL;
+  }
+  return stream;
 }
 
 /** {@inheritdoc} */
