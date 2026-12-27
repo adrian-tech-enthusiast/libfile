@@ -60,7 +60,7 @@ static int fill_contents(FILE *stream, struct file_buffer *contents) {
  */
 static int read_to_end(FILE *stream, struct file_buffer *contents) {
   while (fill_contents(stream, contents)) {
-    if (file_buffer_make_room(contents) != 0) {
+    if (file_internal_buffer_make_room(contents) != 0) {
       return 1;
     }
   }
@@ -78,9 +78,9 @@ static int read_to_end(FILE *stream, struct file_buffer *contents) {
  * @return char*
  *   The string, which the caller frees. NULL on a failure, with the reason in errno.
  */
-static char *read_stream(FILE *stream, size_t *length_out) {
+static char* read_stream(FILE *stream, size_t *length_out) {
   struct file_buffer contents;
-  if (file_buffer_start(&contents, FIRST_CAPACITY) != 0) {
+  if (file_internal_buffer_start(&contents, FIRST_CAPACITY) != 0) {
     return NULL;
   }
   if (read_to_end(stream, &contents) != 0) {
@@ -93,7 +93,7 @@ static char *read_stream(FILE *stream, size_t *length_out) {
 }
 
 /** {@inheritdoc} */
-char *file_read(const char *path, size_t *length_out) {
+char* file_read(const char *path, size_t *length_out) {
   if (path == NULL || length_out == NULL) {
     errno = EINVAL;
     return NULL;
@@ -103,12 +103,12 @@ char *file_read(const char *path, size_t *length_out) {
     return NULL;
   }
   char *contents = read_stream(stream, length_out);
-  file_close_quietly(stream);
+  file_internal_close_quietly(stream);
   return contents;
 }
 
 /** {@inheritdoc} */
-char *file_get_contents(const char *path) {
+char* file_get_contents(const char *path) {
   size_t length = 0;
   char *text = file_read(path, &length);
   if (text == NULL) {

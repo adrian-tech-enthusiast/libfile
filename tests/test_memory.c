@@ -23,7 +23,7 @@
  * @return void*
  *   The block, or NULL.
  */
-static void *allocate_and_spoil_errno(size_t size, void *context) {
+static void* allocate_and_spoil_errno(size_t size, void *context) {
   const struct allocator *source = context;
   void *block = source->allocate(size, source->context);
   errno = SPOILED_ERRNO;
@@ -43,7 +43,7 @@ static void *allocate_and_spoil_errno(size_t size, void *context) {
  * @return void*
  *   The block, or NULL.
  */
-static void *resize_and_spoil_errno(void *block, size_t size, void *context) {
+static void* resize_and_spoil_errno(void *block, size_t size, void *context) {
   const struct allocator *source = context;
   void *resized_block = source->resize(block, size, source->context);
   errno = SPOILED_ERRNO;
@@ -65,7 +65,7 @@ static void release_and_spoil_errno(void *block, void *context) {
 }
 
 /** {@inheritdoc} */
-struct allocator_counter *test_memory_counter(void) {
+struct allocator_counter* test_memory_counter(void) {
   static struct allocator_counter counter;
   return &counter;
 }

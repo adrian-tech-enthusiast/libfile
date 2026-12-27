@@ -106,7 +106,7 @@ struct earlier_file {
  * @return char*
  *   The unfinished name, which the caller frees. NULL with the reason in errno.
  */
-static char *unfinished_path(const char *path) {
+static char* unfinished_path(const char *path) {
   if (path == NULL) {
     errno = EINVAL;
     return NULL;
@@ -118,7 +118,7 @@ static char *unfinished_path(const char *path) {
   }
   size_t path_length = strlen(path);
   size_t suffix_size = sizeof(UNFINISHED_SUFFIX);
-  char *unfinished = file_allocate_bytes(path_length + suffix_size);
+  char *unfinished = file_internal_allocate_bytes(path_length + suffix_size);
   if (unfinished == NULL) {
     return NULL;
   }
@@ -146,7 +146,7 @@ static void draft_free(struct file_draft *draft) {
  *   The draft, whose stream is closed.
  */
 static void draft_destroy(struct file_draft *draft) {
-  file_descriptor_unlock_and_close(draft->descriptor);
+  file_internal_descriptor_unlock_and_close(draft->descriptor);
   draft_free(draft);
 }
 
@@ -159,7 +159,7 @@ static void draft_destroy(struct file_draft *draft) {
  * @return struct file_draft*
  *   The draft. NULL with the reason in errno.
  */
-static struct file_draft *draft_create(const char *path) {
+static struct file_draft* draft_create(const char *path) {
   char *unfinished = unfinished_path(path);
   if (unfinished == NULL) {
     return NULL;
@@ -171,7 +171,7 @@ static struct file_draft *draft_create(const char *path) {
     return NULL;
   }
   *draft = (struct file_draft){.path = NULL, .unfinished = unfinished, .descriptor = NO_DESCRIPTOR, .stream = NULL};
-  draft->path = file_copy_text(path);
+  draft->path = file_internal_copy_text(path);
   if (draft->path == NULL) {
     draft_destroy(draft);
     return NULL;
@@ -211,7 +211,7 @@ static int find_earlier_file(const char *path, struct earlier_file *earlier) {
   if (stat(path, &information) != 0) {
     return (errno == ENOENT) ? 0 : 1;
   }
-  if (file_refuse_other_kinds(information.st_mode) != 0) {
+  if (file_internal_refuse_other_kinds(information.st_mode) != 0) {
     return 1;
   }
   earlier->is_there = 1;
@@ -242,8 +242,8 @@ static int open_unfinished(const char *unfinished, mode_t permissions) {
   }
   // A pipe that somebody reads opens at once.
   struct stat information;
-  if (fstat(descriptor, &information) != 0 || file_refuse_other_kinds(information.st_mode) != 0) {
-    file_descriptor_close_quietly(descriptor);
+  if (fstat(descriptor, &information) != 0 || file_internal_refuse_other_kinds(information.st_mode) != 0) {
+    file_internal_descriptor_close_quietly(descriptor);
     return NO_DESCRIPTOR;
   }
   return descriptor;
@@ -266,7 +266,7 @@ static int draft_open_and_lock(struct file_draft *draft, mode_t permissions) {
   if (draft->descriptor == NO_DESCRIPTOR) {
     return 1;
   }
-  if (file_descriptor_lock(draft->descriptor) == 0) {
+  if (file_internal_descriptor_lock(draft->descriptor) == 0) {
     return 0;
   }
   return (errno == ENOLCK) ? 0 : 1;
@@ -291,11 +291,11 @@ static int draft_open(struct file_draft *draft, mode_t permissions) {
     if (draft_open_and_lock(draft, permissions) != 0) {
       return 1;
     }
-    enum file_place place = file_descriptor_place(draft->descriptor, draft->unfinished);
+    enum file_place place = file_internal_descriptor_place(draft->descriptor, draft->unfinished);
     if (place == FILE_AT_PATH) {
       return 0;
     }
-    file_descriptor_unlock_and_close(draft->descriptor);
+    file_internal_descriptor_unlock_and_close(draft->descriptor);
     draft->descriptor = NO_DESCRIPTOR;
     if (place == FILE_PLACE_UNKNOWN) {
       return 1;
@@ -349,7 +349,7 @@ static int draft_open_stream(struct file_draft *draft) {
   }
   draft->stream = fdopen(copy, "wb");
   if (draft->stream == NULL) {
-    file_descriptor_close_quietly(copy);
+    file_internal_descriptor_close_quietly(copy);
     return 1;
   }
   return 0;
@@ -366,7 +366,7 @@ static int draft_open_stream(struct file_draft *draft) {
  *   errno.
  */
 static int draft_delete_file(const struct file_draft *draft) {
-  enum file_place place = file_descriptor_place(draft->descriptor, draft->unfinished);
+  enum file_place place = file_internal_descriptor_place(draft->descriptor, draft->unfinished);
   if (place == FILE_AT_PATH) {
     return file_delete(draft->unfinished);
   }
@@ -375,7 +375,7 @@ static int draft_delete_file(const struct file_draft *draft) {
 }
 
 /** {@inheritdoc} */
-struct file_draft *file_draft_start(const char *path) {
+struct file_draft* file_draft_start(const char *path) {
   struct file_draft *draft = draft_create(path);
   if (draft == NULL) {
     return NULL;
@@ -396,7 +396,7 @@ struct file_draft *file_draft_start(const char *path) {
 }
 
 /** {@inheritdoc} */
-FILE *file_draft_stream(struct file_draft *draft) {
+FILE* file_draft_stream(const struct file_draft *draft) {
   if (draft == NULL) {
     errno = EINVAL;
     return NULL;
@@ -411,7 +411,7 @@ int file_draft_abandon(struct file_draft *draft) {
     return 1;
   }
   int status = draft_delete_file(draft);
-  file_close_quietly(draft->stream);
+  file_internal_close_quietly(draft->stream);
   draft_destroy(draft);
   return status;
 }
@@ -427,7 +427,7 @@ int file_draft_abandon(struct file_draft *draft) {
  */
 static void repeat_failed_write(FILE *stream) {
   int is_written = fputc('\n', stream) != EOF && fflush(stream) == 0;
-  if (is_written) {
+  if (is_written != 0) {
     errno = EIO;
   }
 }
@@ -539,7 +539,7 @@ static int draft_close_stream(const struct file_draft *draft) {
  */
 static int draft_rename_file(const struct file_draft *draft) {
   // Somebody can have deleted the file, and another draft can have its place now.
-  enum file_place place = file_descriptor_place(draft->descriptor, draft->unfinished);
+  enum file_place place = file_internal_descriptor_place(draft->descriptor, draft->unfinished);
   if (place == FILE_NOT_AT_PATH) {
     errno = ENOENT;
     return 1;
@@ -564,7 +564,7 @@ int file_draft_finish(struct file_draft *draft, enum file_sync sync) {
 }
 
 /** {@inheritdoc} */
-FILE *file_draft_finish_open(struct file_draft *draft, enum file_sync sync) {
+FILE* file_draft_finish_open(struct file_draft *draft, enum file_sync sync) {
   if (draft_complete_or_give_up(draft, sync) != 0) {
     return NULL;
   }
@@ -574,14 +574,14 @@ FILE *file_draft_finish_open(struct file_draft *draft, enum file_sync sync) {
     return NULL;
   }
   if (draft_rename_file(draft) != 0) {
-    file_close_quietly(draft->stream);
+    file_internal_close_quietly(draft->stream);
     draft_destroy(draft);
     return NULL;
   }
 
   // The stream is on a copy of the descriptor, and both share the lock. To unlock the file here
   // would take the lock from the stream too.
-  file_descriptor_close_quietly(draft->descriptor);
+  file_internal_descriptor_close_quietly(draft->descriptor);
   FILE *stream = draft->stream;
   draft_free(draft);
   return stream;

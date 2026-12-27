@@ -90,8 +90,8 @@ static size_t length_that_fits(const char *text, size_t room) {
  *   Receives the text. It has REASON_SIZE bytes.
  */
 static void describe_error(int error, char *reason) {
-  // Without a text of the system, the number is all there is to say.
   if (strerror_r(error, reason, REASON_SIZE) != 0) {
+    // Without a text of the system, the number is all there is to say. It fits.
     (void)snprintf(reason, REASON_SIZE, "Error %d", error);
   }
 }
@@ -106,12 +106,13 @@ int file_error_text(const char *path, char *text, size_t size) {
   describe_error(error, reason);
   errno = error;
   char start[REASON_SIZE + sizeof(SEPARATOR)];
+  // Both fit: the room is that of the two.
   (void)snprintf(start, sizeof(start), "%s%s", reason, (path != NULL) ? SEPARATOR : "");
   size_t start_length = length_that_fits(start, size - 1);
   int is_start_whole = start[start_length] == '\0';
 
   // Behind a reason that is cut itself, nothing follows.
-  size_t room = is_start_whole ? (size - 1 - start_length) : 0;
+  size_t room = (is_start_whole != 0) ? (size - 1 - start_length) : 0;
   const char *ending = (path != NULL) ? path : "";
   size_t ending_length = length_that_fits(ending, room);
   int is_ending_whole = ending[ending_length] == '\0';
@@ -120,5 +121,5 @@ int file_error_text(const char *path, char *text, size_t size) {
   memmove(&text[start_length], ending, ending_length);
   memcpy(text, start, start_length);
   text[start_length + ending_length] = '\0';
-  return (is_start_whole && is_ending_whole) ? 0 : 1;
+  return (is_start_whole != 0 && is_ending_whole != 0) ? 0 : 1;
 }

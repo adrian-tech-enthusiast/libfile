@@ -104,7 +104,7 @@ static void print_written_file(void) {
  * @return struct file_draft*
  *   The draft, or NULL.
  */
-static struct file_draft *start_with_text(const char *text) {
+static struct file_draft* start_with_text(const char *text) {
   struct file_draft *draft = file_draft_start(ANALYZER_FILE);
   if (draft == NULL) {
     return NULL;

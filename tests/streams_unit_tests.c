@@ -36,7 +36,7 @@
 /**
  * A folder for the tests, the files in it, and paths where nothing is.
  */
-#define STREAM_FOLDER "build/streams_unit_tests"
+#define STREAM_FOLDER "streams_unit_tests"
 #define STREAM_FILE STREAM_FOLDER "/file.txt"
 #define NEW_FILE STREAM_FOLDER "/new.txt"
 #define EMPTY_FOLDER STREAM_FOLDER "/empty"
@@ -64,7 +64,7 @@
 /**
  * A function that opens a file.
  */
-typedef FILE *(*open_function)(const char *path);
+typedef FILE* (*open_function)(const char *path);
 
 /**
  * A call that opens nothing.
@@ -290,7 +290,7 @@ static int check_written_files(void) {
     const struct write_case *test = &write_cases[i];
     int status = write_file(test);
     int is_right = file_holds(NEW_FILE, test->expected);
-    failure_count += unit_test_report(test->function, status == 0 && is_right, test->name);
+    failure_count += unit_test_report(test->function, status == 0 && is_right != 0, test->name);
   }
   (void)remove(NEW_FILE);
   return failure_count;
@@ -382,7 +382,7 @@ static int check_two_writers(void) {
   failure_count += file_close(other_stream);
   int is_right = file_holds(NEW_FILE, "12\nfirst\nsecond\nthird\n");
   (void)remove(NEW_FILE);
-  return unit_test_report(EXTEND, failure_count == 0 && is_right, "a line stands behind the one that another program has added");
+  return unit_test_report(EXTEND, failure_count == 0 && is_right != 0, "a line stands behind the one that another program has added");
 }
 
 /**
@@ -401,7 +401,7 @@ static int is_completion_refused(int expected_error) {
   if (stream != NULL) {
     (void)fclose(stream);
   }
-  return is_refused && file_holds(NEW_FILE, "12");
+  return is_refused != 0 && file_holds(NEW_FILE, "12");
 }
 
 /**
@@ -414,7 +414,7 @@ static int check_failed_completion(void) {
   int prepare_status = file_prepare(NEW_FILE, "12");
   fail_call(CALL_FSTAT, 1, EIO);
   int is_refused = is_completion_refused(EIO);
-  int failure_count = unit_test_report(EXTEND, prepare_status == 0 && is_refused, "when the system can't say what it is");
+  int failure_count = unit_test_report(EXTEND, prepare_status == 0 && is_refused != 0, "when the system can't say what it is");
   fail_call(CALL_LSEEK, 1, EIO);
   is_refused = is_completion_refused(EIO);
   failure_count += unit_test_report(EXTEND, is_refused, "when the end of the file can't be found");
@@ -425,7 +425,7 @@ static int check_failed_completion(void) {
   is_refused = is_completion_refused(EFBIG);
   limit_status += lift_file_limit();
   (void)remove(NEW_FILE);
-  return failure_count + unit_test_report(EXTEND, limit_status == 0 && is_refused, "when there is no room for the line break");
+  return failure_count + unit_test_report(EXTEND, limit_status == 0 && is_refused != 0, "when there is no room for the line break");
 }
 
 /**
@@ -449,7 +449,7 @@ static int check_reading(void) {
   int written_byte = fputc('T', stream);
   status = file_close(stream);
   int is_changed = seek_status == 0 && written_byte == 'T' && file_holds(STREAM_FILE, "The first text");
-  return failure_count + unit_test_report(UPDATE, first_byte == 't' && status == 0 && is_changed, "it reads from the start, and writes after that");
+  return failure_count + unit_test_report(UPDATE, first_byte == 't' && status == 0 && is_changed != 0, "it reads from the start, and writes after that");
 }
 
 /**
@@ -511,7 +511,7 @@ static int check_close(void) {
   errno = 0;
   status = file_close(stream);
   is_refused = has_failed_with(status == 1, EIO);
-  failure_count += unit_test_report(CLOSE, byte == EOF && is_refused, "after a read that failed");
+  failure_count += unit_test_report(CLOSE, byte == EOF && is_refused != 0, "after a read that failed");
   stream = file_open(NEW_FILE);
   fail_call(CALL_FCLOSE, 1, EDQUOT);
   errno = 0;
@@ -545,7 +545,7 @@ static int check_delete(void) {
   status = file_delete(EMPTY_FOLDER);
   is_refused = status == 1 && (errno == EISDIR || errno == EPERM);
   is_there = file_exists(EMPTY_FOLDER);
-  return failure_count + unit_test_report(DELETE, is_refused && is_there, "an empty folder stays");
+  return failure_count + unit_test_report(DELETE, is_refused != 0 && is_there != 0, "an empty folder stays");
 }
 
 /**
@@ -583,7 +583,7 @@ int run_streams_unit_tests(void) {
   prepare_status += file_prepare(MISSING_FILE, NULL);
   (void)remove(PIPE);
   prepare_status += mkfifo(PIPE, S_IRUSR | S_IWUSR) != 0;
-  int failure_count = unit_test_report("the files for the tests", prepare_status == 0, "they are there");
+  int failure_count = unit_test_report("the files for the streams", prepare_status == 0, "they are there");
   failure_count += check_refused_paths(refused_paths, sizeof(refused_paths) / sizeof(refused_paths[0]));
   failure_count += check_unchanged_files();
   failure_count += check_written_files();

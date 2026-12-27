@@ -29,7 +29,7 @@
 /**
  * The file that gets cut.
  */
-#define CUT_FILE "build/file_cut_unit_tests.txt"
+#define CUT_FILE "file_cut_unit_tests.txt"
 
 /**
  * A file, and a cut that nothing follows.
@@ -113,7 +113,7 @@ static int is_cut_right(const struct cut_case *test) {
   errno = 0;
   int status = file_cut(stream, test->length);
   int is_right = (test->error == 0) ? (status == 0) : has_failed_with(status == 1, test->error);
-  return file_close(stream) == 0 && is_right;
+  return file_close(stream) == 0 && is_right != 0;
 }
 
 /**
@@ -129,7 +129,7 @@ static int check_cuts(void) {
     int prepare_status = file_prepare(CUT_FILE, test->text);
     int is_right = is_cut_right(test);
     int is_expected = file_holds(CUT_FILE, test->expected);
-    failure_count += unit_test_report(CUT, prepare_status == 0 && is_right && is_expected, test->name);
+    failure_count += unit_test_report(CUT, prepare_status == 0 && is_right != 0 && is_expected != 0, test->name);
   }
   return failure_count;
 }
@@ -238,7 +238,7 @@ static int check_used_streams(void) {
     int prepare_status = file_prepare(CUT_FILE, test->text);
     int status = cut_used_stream(test);
     int is_expected = file_holds(CUT_FILE, test->expected);
-    failure_count += unit_test_report(CUT, prepare_status + status == 0 && is_expected, test->name);
+    failure_count += unit_test_report(CUT, prepare_status + status == 0 && is_expected != 0, test->name);
   }
   return failure_count;
 }
@@ -306,7 +306,7 @@ static int check_refused_streams(void) {
   FILE *stream = file_open(CUT_FILE);
   is_refused = is_cut_refused(stream, 2, EBADF, EINVAL);
   int is_unchanged = file_holds(CUT_FILE, "abcdef");
-  failure_count += unit_test_report(CUT, prepare_status == 0 && is_refused && is_unchanged, "a stream that only reads");
+  failure_count += unit_test_report(CUT, prepare_status == 0 && is_refused != 0 && is_unchanged != 0, "a stream that only reads");
   is_refused = is_pipe_refused(1, EINVAL);
   failure_count += unit_test_report(CUT, is_refused, "a pipe, and a length above 0");
   is_refused = is_pipe_refused(0, ESPIPE);

@@ -28,7 +28,7 @@
 /**
  * A folder for the tests, the file of the stream with its other names, and another file.
  */
-#define PLACE_FOLDER "build/file_is_at_unit_tests"
+#define PLACE_FOLDER "file_is_at_unit_tests"
 #define PLACE_FILE PLACE_FOLDER "/file.txt"
 #define SYMBOLIC_LINK PLACE_FOLDER "/symbolic.txt"
 #define SECOND_NAME PLACE_FOLDER "/second.txt"
@@ -176,7 +176,7 @@ int run_file_is_at_unit_tests(void) {
   prepare_status += file_prepare(OTHER_FILE, "text");
   prepare_status += symlink("file.txt", SYMBOLIC_LINK);
   prepare_status += link(PLACE_FILE, SECOND_NAME);
-  int failure_count = unit_test_report("the files for the tests", prepare_status == 0, "they are there");
+  int failure_count = unit_test_report("the file and its other names", prepare_status == 0, "they are there");
   failure_count += check_places();
   failure_count += check_other_streams();
   failure_count += check_replaced_file();

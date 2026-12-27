@@ -15,6 +15,6 @@
  * @param FILE *stream
  *   The stream: one that was only read, or one whose file is spoiled already.
  */
-void file_close_quietly(FILE *stream);
+void file_internal_close_quietly(FILE *stream);
 
 #endif // QUIET_H

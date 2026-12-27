@@ -22,7 +22,8 @@
 #include "whole_file_unit_tests.h"
 
 /**
- * Run every group. A group that leaves a block of memory or an open file fails.
+ * Run every group. A group that leaves a block of memory or an open file fails, and so does a
+ * run that leaves a file.
  *
  * @return int
  *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
@@ -47,7 +48,13 @@ int main(void) {
     {"replaced files", run_file_replace_contents_unit_tests},
     {"missing memory", run_allocation_unit_tests},
   };
+  // The paths of the tests lead into this folder, so two runs don't share a file.
+  if (unit_test_enter_folder("build") != 0) {
+    return EXIT_FAILURE;
+  }
   size_t group_count = sizeof(groups) / sizeof(groups[0]);
   const struct allocator_counter *counter = test_memory_counter();
-  return unit_test_run_groups(groups, group_count, test_memory_blocks, counter);
+  int status = unit_test_run_groups(groups, group_count, test_memory_blocks, counter);
+  int folder_status = unit_test_leave_folder();
+  return (status == EXIT_SUCCESS && folder_status == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

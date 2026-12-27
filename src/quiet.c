@@ -8,8 +8,8 @@
 #include "quiet.h"
 
 /** {@inheritdoc} */
-void file_close_quietly(FILE *stream) {
+void file_internal_close_quietly(FILE *stream) {
   int reason = errno;
-  (void)fclose(stream);
+  (void)fclose(stream); // It can't change the result any more.
   errno = reason;
 }

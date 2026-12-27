@@ -25,7 +25,7 @@ int test_memory_start(void);
  * @return struct allocator_counter*
  *   The counter, which stays as long as the program.
  */
-struct allocator_counter *test_memory_counter(void);
+struct allocator_counter* test_memory_counter(void);
 
 /**
  * Count the blocks in use, for unit_test_run_groups().

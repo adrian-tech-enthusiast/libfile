@@ -18,8 +18,7 @@ int file_replace_contents(const char *path, const char *text, enum file_sync syn
   if (draft == NULL) {
     return 1;
   }
-  // file_draft_finish() asks the stream whether this went well.
   FILE *stream = file_draft_stream(draft);
-  (void)fputs(text, stream);
+  (void)fputs(text, stream); // file_draft_finish() asks the stream whether this went well.
   return file_draft_finish(draft, sync);
 }

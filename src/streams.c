@@ -30,7 +30,7 @@
  * @return FILE*
  *   The stream, or NULL with the reason in errno.
  */
-static FILE *open_stream(const char *path, const char *mode) {
+static FILE* open_stream(const char *path, const char *mode) {
   if (path == NULL) {
     errno = EINVAL;
     return NULL;
@@ -39,23 +39,23 @@ static FILE *open_stream(const char *path, const char *mode) {
 }
 
 /** {@inheritdoc} */
-FILE *file_open(const char *path) {
+FILE* file_open(const char *path) {
   return open_stream(path, "rb");
 }
 
 /** {@inheritdoc} */
-FILE *file_create(const char *path) {
+FILE* file_create(const char *path) {
   // The x refuses a file that is there.
   return open_stream(path, "wbx");
 }
 
 /** {@inheritdoc} */
-FILE *file_overwrite(const char *path) {
+FILE* file_overwrite(const char *path) {
   return open_stream(path, "wb");
 }
 
 /** {@inheritdoc} */
-FILE *file_update(const char *path) {
+FILE* file_update(const char *path) {
   return open_stream(path, "r+b");
 }
 
@@ -99,7 +99,7 @@ static int complete_last_line(int descriptor) {
   if (fstat(descriptor, &information) != 0) {
     return 1;
   }
-  if (file_refuse_other_kinds(information.st_mode) != 0) {
+  if (file_internal_refuse_other_kinds(information.st_mode) != 0) {
     return 1;
   }
   char last_byte = '\n';
@@ -113,7 +113,7 @@ static int complete_last_line(int descriptor) {
 }
 
 /** {@inheritdoc} */
-FILE *file_extend(const char *path) {
+FILE* file_extend(const char *path) {
   // It has to read too, to see the last byte.
   FILE *stream = open_stream(path, "a+b");
   if (stream == NULL) {
@@ -121,7 +121,7 @@ FILE *file_extend(const char *path) {
   }
   int descriptor = fileno(stream);
   if (complete_last_line(descriptor) != 0) {
-    file_close_quietly(stream);
+    file_internal_close_quietly(stream);
     return NULL;
   }
   return stream;
@@ -206,7 +206,7 @@ int file_lock(FILE *stream) {
     return 1;
   }
   int descriptor = fileno(stream);
-  return file_descriptor_lock(descriptor);
+  return file_internal_descriptor_lock(descriptor);
 }
 
 /** {@inheritdoc} */
@@ -216,6 +216,6 @@ int file_is_at(FILE *stream, const char *path) {
     return 0;
   }
   int descriptor = fileno(stream);
-  enum file_place place = file_descriptor_place(descriptor, path);
+  enum file_place place = file_internal_descriptor_place(descriptor, path);
   return place == FILE_AT_PATH;
 }

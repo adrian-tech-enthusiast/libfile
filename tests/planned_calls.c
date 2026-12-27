@@ -42,9 +42,9 @@ struct call_plan {
   /**
    * What happens before each call, or NULL.
    *
-   * @var void (*function)(void *context).
+   * @var step_function function.
    */
-  void (*function)(void *context);
+  step_function function;
 
   /**
    * What the function gets.
@@ -101,7 +101,7 @@ int is_failure_left(enum system_call call) {
 }
 
 /** {@inheritdoc} */
-void run_before_call(enum system_call call, void (*function)(void *context), void *context) {
+void run_before_call(enum system_call call, step_function function, void *context) {
   plans[call].function = function;
   plans[call].context = context;
 }
@@ -109,7 +109,7 @@ void run_before_call(enum system_call call, void (*function)(void *context), voi
 /** {@inheritdoc} */
 int has_to_fail(enum system_call call) {
   struct call_plan *plan = &plans[call];
-  void (*function)(void *context) = plan->function;
+  step_function function = plan->function;
   if (function != NULL) {
     plan->function = NULL;
     function(plan->context);
@@ -230,7 +230,7 @@ int __wrap_fclose(FILE *stream) {
  * @return FILE*
  *   The stream, or NULL.
  */
-FILE *__real_fdopen(int descriptor, const char *mode);
+FILE* __real_fdopen(int descriptor, const char *mode);
 
 /**
  * Open a stream on a descriptor, or fail as planned.
@@ -243,10 +243,10 @@ FILE *__real_fdopen(int descriptor, const char *mode);
  * @return FILE*
  *   The stream, or NULL.
  */
-FILE *__wrap_fdopen(int descriptor, const char *mode);
+FILE* __wrap_fdopen(int descriptor, const char *mode);
 
 /** {@inheritdoc} */
-FILE *__wrap_fdopen(int descriptor, const char *mode) {
+FILE* __wrap_fdopen(int descriptor, const char *mode) {
   return has_to_fail(CALL_FDOPEN) ? NULL : __real_fdopen(descriptor, mode);
 }
 
@@ -360,11 +360,11 @@ int __wrap_fstat(int descriptor, struct stat *information) {
     return -1;
   }
   int status = __real_fstat(descriptor, information);
-  if (is_next_file_moved) {
+  if (is_next_file_moved != 0) {
     is_next_file_moved = 0;
     information->st_dev++;
   }
-  if (is_next_file_device) {
+  if (is_next_file_device != 0) {
     is_next_file_device = 0;
     information->st_mode = S_IFCHR | S_IRUSR | S_IWUSR;
   }

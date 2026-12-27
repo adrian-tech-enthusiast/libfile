@@ -19,7 +19,7 @@ int file_put_contents(const char *path, const char *text) {
     return 1;
   }
   if (fputs(text, stream) == EOF) {
-    file_close_quietly(stream);
+    file_internal_close_quietly(stream);
     return 1;
   }
   // The last bytes are written only now, so a full disk can show here for the first time.

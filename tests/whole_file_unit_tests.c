@@ -25,7 +25,7 @@
 /**
  * A folder for the tests, a file in it, and one that isn't there.
  */
-#define WHOLE_FOLDER "build/whole_file_unit_tests"
+#define WHOLE_FOLDER "whole_file_unit_tests"
 #define WHOLE_FILE WHOLE_FOLDER "/file.txt"
 #define MISSING_FILE WHOLE_FOLDER "/missing.txt"
 
@@ -63,7 +63,7 @@ static const size_t lengths[] = {0, 1, 300, 4095, 4096, 4097, 8192, 12289, 10485
  * @return char*
  *   The bytes with a zero byte behind them, or NULL.
  */
-static char *create_bytes(size_t length, int first_byte) {
+static char* create_bytes(size_t length, int first_byte) {
   char *bytes = allocator_allocate(length + 1, sizeof(char));
   if (bytes == NULL) {
     return NULL;
@@ -120,7 +120,7 @@ static int is_put_and_got(size_t length) {
   int is_got = contents != NULL && strcmp(contents, text) == 0;
   allocator_free(contents);
   allocator_free(text);
-  return is_put && is_got;
+  return is_put != 0 && is_got != 0;
 }
 
 /**
@@ -144,14 +144,16 @@ static int check_lengths(void) {
 }
 
 /**
- * Read a file that nobody of these tests has written.
+ * Read a file that the library hasn't written.
  *
  * @return int
  *   The number of failures.
  */
 static int check_known_file(void) {
-  char *text = file_get_contents("./tests/test-read-file.txt");
-  int failure_count = unit_test_text("file_get_contents(): the text of a known file", text, "test file content");
+  int prepare_status = file_prepare(WHOLE_FILE, "test file content");
+  int failure_count = unit_test_report("the known file", prepare_status == 0, "it is there");
+  char *text = file_get_contents(WHOLE_FILE);
+  failure_count += unit_test_text("file_get_contents(): the text of a known file", text, "test file content");
   allocator_free(text);
   return failure_count;
 }
@@ -170,7 +172,7 @@ static int check_zero_byte(void) {
   char *text = file_get_contents(WHOLE_FILE);
   int is_refused = has_failed_with(text == NULL, EILSEQ);
   allocator_free(text);
-  return unit_test_report(GET, prepare_status == 0 && is_refused, "it refuses a file with a zero byte");
+  return unit_test_report(GET, prepare_status == 0 && is_refused != 0, "it refuses a file with a zero byte");
 }
 
 /**
@@ -233,7 +235,7 @@ static int check_unreadable_paths(void) {
     char *contents = file_read(test->path, &length);
     int is_refused = has_failed_with(contents == NULL, test->error);
     allocator_free(contents);
-    failure_count += unit_test_report(READ, is_refused && length == UNTOUCHED_LENGTH, test->name);
+    failure_count += unit_test_report(READ, is_refused != 0 && length == UNTOUCHED_LENGTH, test->name);
     errno = 0;
     contents = file_get_contents(test->path);
     is_refused = has_failed_with(contents == NULL, test->error);
@@ -273,17 +275,17 @@ static int check_missing_arguments(void) {
   char *contents = file_read(WHOLE_FILE, NULL);
   int is_refused = has_failed_with(contents == NULL, EINVAL);
   allocator_free(contents);
-  int failure_count = unit_test_report(READ, prepare_status == 0 && is_refused, "without a place for the length");
+  int failure_count = unit_test_report(READ, prepare_status == 0 && is_refused != 0, "without a place for the length");
   errno = 0;
   int status = file_put_contents(WHOLE_FILE, NULL);
   is_refused = has_failed_with(status == 1, EINVAL);
   int is_unchanged = file_holds(WHOLE_FILE, "it must stay");
-  failure_count += unit_test_report(PUT, is_refused && is_unchanged, "without a text, a file stays as it is");
+  failure_count += unit_test_report(PUT, is_refused != 0 && is_unchanged != 0, "without a text, a file stays as it is");
   errno = 0;
   status = file_put_contents(MISSING_FILE, NULL);
   is_refused = has_failed_with(status == 1, EINVAL);
   int is_created = file_exists(MISSING_FILE);
-  return failure_count + unit_test_report(PUT, is_refused && is_created == 0, "without a text, no file is created");
+  return failure_count + unit_test_report(PUT, is_refused != 0 && is_created == 0, "without a text, no file is created");
 }
 
 /**
@@ -336,7 +338,7 @@ static int check_failing_close(void) {
 /** {@inheritdoc} */
 int run_whole_file_unit_tests(void) {
   int folder_status = file_create_folder(WHOLE_FOLDER);
-  int failure_count = unit_test_report("file_create_folder()", folder_status == 0, "the folder for the tests is there");
+  int failure_count = unit_test_report("file_create_folder()", folder_status == 0, "the folder for the whole files is there");
   failure_count += check_lengths();
   failure_count += check_known_file();
   failure_count += check_zero_byte();

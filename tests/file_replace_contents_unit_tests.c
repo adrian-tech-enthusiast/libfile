@@ -22,7 +22,7 @@
 /**
  * A folder for the tests, a file in it, and its unfinished name.
  */
-#define REPLACE_FOLDER "build/file_replace_contents_unit_tests"
+#define REPLACE_FOLDER "file_replace_contents_unit_tests"
 #define REPLACE_FILE REPLACE_FOLDER "/file.txt"
 #define REPLACE_UNFINISHED REPLACE_FILE ".unfinished"
 
@@ -72,7 +72,7 @@ static int check_failure(const char *text, enum file_sync sync, int expected_err
   int status = file_replace_contents(REPLACE_FILE, text, sync);
   int is_refused = has_failed_with(status == 1, expected_error);
   int is_unchanged = is_finished_with(EARLIER_TEXT);
-  return unit_test_report(REPLACE, is_refused && is_unchanged, name);
+  return unit_test_report(REPLACE, is_refused != 0 && is_unchanged != 0, name);
 }
 
 /**
@@ -90,7 +90,7 @@ static int check_texts(void) {
     int is_right = is_finished_with(texts[i]);
     char name[80];
     (void)snprintf(name, sizeof(name), "text %zu of 5", i + 1);
-    failure_count += unit_test_report(REPLACE, status == 0 && is_right, name);
+    failure_count += unit_test_report(REPLACE, status == 0 && is_right != 0, name);
   }
   return failure_count;
 }
@@ -129,7 +129,7 @@ static int check_missing_text(void) {
   int is_refused = has_failed_with(status == 1, EINVAL);
   int is_unchanged = file_holds(REPLACE_FILE, EARLIER_TEXT) && file_holds(REPLACE_UNFINISHED, "half of");
   int delete_status = file_delete_draft(REPLACE_FILE);
-  return unit_test_report(REPLACE, prepare_status + delete_status == 0 && is_refused && is_unchanged, "without a text");
+  return unit_test_report(REPLACE, prepare_status + delete_status == 0 && is_refused != 0 && is_unchanged != 0, "without a text");
 }
 
 /**
@@ -165,7 +165,7 @@ static int check_full_disk(const char *text, const char *name) {
   int error = errno;
   limit_status += lift_file_limit();
   int is_right = status == 1 && error == EFBIG && is_finished_with(EARLIER_TEXT);
-  return unit_test_report(REPLACE, limit_status == 0 && is_right, name);
+  return unit_test_report(REPLACE, limit_status == 0 && is_right != 0, name);
 }
 
 /**
@@ -198,7 +198,7 @@ static int check_sync(void) {
   int is_left = is_failure_left(CALL_FSYNC);
   fail_call(CALL_FSYNC, 0, 0);
   int is_right = is_finished_with(NEW_TEXT);
-  return failure_count + unit_test_report(REPLACE, status == 0 && is_left && is_right, "with FILE_NOT_SYNCED, nobody waits for the disk");
+  return failure_count + unit_test_report(REPLACE, status == 0 && is_left != 0 && is_right != 0, "with FILE_NOT_SYNCED, nobody waits for the disk");
 }
 
 /**
@@ -220,7 +220,7 @@ int run_file_replace_contents_unit_tests(void) {
   prepare_status += file_prepare(REPLACE_UNFINISHED, NULL);
   int failure_count = check_texts();
   prepare_status += file_prepare(REPLACE_FILE, EARLIER_TEXT);
-  failure_count += unit_test_report("the files for the tests", prepare_status == 0, "they are there");
+  failure_count += unit_test_report("the folder and the earlier file", prepare_status == 0, "they are there");
   failure_count += check_refused_calls();
   failure_count += check_failing_disks();
   failure_count += check_sync();

@@ -46,7 +46,7 @@ struct file_buffer {
  * @return int
  *   0 on success. 1 when the memory is missing, with ENOMEM in errno.
  */
-int file_buffer_start(struct file_buffer *buffer, size_t capacity);
+int file_internal_buffer_start(struct file_buffer *buffer, size_t capacity);
 
 /**
  * Make room for one more byte. A block that is full gets twice its size.
@@ -58,7 +58,7 @@ int file_buffer_start(struct file_buffer *buffer, size_t capacity);
  *   0 on success. 1 when the memory is missing, with ENOMEM in errno, and the buffer is
  *   as it was then.
  */
-int file_buffer_make_room(struct file_buffer *buffer);
+int file_internal_buffer_make_room(struct file_buffer *buffer);
 
 /**
  * Copy a text into a new block.
@@ -70,7 +70,7 @@ int file_buffer_make_room(struct file_buffer *buffer);
  *   The copy, which the caller frees. NULL when the memory is missing, with ENOMEM in
  *   errno.
  */
-char *file_copy_text(const char *text);
+char* file_internal_copy_text(const char *text);
 
 /**
  * Allocate a block for bytes.
@@ -82,6 +82,6 @@ char *file_copy_text(const char *text);
  *   The block, which the caller frees. NULL when the memory is missing, with ENOMEM in
  *   errno.
  */
-char *file_allocate_bytes(size_t size);
+char* file_internal_allocate_bytes(size_t size);
 
 #endif // BUFFER_H

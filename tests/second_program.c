@@ -20,25 +20,27 @@
 /**
  * Do the work of the second program: prepare, say how it went, and wait to be killed.
  *
- * @param int (*prepare)(void)
+ * @param task_function prepare
  *   What it does first.
  * @param int answer_end
  *   The end of a pipe, which gets "y" when the program is ready, and otherwise "n".
  */
-static void run_second_program(int (*prepare)(void), int answer_end) {
+static void run_second_program(task_function prepare, int answer_end) {
   int status = prepare();
   const char *answer = (status == 0) ? "y" : "n";
   if (write(answer_end, answer, 1) != 1) {
     // The first program notices the end of the pipe, and doesn't wait for the byte.
     (void)close(answer_end);
   }
-  for (;;) {
-    (void)pause();
+  int pause_status = -1;
+  while (pause_status == -1) {
+    // It comes back after a signal that is handled, and always with -1.
+    pause_status = pause();
   }
 }
 
 /** {@inheritdoc} */
-pid_t start_second_program(int (*prepare)(void)) {
+pid_t start_second_program(task_function prepare) {
   int ends[2];
   if (pipe(ends) != 0) {
     return -1;

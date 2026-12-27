@@ -81,7 +81,7 @@ enum file_line_status {
  *   the file can't be opened or read, or the memory is missing; errno is EILSEQ for a
  *   file with a zero byte.
  */
-char *file_get_contents(const char *path);
+char* file_get_contents(const char *path);
 
 /**
  * Read a whole file, and give the number of its bytes.
@@ -104,7 +104,7 @@ char *file_get_contents(const char *path);
  *   The contents, which the caller frees with allocator_free(). NULL when a
  *   pointer is NULL, the file can't be opened or read, or the memory is missing.
  */
-char *file_read(const char *path, size_t *length_out);
+char* file_read(const char *path, size_t *length_out);
 
 /**
  * Find a file that another file names relative to its own folder.
@@ -125,7 +125,7 @@ char *file_read(const char *path, size_t *length_out);
  *   The new path, which the caller frees with allocator_free(). NULL when a
  *   pointer is NULL or the memory is missing.
  */
-char *file_resolve_path(const char *base_file, const char *path);
+char* file_resolve_path(const char *base_file, const char *path);
 
 /**
  * Join a folder and the name of a file in it.
@@ -144,7 +144,7 @@ char *file_resolve_path(const char *base_file, const char *path);
  *   The new path, which the caller frees with allocator_free(). NULL when a
  *   pointer is NULL or the memory is missing.
  */
-char *file_join_path(const char *folder, const char *name);
+char* file_join_path(const char *folder, const char *name);
 
 /**
  * Tell whether a file's name ends in an extension.
@@ -236,7 +236,7 @@ int file_replace_contents(const char *path, const char *text, enum file_sync syn
  *   The stream at the start of the file, which the caller closes with file_close().
  *   NULL when the path is NULL or the file can't be opened.
  */
-FILE *file_open(const char *path);
+FILE* file_open(const char *path);
 
 /**
  * Create a new file to write into it. A file that is there stays as it is.
@@ -248,7 +248,7 @@ FILE *file_open(const char *path);
  *   The stream, which the caller closes with file_close(). NULL when the path is
  *   NULL or the file can't be created; errno is EEXIST when there is one already.
  */
-FILE *file_create(const char *path);
+FILE* file_create(const char *path);
 
 /**
  * Open a file to write it anew. A file that is there loses its contents, and one
@@ -263,7 +263,7 @@ FILE *file_create(const char *path);
  *   The stream, which the caller closes with file_close(). NULL when the path is
  *   NULL or the file can't be opened; its contents are as they were then.
  */
-FILE *file_overwrite(const char *path);
+FILE* file_overwrite(const char *path);
 
 /**
  * Open a file that is there, to read it and to change it. Nothing changes until the
@@ -284,7 +284,7 @@ FILE *file_overwrite(const char *path);
  *   NULL when the path is NULL or the file can't be opened, such as one that isn't
  *   there, a folder, or a file that the program may not write. No file is created.
  */
-FILE *file_update(const char *path);
+FILE* file_update(const char *path);
 
 /**
  * Open a text file to add lines at its end, or create it. A last line without a line break
@@ -312,7 +312,7 @@ FILE *file_update(const char *path);
  *   may be written and not read, or what the system said, such as ENOSPC for a full disk. A
  *   file that was there is as it was then.
  */
-FILE *file_extend(const char *path);
+FILE* file_extend(const char *path);
 
 /**
  * Close a file, and tell whether all went well with it.
@@ -491,7 +491,7 @@ int file_cut(FILE *stream, size_t length);
  *   file, and ELOOP that the unfinished name is a symbolic link, which isn't followed;
  *   file_delete_draft() takes both away.
  */
-struct file_draft *file_draft_start(const char *path);
+struct file_draft* file_draft_start(const char *path);
 
 /**
  * Give the stream of a draft, to write to it.
@@ -501,13 +501,13 @@ struct file_draft *file_draft_start(const char *path);
  * To write at an earlier place, go back with fseek(). rewind() and clearerr() make the
  * stream forget a write that failed, and then a file with a part only gets the name.
  *
- * @param struct file_draft *draft
+ * @param const struct file_draft *draft
  *   The draft.
  *
  * @return FILE*
  *   The stream, at the start of the file at first. NULL when the draft is NULL.
  */
-FILE *file_draft_stream(struct file_draft *draft);
+FILE* file_draft_stream(const struct file_draft *draft);
 
 /**
  * Give a complete file its name, in place of an earlier file.
@@ -562,7 +562,7 @@ int file_draft_finish(struct file_draft *draft, enum file_sync sync);
  *   name, with the reason in errno, and with the unfinished file deleted or not, as
  *   file_draft_finish() has it.
  */
-FILE *file_draft_finish_open(struct file_draft *draft, enum file_sync sync);
+FILE* file_draft_finish_open(struct file_draft *draft, enum file_sync sync);
 
 /**
  * Give up a draft, and delete its unfinished file. An earlier file stays as it was.

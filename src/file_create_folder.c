@@ -64,19 +64,18 @@ static int create_one_folder(const char *path) {
  *   0 when they are all there at the end, otherwise 1, with the reason in errno.
  */
 static int create_folders_above(char *path) {
-  char *slash = strchr(path, '/');
-  if (slash == path) {
-    // No name stands before this one, only the folder "/".
-    slash = strchr(slash + 1, '/');
-  }
-  while (slash != NULL) {
-    *slash = '\0';
+  // No name stands before a slash at the start, only the folder "/".
+  size_t place = (path[0] == '/') ? 1 : 0;
+  place += strcspn(&path[place], "/");
+  while (path[place] != '\0') {
+    path[place] = '\0';
     int status = create_one_folder(path);
-    *slash = '/';
+    path[place] = '/';
     if (status != 0) {
       return 1;
     }
-    slash = strchr(slash + 1, '/');
+    place++;
+    place += strcspn(&path[place], "/");
   }
   return 0;
 }
@@ -87,7 +86,7 @@ int file_create_folder(const char *path) {
     errno = EINVAL;
     return 1;
   }
-  char *changeable_path = file_copy_text(path);
+  char *changeable_path = file_internal_copy_text(path);
   if (changeable_path == NULL) {
     return 1;
   }

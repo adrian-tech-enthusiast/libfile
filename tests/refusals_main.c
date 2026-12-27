@@ -11,6 +11,7 @@
 #include <allocator.h>
 #include <allocator_counter.h>
 #include "../include/filehelper.h"
+#include "task_function.h"
 
 /**
  * A file that no call finishes.
@@ -18,11 +19,11 @@
 #define DRAFT_FILE "build/refusals_draft.txt"
 
 /**
- * A file that is there, one that isn't, a long one that the program writes, and
+ * A file that the program writes, one that isn't there, a long one that it writes too, and
  * Linux's device that is always full.
  */
-#define PRESENT_FILE "./tests/test-read-file.txt"
-#define MISSING_FILE "./tests/test-missing-file.txt"
+#define PRESENT_FILE "build/refusals_present.txt"
+#define MISSING_FILE "build/refusals_missing.txt"
 #define LONG_FILE "build/refusals_long.txt"
 #define FULL_DEVICE "/dev/full"
 
@@ -46,9 +47,9 @@ struct refused_call {
   /**
    * Makes the call. 1 when it was refused, otherwise 0.
    *
-   * @var int (*run)(void).
+   * @var task_function run.
    */
-  int (*run)(void);
+  task_function run;
 
   /**
    * What errno must say after it.
@@ -621,7 +622,7 @@ static int start_twice(void) {
   int error = errno;
   int status = file_draft_abandon(first);
   errno = error;
-  return status == 0 && is_second_refused;
+  return status == 0 && is_second_refused != 0;
 }
 
 /**
@@ -738,7 +739,7 @@ static const struct refused_call calls[] = {
 };
 
 /**
- * Set the allocator that can fail, and write the long file: one line of letters.
+ * Set the allocator that can fail, and write the two files. The long one has one line of letters.
  *
  * @param struct allocator_counter *counter
  *   The counter to start.
@@ -756,7 +757,9 @@ static int prepare(struct allocator_counter *counter) {
   }
   static char text[LARGE_LENGTH + 1];
   memset(text, 'x', LARGE_LENGTH);
-  return file_put_contents(LONG_FILE, text);
+  int status = file_put_contents(LONG_FILE, text);
+  status += file_put_contents(PRESENT_FILE, "a text");
+  return (status == 0) ? 0 : 1;
 }
 
 /**
@@ -795,5 +798,6 @@ int main(void) {
     make_call(&calls[i], &counter);
   }
   (void)remove(LONG_FILE);
+  (void)remove(PRESENT_FILE);
   return EXIT_SUCCESS;
 }

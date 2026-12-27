@@ -41,7 +41,7 @@ static int is_without_locks(int error) {
 }
 
 /** {@inheritdoc} */
-int file_descriptor_lock(int descriptor) {
+int file_internal_descriptor_lock(int descriptor) {
   // fcntl() has a lock too, and it is part of POSIX. But that one belongs to the whole
   // program: a second stream of the program isn't refused, and closing any stream of the
   // file drops the lock.
@@ -59,7 +59,7 @@ int file_descriptor_lock(int descriptor) {
 }
 
 /** {@inheritdoc} */
-enum file_place file_descriptor_place(int descriptor, const char *path) {
+enum file_place file_internal_descriptor_place(int descriptor, const char *path) {
   struct stat file;
   if (fstat(descriptor, &file) != 0) {
     return FILE_PLACE_UNKNOWN;
@@ -70,11 +70,11 @@ enum file_place file_descriptor_place(int descriptor, const char *path) {
   }
   // One file has one number on its drive, whatever its names are.
   int is_same_file = file.st_dev == file_at_path.st_dev && file.st_ino == file_at_path.st_ino;
-  return is_same_file ? FILE_AT_PATH : FILE_NOT_AT_PATH;
+  return (is_same_file != 0) ? FILE_AT_PATH : FILE_NOT_AT_PATH;
 }
 
 /** {@inheritdoc} */
-int file_refuse_other_kinds(mode_t mode) {
+int file_internal_refuse_other_kinds(mode_t mode) {
   if (S_ISREG(mode)) {
     return 0;
   }
@@ -83,19 +83,19 @@ int file_refuse_other_kinds(mode_t mode) {
 }
 
 /** {@inheritdoc} */
-void file_descriptor_close_quietly(int descriptor) {
+void file_internal_descriptor_close_quietly(int descriptor) {
   if (descriptor == NO_DESCRIPTOR) {
     return;
   }
   int reason = errno;
-  (void)close(descriptor);
+  (void)close(descriptor); // Nothing was left to write, so nothing can be lost.
   errno = reason;
 }
 
 /** {@inheritdoc} */
-void file_descriptor_unlock_and_close(int descriptor) {
+void file_internal_descriptor_unlock_and_close(int descriptor) {
   int reason = errno;
   (void)flock(descriptor, LOCK_UN); // Without a file or a lock, there is nothing to undo.
   errno = reason;
-  file_descriptor_close_quietly(descriptor);
+  file_internal_descriptor_close_quietly(descriptor);
 }
