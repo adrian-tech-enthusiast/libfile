@@ -1,5 +1,5 @@
 /**
- * @file file_error_text.c
+ * @file error_text.c
  * @brief Say why a function of this library failed, as a text.
  */
 

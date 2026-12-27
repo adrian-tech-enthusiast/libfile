@@ -1,5 +1,5 @@
 /**
- * @file file_read_line.c
+ * @file read_line.c
  * @brief Read the next line of a stream.
  */
 

@@ -1,5 +1,5 @@
 /**
- * @file file_lock_unit_tests.c
+ * @file stream_lock_unit_tests.c
  * @brief The tests of file_lock().
  */
 
@@ -15,7 +15,7 @@
 #include <sys/types.h>
 #include <test.h>
 #include "../include/filehelper.h"
-#include "file_lock_unit_tests.h"
+#include "stream_lock_unit_tests.h"
 #include "planned_calls.h"
 #include "second_program.h"
 #include "test_files.h"
@@ -28,7 +28,7 @@
 /**
  * The file that the tests lock.
  */
-#define LOCKED_FILE "file_lock_unit_tests.txt"
+#define LOCKED_FILE "stream_lock_unit_tests.txt"
 
 /**
  * Ask for a lock that has to be refused.
@@ -304,7 +304,7 @@ static int check_system_answer(const struct system_answer *answer) {
 }
 
 /** {@inheritdoc} */
-int run_file_lock_unit_tests(void) {
+int run_stream_lock_unit_tests(void) {
   int prepare_status = file_prepare(LOCKED_FILE, "text");
   int failure_count = unit_test_report("the file to lock", prepare_status == 0, "it is there");
   failure_count += check_two_streams();

@@ -1,7 +1,7 @@
 /**
  * @file descriptor.c
- * @brief Lock, unlock, compare and close a file by the number that the system has for it, and
- *   refuse what is no file.
+ * @brief Lock, unlock, compare and close an open file by the number that the system has for it,
+ *   refuse what is no file, and close a stream after a failure.
  */
 
 #ifdef __linux__
@@ -15,6 +15,7 @@
 
 #include <errno.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -98,4 +99,11 @@ void file_internal_descriptor_unlock_and_close(int descriptor) {
   (void)flock(descriptor, LOCK_UN); // Without a file or a lock, there is nothing to undo.
   errno = reason;
   file_internal_descriptor_close_quietly(descriptor);
+}
+
+/** {@inheritdoc} */
+void file_internal_stream_close_quietly(FILE *stream) {
+  int reason = errno;
+  (void)fclose(stream); // It can't change the result any more.
+  errno = reason;
 }

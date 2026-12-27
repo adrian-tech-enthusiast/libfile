@@ -1,5 +1,5 @@
 /**
- * @file file_error_text_unit_tests.c
+ * @file error_text_unit_tests.c
  * @brief The tests of file_error_text().
  */
 
@@ -10,7 +10,7 @@
 #include <string.h>
 #include <test.h>
 #include "../include/filehelper.h"
-#include "file_error_text_unit_tests.h"
+#include "error_text_unit_tests.h"
 #include "planned_calls.h"
 #include "test_files.h"
 
@@ -183,7 +183,7 @@ static int check_failed_read(void) {
 }
 
 /** {@inheritdoc} */
-int run_file_error_text_unit_tests(void) {
+int run_error_text_unit_tests(void) {
   int failure_count = 0;
   for (size_t i = 0; i < sizeof(reason_cases) / sizeof(reason_cases[0]); i++) {
     failure_count += check_reason(&reason_cases[i]);

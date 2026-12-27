@@ -1,17 +1,24 @@
 /**
- * @file file_get_contents.c
- * @brief Read a whole file.
+ * @file whole_file.c
+ * @brief A whole file by its path: read it, write it, replace it, and delete it.
  */
+
+/**
+ * Asks the system's headers for POSIX: remove() of C deletes an empty folder too, and unlink()
+ * only a file.
+ */
+#define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
 #include <limits.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 #include <allocator.h>
 #include "../include/filehelper.h"
 #include "buffer.h"
-#include "quiet.h"
+#include "descriptor.h"
 
 /**
  * What the library assumes about the machine. A compiler that has it otherwise
@@ -103,7 +110,7 @@ char* file_read(const char *path, size_t *length_out) {
     return NULL;
   }
   char *contents = read_stream(stream, length_out);
-  file_internal_close_quietly(stream);
+  file_internal_stream_close_quietly(stream);
   return contents;
 }
 
@@ -121,4 +128,47 @@ char* file_get_contents(const char *path) {
     return NULL;
   }
   return text;
+}
+
+/** {@inheritdoc} */
+int file_put_contents(const char *path, const char *text) {
+  if (path == NULL || text == NULL) {
+    errno = EINVAL;
+    return 1;
+  }
+  FILE *stream = fopen(path, "w");
+  if (stream == NULL) {
+    return 1;
+  }
+  if (fputs(text, stream) == EOF) {
+    file_internal_stream_close_quietly(stream);
+    return 1;
+  }
+  // The last bytes are written only now, so a full disk can show here for the first time.
+  return (fclose(stream) == 0) ? 0 : 1;
+}
+
+/** {@inheritdoc} */
+int file_replace_contents(const char *path, const char *text, enum file_sync sync) {
+  // file_draft_start() refuses the path.
+  if (text == NULL) {
+    errno = EINVAL;
+    return 1;
+  }
+  struct file_draft *draft = file_draft_start(path);
+  if (draft == NULL) {
+    return 1;
+  }
+  FILE *stream = file_draft_stream(draft);
+  (void)fputs(text, stream); // file_draft_finish() asks the stream whether this went well.
+  return file_draft_finish(draft, sync);
+}
+
+/** {@inheritdoc} */
+int file_delete(const char *path) {
+  if (path == NULL) {
+    errno = EINVAL;
+    return 1;
+  }
+  return (unlink(path) == 0) ? 0 : 1;
 }

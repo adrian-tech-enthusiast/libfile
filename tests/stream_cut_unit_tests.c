@@ -1,5 +1,5 @@
 /**
- * @file file_cut_unit_tests.c
+ * @file stream_cut_unit_tests.c
  * @brief The tests of file_cut().
  */
 
@@ -17,7 +17,7 @@
 #include <unistd.h>
 #include <test.h>
 #include "../include/filehelper.h"
-#include "file_cut_unit_tests.h"
+#include "stream_cut_unit_tests.h"
 #include "planned_calls.h"
 #include "test_files.h"
 
@@ -29,7 +29,7 @@
 /**
  * The file that gets cut.
  */
-#define CUT_FILE "file_cut_unit_tests.txt"
+#define CUT_FILE "stream_cut_unit_tests.txt"
 
 /**
  * A file, and a cut that nothing follows.
@@ -334,7 +334,7 @@ static int check_full_disk(void) {
 }
 
 /** {@inheritdoc} */
-int run_file_cut_unit_tests(void) {
+int run_stream_cut_unit_tests(void) {
   int failure_count = check_cuts();
   failure_count += check_used_streams();
   failure_count += check_refused_streams();

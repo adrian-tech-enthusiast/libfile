@@ -1,5 +1,5 @@
 /**
- * @file file_create_folder_unit_tests.c
+ * @file folder_unit_tests.c
  * @brief The tests of file_create_folder().
  */
 
@@ -18,7 +18,7 @@
 #include <unistd.h>
 #include <test.h>
 #include "../include/filehelper.h"
-#include "file_create_folder_unit_tests.h"
+#include "folder_unit_tests.h"
 #include "test_files.h"
 
 /**
@@ -29,7 +29,7 @@
 /**
  * The folder for the tests, and a file in it.
  */
-#define TEST_FOLDER "file_create_folder_unit_tests"
+#define TEST_FOLDER "folder_unit_tests"
 #define TEST_FILE TEST_FOLDER "/file"
 
 /**
@@ -214,7 +214,7 @@ static int check_too_long_name(void) {
 }
 
 /** {@inheritdoc} */
-int run_file_create_folder_unit_tests(void) {
+int run_folder_unit_tests(void) {
   // An earlier run that was stopped can have left something.
   remove_test_folders();
   int failure_count = check_folder("the folder for the tests", TEST_FOLDER, 0);

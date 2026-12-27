@@ -1,5 +1,5 @@
 /**
- * @file file_replace_contents_unit_tests.c
+ * @file whole_file_replace_unit_tests.c
  * @brief The tests of file_replace_contents().
  */
 
@@ -10,7 +10,7 @@
 #include <string.h>
 #include <test.h>
 #include "../include/filehelper.h"
-#include "file_replace_contents_unit_tests.h"
+#include "whole_file_replace_unit_tests.h"
 #include "planned_calls.h"
 #include "test_files.h"
 
@@ -22,7 +22,7 @@
 /**
  * A folder for the tests, a file in it, and its unfinished name.
  */
-#define REPLACE_FOLDER "file_replace_contents_unit_tests"
+#define REPLACE_FOLDER "whole_file_replace_unit_tests"
 #define REPLACE_FILE REPLACE_FOLDER "/file.txt"
 #define REPLACE_UNFINISHED REPLACE_FILE ".unfinished"
 
@@ -214,7 +214,7 @@ static int check_folder_in_the_way(void) {
 }
 
 /** {@inheritdoc} */
-int run_file_replace_contents_unit_tests(void) {
+int run_whole_file_replace_unit_tests(void) {
   int prepare_status = file_create_folder(REPLACE_FOLDER);
   prepare_status += file_prepare(REPLACE_FILE, NULL);
   prepare_status += file_prepare(REPLACE_UNFINISHED, NULL);

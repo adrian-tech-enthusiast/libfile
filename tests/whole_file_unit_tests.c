@@ -1,13 +1,20 @@
 /**
  * @file whole_file_unit_tests.c
- * @brief The tests of the functions that read or write a whole file.
+ * @brief The tests of the functions that read, write or delete a whole file.
  */
+
+/**
+ * Asks the system's headers for POSIX, for chmod() and geteuid(): C can't close a folder.
+ */
+#define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <allocator.h>
 #include <test.h>
 #include "../include/filehelper.h"
@@ -21,6 +28,7 @@
 #define READ "file_read()"
 #define GET "file_get_contents()"
 #define PUT "file_put_contents()"
+#define DELETE "file_delete()"
 
 /**
  * A folder for the tests, a file in it, and one that isn't there.
@@ -28,6 +36,13 @@
 #define WHOLE_FOLDER "whole_file_unit_tests"
 #define WHOLE_FILE WHOLE_FOLDER "/file.txt"
 #define MISSING_FILE WHOLE_FOLDER "/missing.txt"
+
+/**
+ * An empty folder, one that is closed for a while, and a file in that one.
+ */
+#define EMPTY_FOLDER WHOLE_FOLDER "/empty"
+#define CLOSED_FOLDER WHOLE_FOLDER "/closed"
+#define CLOSED_FILE CLOSED_FOLDER "/file.txt"
 
 /**
  * The device that is always full, and a text larger than a stream's buffer.
@@ -335,10 +350,59 @@ static int check_failing_close(void) {
   return failure_count + unit_test_report(READ, is_refused, "the reason of the reading stays when the closing fails too");
 }
 
+/**
+ * Delete a file, and what is no file.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_delete(void) {
+  int prepare_status = file_prepare(WHOLE_FILE, "text");
+  int status = file_delete(WHOLE_FILE);
+  int is_there = file_exists(WHOLE_FILE);
+  int failure_count = unit_test_report(DELETE, prepare_status + status == 0 && is_there == 0, "a file");
+  errno = 0;
+  status = file_delete(WHOLE_FILE);
+  int is_refused = has_failed_with(status == 1, ENOENT);
+  failure_count += unit_test_report(DELETE, is_refused, "a file that isn't there");
+  errno = 0;
+  status = file_delete(NULL);
+  is_refused = has_failed_with(status == 1, EINVAL);
+  failure_count += unit_test_report(DELETE, is_refused, "without a path");
+
+  // Linux says EISDIR here, and other systems EPERM.
+  status = file_delete(EMPTY_FOLDER);
+  is_refused = status == 1 && (errno == EISDIR || errno == EPERM);
+  is_there = file_exists(EMPTY_FOLDER);
+  return failure_count + unit_test_report(DELETE, is_refused != 0 && is_there != 0, "an empty folder stays");
+}
+
+/**
+ * Delete a file in a folder that the program may not change.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_delete_in_closed_folder(void) {
+  if (geteuid() == 0) {
+    return unit_test_report(DELETE, 1, "a check is skipped, because no folder is closed for the administrator");
+  }
+  int prepare_status = file_create_folder(CLOSED_FOLDER);
+  prepare_status += file_prepare(CLOSED_FILE, "text");
+  prepare_status += chmod(CLOSED_FOLDER, S_IRUSR | S_IXUSR);
+  errno = 0;
+  int status = file_delete(CLOSED_FILE);
+  int is_refused = has_failed_with(status == 1, EACCES);
+  (void)chmod(CLOSED_FOLDER, S_IRWXU); // The next two and the end of the run show whether it is open.
+  (void)remove(CLOSED_FILE);
+  (void)remove(CLOSED_FOLDER);
+  return unit_test_report(DELETE, prepare_status == 0 && is_refused != 0, "in a folder that may not be changed");
+}
+
 /** {@inheritdoc} */
 int run_whole_file_unit_tests(void) {
-  int folder_status = file_create_folder(WHOLE_FOLDER);
-  int failure_count = unit_test_report("file_create_folder()", folder_status == 0, "the folder for the whole files is there");
+  int folder_status = file_create_folder(EMPTY_FOLDER);
+  int failure_count = unit_test_report("file_create_folder()", folder_status == 0, "the folders for the whole files are there");
   failure_count += check_lengths();
   failure_count += check_known_file();
   failure_count += check_zero_byte();
@@ -347,7 +411,10 @@ int run_whole_file_unit_tests(void) {
   failure_count += check_missing_arguments();
   failure_count += check_full_disk();
   failure_count += check_failing_close();
+  failure_count += check_delete();
+  failure_count += check_delete_in_closed_folder();
   (void)remove(WHOLE_FILE);
+  (void)remove(EMPTY_FOLDER);
   (void)remove(WHOLE_FOLDER);
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

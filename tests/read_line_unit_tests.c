@@ -1,5 +1,5 @@
 /**
- * @file file_read_line_unit_tests.c
+ * @file read_line_unit_tests.c
  * @brief The tests of file_read_line().
  */
 
@@ -21,7 +21,7 @@
 #include <prng.h>
 #include <test.h>
 #include "../include/filehelper.h"
-#include "file_read_line_unit_tests.h"
+#include "read_line_unit_tests.h"
 
 /**
  * What the checks are about.
@@ -425,7 +425,7 @@ static int check_unlocked_stream(void) {
 }
 
 /** {@inheritdoc} */
-int run_file_read_line_unit_tests(void) {
+int run_read_line_unit_tests(void) {
   int failure_count = check_texts();
   failure_count += check_lengths();
   failure_count += check_random_files();

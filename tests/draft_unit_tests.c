@@ -1,5 +1,5 @@
 /**
- * @file file_draft_unit_tests.c
+ * @file draft_unit_tests.c
  * @brief The tests of a file that gets its name only when it is complete.
  */
 
@@ -20,7 +20,7 @@
 #include <unistd.h>
 #include <test.h>
 #include "../include/filehelper.h"
-#include "file_draft_unit_tests.h"
+#include "draft_unit_tests.h"
 #include "planned_calls.h"
 #include "second_program.h"
 #include "task_function.h"
@@ -37,7 +37,7 @@
 /**
  * A folder for the tests, a file in it, and its unfinished name.
  */
-#define DRAFT_FOLDER "file_draft_unit_tests"
+#define DRAFT_FOLDER "draft_unit_tests"
 #define DRAFT_FILE DRAFT_FOLDER "/file.txt"
 #define DRAFT_UNFINISHED DRAFT_FILE ".unfinished"
 
@@ -88,7 +88,7 @@
 /**
  * Write a text into a draft.
  *
- * @param struct file_draft *draft
+ * @param const struct file_draft *draft
  *   The draft, or NULL when it could not be started.
  * @param const char *text
  *   The text.
@@ -96,7 +96,7 @@
  * @return int
  *   0 when the text is in the file; otherwise 1.
  */
-static int write_text(struct file_draft *draft, const char *text) {
+static int write_text(const struct file_draft *draft, const char *text) {
   FILE *stream = file_draft_stream(draft);
   if (stream == NULL || fputs(text, stream) == EOF) {
     return 1;
@@ -978,7 +978,7 @@ static int check_deleted_draft(void) {
   int failure_count = unit_test_report(FINISH, prepare_status + delete_status == 0 && is_refused != 0 && is_right != 0, "when somebody has deleted the unfinished file");
 
   first = start_with_text("the first text\n");
-  struct file_draft *second = start_with_text("not started\n");
+  const struct file_draft *second = start_with_text("not started\n");
   delete_status = file_delete_draft(DRAFT_FILE);
   struct file_draft *third = start_with_text("the third text\n");
   is_refused = second == NULL && is_finish_refused(first, FILE_NOT_SYNCED, ENOENT);
@@ -1245,7 +1245,7 @@ static int check_full_disk(void) {
 /**
  * Write a text at the start of a draft.
  *
- * @param struct file_draft *draft
+ * @param const struct file_draft *draft
  *   The draft, or NULL when it could not be started.
  * @param const char *text
  *   The text.
@@ -1253,7 +1253,7 @@ static int check_full_disk(void) {
  * @return int
  *   0 when it stands there; otherwise 1.
  */
-static int write_at_start(struct file_draft *draft, const char *text) {
+static int write_at_start(const struct file_draft *draft, const char *text) {
   FILE *stream = file_draft_stream(draft);
   if (stream == NULL || fseek(stream, 0, SEEK_SET) != 0) {
     return 1;
@@ -1536,7 +1536,7 @@ static const task_function checks[] = {
 };
 
 /** {@inheritdoc} */
-int run_file_draft_unit_tests(void) {
+int run_draft_unit_tests(void) {
   memset(large_text, 'x', LARGE_LENGTH);
   int folder_status = file_create_folder(DRAFT_FOLDER);
   int failure_count = unit_test_report("file_create_folder()", folder_status == 0, "the folder for the drafts is there");

@@ -1,5 +1,5 @@
 /**
- * @file file_draft_finish_open_unit_tests.c
+ * @file draft_finish_open_unit_tests.c
  * @brief The tests of a file that gets its name, and is written further.
  */
 
@@ -16,7 +16,7 @@
 #include <stdlib.h>
 #include <test.h>
 #include "../include/filehelper.h"
-#include "file_draft_finish_open_unit_tests.h"
+#include "draft_finish_open_unit_tests.h"
 #include "planned_calls.h"
 #include "test_files.h"
 
@@ -28,7 +28,7 @@
 /**
  * A folder for the tests, a file in it, and its unfinished name.
  */
-#define PARTS_FOLDER "file_draft_finish_open_unit_tests"
+#define PARTS_FOLDER "draft_finish_open_unit_tests"
 #define PARTS_FILE PARTS_FOLDER "/parts.txt"
 #define PARTS_UNFINISHED PARTS_FILE ".unfinished"
 
@@ -293,7 +293,7 @@ static int check_refusals(void) {
 }
 
 /** {@inheritdoc} */
-int run_file_draft_finish_open_unit_tests(void) {
+int run_draft_finish_open_unit_tests(void) {
   int folder_status = file_create_folder(PARTS_FOLDER);
   // An earlier run that was stopped can have left it.
   folder_status += file_prepare(PARTS_UNFINISHED, NULL);

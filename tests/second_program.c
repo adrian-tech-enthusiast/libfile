@@ -29,12 +29,14 @@ static void run_second_program(task_function prepare, int answer_end) {
   int status = prepare();
   const char *answer = (status == 0) ? "y" : "n";
   if (write(answer_end, answer, 1) != 1) {
-    // The first program notices the end of the pipe, and doesn't wait for the byte.
-    (void)close(answer_end);
+    // The first program notices the end of this one, and doesn't wait for the byte.
+    pid_t itself = getpid();
+    (void)kill(itself, SIGKILL);
   }
+  // It comes back after a signal that is handled, and always with -1. So nothing leads this
+  // program back into the tests.
   int pause_status = -1;
   while (pause_status == -1) {
-    // It comes back after a signal that is handled, and always with -1.
     pause_status = pause();
   }
 }

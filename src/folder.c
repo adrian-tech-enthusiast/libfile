@@ -1,5 +1,5 @@
 /**
- * @file file_create_folder.c
+ * @file folder.c
  * @brief Create a folder, and the folders above it that are missing.
  */
 

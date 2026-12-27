@@ -1,12 +1,13 @@
 /**
  * @file descriptor.h
- * @brief Lock, compare and close a file by the number that the system has for it, and refuse
- *   what is no file.
+ * @brief Lock, unlock, compare and close an open file by the number that the system has for it,
+ *   refuse what is no file, and close a stream after a failure.
  */
 
 #ifndef DESCRIPTOR_H
 #define DESCRIPTOR_H
 
+#include <stdio.h>
 #include <sys/types.h>
 
 /**
@@ -89,5 +90,14 @@ void file_internal_descriptor_close_quietly(int descriptor);
  *   The descriptor, or NO_DESCRIPTOR. The file doesn't need to have a lock.
  */
 void file_internal_descriptor_unlock_and_close(int descriptor);
+
+/**
+ * Close a stream whose closing can't change the result any more, and leave errno as it
+ * was: the caller of the library reads there why the call before that failed.
+ *
+ * @param FILE *stream
+ *   The stream: one that was only read, or one whose file is spoiled already.
+ */
+void file_internal_stream_close_quietly(FILE *stream);
 
 #endif // DESCRIPTOR_H

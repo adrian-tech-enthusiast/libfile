@@ -493,6 +493,32 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 | `int file_replace_contents(const char *path, const char *text, enum file_sync sync)` | the same through a draft: an earlier file stays as it was when anything fails; returns 0, or 1 with `errno` set |
 | `int file_error_text(const char *path, char *text, size_t size)` | writes why the last call failed, such as `No such file or directory: settings/main.ini`; returns 0, or 1 when the text was cut off |
 
+## How it is built
+
+Each file of `src/` is one part, and each one calls only those above it. The first three are for
+the library itself:
+
+| File | What it does |
+|---|---|
+| `buffer.c` | gives the blocks that the library fills: a buffer that grows, and a copy of a text |
+| `descriptor.c` | works with an open file by the number that the system has for it: locks it, and says whether a path still leads to it |
+| `unfinished_file.c` | has the file that a draft writes to, beside the earlier one: its name, how it is opened so that no other draft has it, its permissions, its deletion, and its own name at the end |
+| `error_text.c` | says why the last call failed |
+| `paths.c` | works on the text of a path |
+| `folder.c` | creates a folder, and those above it |
+| `open.c` | opens a file in one of five ways |
+| `stream.c` | does what a program needs with an open file: locks it, compares it with a path, shortens it, closes it |
+| `read_line.c` | reads the next line |
+| `draft.c` | starts a draft, and makes the file complete or gives it up |
+| `whole_file.c` | reads, writes, replaces or deletes a whole file by its path |
+
+So `file_replace_contents()` in `whole_file.c` starts a draft. `draft.c` lets `unfinished_file.c`
+open the file beside the earlier one, with a lock and the same permissions, and puts a stream on
+it. When the text is written, `draft.c` writes out what the stream still holds, waits for the disk
+when that is asked for, and closes the stream. Then `unfinished_file.c` gives the file its name.
+Before that, `descriptor.c` says whether the path still leads to this file: somebody can have
+deleted it, and another draft can have put its own there.
+
 ## From version 2 to version 3
 
 A file that gets its name only when it is complete is an object now, a draft. It knows its path, has

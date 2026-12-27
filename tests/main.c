@@ -7,18 +7,19 @@
 #include <stdlib.h>
 #include <test.h>
 #include "allocation_unit_tests.h"
-#include "file_create_folder_unit_tests.h"
-#include "file_cut_unit_tests.h"
-#include "file_draft_finish_open_unit_tests.h"
-#include "file_draft_unit_tests.h"
-#include "file_error_text_unit_tests.h"
-#include "file_is_at_unit_tests.h"
-#include "file_lock_unit_tests.h"
-#include "file_read_line_unit_tests.h"
-#include "file_replace_contents_unit_tests.h"
+#include "draft_finish_open_unit_tests.h"
+#include "draft_unit_tests.h"
+#include "error_text_unit_tests.h"
+#include "folder_unit_tests.h"
+#include "open_unit_tests.h"
 #include "paths_unit_tests.h"
-#include "streams_unit_tests.h"
+#include "read_line_unit_tests.h"
+#include "stream_close_unit_tests.h"
+#include "stream_cut_unit_tests.h"
+#include "stream_is_at_unit_tests.h"
+#include "stream_lock_unit_tests.h"
 #include "test_memory.h"
+#include "whole_file_replace_unit_tests.h"
 #include "whole_file_unit_tests.h"
 
 /**
@@ -36,16 +37,17 @@ int main(void) {
   static const struct unit_test_group groups[] = {
     {"whole files", run_whole_file_unit_tests},
     {"the text of a path", run_paths_unit_tests},
-    {"folders", run_file_create_folder_unit_tests},
-    {"the text of an error", run_file_error_text_unit_tests},
-    {"streams", run_streams_unit_tests},
-    {"cuts", run_file_cut_unit_tests},
-    {"locks", run_file_lock_unit_tests},
-    {"the path of a stream", run_file_is_at_unit_tests},
-    {"lines", run_file_read_line_unit_tests},
-    {"drafts", run_file_draft_unit_tests},
-    {"drafts that stay open", run_file_draft_finish_open_unit_tests},
-    {"replaced files", run_file_replace_contents_unit_tests},
+    {"folders", run_folder_unit_tests},
+    {"the text of an error", run_error_text_unit_tests},
+    {"opened files", run_open_unit_tests},
+    {"closed streams", run_stream_close_unit_tests},
+    {"cuts", run_stream_cut_unit_tests},
+    {"locks", run_stream_lock_unit_tests},
+    {"the path of a stream", run_stream_is_at_unit_tests},
+    {"lines", run_read_line_unit_tests},
+    {"drafts", run_draft_unit_tests},
+    {"drafts that stay open", run_draft_finish_open_unit_tests},
+    {"replaced files", run_whole_file_replace_unit_tests},
     {"missing memory", run_allocation_unit_tests},
   };
   // The paths of the tests lead into this folder, so two runs don't share a file.
