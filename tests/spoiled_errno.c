@@ -1,11 +1,12 @@
 /**
- * @file test_memory.c
- * @brief The counter behind all memory of the test program.
+ * @file spoiled_errno.c
+ * @brief Lets each call for memory leave a wrong errno, in front of the counter of the program.
  */
 
 #include <errno.h>
 #include <allocator.h>
-#include "test_memory.h"
+#include <allocator_counter.h>
+#include "spoiled_errno.h"
 
 /**
  * What errno holds after each call for memory. The library never gives it.
@@ -65,14 +66,8 @@ static void release_and_spoil_errno(void *block, void *context) {
 }
 
 /** {@inheritdoc} */
-struct allocator_counter* test_memory_counter(void) {
-  static struct allocator_counter counter;
-  return &counter;
-}
-
-/** {@inheritdoc} */
-int test_memory_start(void) {
-  struct allocator_counter *counter = test_memory_counter();
+int spoiled_errno_start(void) {
+  struct allocator_counter *counter = allocator_counter_of_program();
   if (allocator_counter_start(counter, NULL) != 0) {
     return 1;
   }
@@ -86,9 +81,4 @@ int test_memory_start(void) {
     .context = &counting_functions
   };
   return allocator_set(&spoiling_functions);
-}
-
-/** {@inheritdoc} */
-size_t test_memory_blocks(const void *context) {
-  return allocator_counter_blocks(context);
 }

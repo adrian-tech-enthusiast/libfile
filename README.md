@@ -49,7 +49,7 @@ Linux, macOS or a BSD. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [2.3.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v2.3.0) or later | gives the memory, and lets your program replace where it comes from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.0.0) or later | gives the memory, and lets your program replace where it comes from |
 
 ## Installation
 
@@ -495,14 +495,14 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 
 ## How it is built
 
-Each file of `src/` is one part, and each one calls only those above it. The first three are for
+Each file of `src/` is one part, and each one calls only those above it. The first two are only for
 the library itself:
 
 | File | What it does |
 |---|---|
 | `buffer.c` | gives the blocks that the library fills: a buffer that grows, and a copy of a text |
 | `descriptor.c` | works with an open file by the number that the system has for it: locks it, and says whether a path still leads to it |
-| `unfinished_file.c` | has the file that a draft writes to, beside the earlier one: its name, how it is opened so that no other draft has it, its permissions, its deletion, and its own name at the end |
+| `unfinished_file.c` | has the file that a draft writes to, beside the earlier one: its name, how it is opened so that no other draft has it, its permissions, its own name at the end, and its deletion. A program calls only `file_delete_draft()` of it |
 | `error_text.c` | says why the last call failed |
 | `paths.c` | works on the text of a path |
 | `folder.c` | creates a folder, and those above it |
