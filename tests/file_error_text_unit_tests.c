@@ -78,7 +78,7 @@ struct reason_case {
 
 /**
  * The cases. The ones with a letter of UTF-8 cut the text in front of the letter, and at
- * each of its bytes.
+ * each of its bytes. The one with 80 isn't UTF-8, and is cut at any byte.
  */
 static const struct reason_case reason_cases[] = {
   {ENOENT, "settings/main.ini", 100, 0, "No such file or directory: settings/main.ini"},
@@ -95,6 +95,9 @@ static const struct reason_case reason_cases[] = {
   {EISDIR, "a\xc3\xa9", 20, 0, "Is a directory: a\xc3\xa9"},
   {EISDIR, "a\xc3\xa9", 19, 1, "Is a directory: a"},
   {EISDIR, "a\xc3\xbf", 19, 1, "Is a directory: a"},
+  {EISDIR, "\xe2\x82\xac", 19, 1, "Is a directory: "},
+  {EISDIR, "\xc3\xa9" "ab", 20, 1, "Is a directory: \xc3\xa9" "a"},
+  {EISDIR, "\x80\x80", 18, 1, "Is a directory: \x80"},
   {EISDIR, "a\xf0\x9f\x98\x80", 22, 0, "Is a directory: a\xf0\x9f\x98\x80"},
   {EISDIR, "a\xf0\x9f\x98\x80", 21, 1, "Is a directory: a"},
   {EISDIR, "a\xf0\x9f\x98\x80", 20, 1, "Is a directory: a"},

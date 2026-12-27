@@ -76,7 +76,8 @@ int file_prepare_bytes(const char *path, const char *bytes, size_t length);
 int file_prepare(const char *path, const char *text);
 
 /**
- * Give the permissions of a file: who may read, write and run it.
+ * Give the permissions of a file: who may read, write and run it, and whether it runs
+ * with the rights of its owner.
  *
  * @param const char *path
  *   The path.
@@ -86,6 +87,27 @@ int file_prepare(const char *path, const char *text);
  *   file.
  */
 int file_permissions(const char *path);
+
+/**
+ * Let no file become longer than this, as on a disk that gets full. A write behind it fails
+ * with EFBIG. End it with lift_file_limit() before something is printed: that can go to
+ * a file too.
+ *
+ * @param size_t size
+ *   The number of bytes that fit.
+ *
+ * @return int
+ *   0 on success; otherwise 1.
+ */
+int limit_file_size(size_t size);
+
+/**
+ * Let files become as long as before limit_file_size().
+ *
+ * @return int
+ *   0 on success; otherwise 1.
+ */
+int lift_file_limit(void);
 
 /**
  * Tell whether a call has failed for the right reason. Ask straight after the call, before
@@ -100,5 +122,21 @@ int file_permissions(const char *path);
  *   1 when it has failed, and for this reason; otherwise 0.
  */
 int has_failed_with(int has_failed, int expected_error);
+
+/**
+ * Let the program open no more files, as when it has too many. Those that are open stay.
+ *
+ * @return int
+ *   0 on success; otherwise 1.
+ */
+int forbid_new_files(void);
+
+/**
+ * Let the program open as many files as before forbid_new_files().
+ *
+ * @return int
+ *   0 on success; otherwise 1.
+ */
+int allow_new_files(void);
 
 #endif // TEST_FILES_H

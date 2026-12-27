@@ -58,7 +58,7 @@ struct cut_case {
   size_t length;
 
   /**
-   * The call of the system that fails with EIO, or CALL_COUNT for none.
+   * The call of the system that fails with EIO, or CALL_NONE for none.
    *
    * @var enum system_call failing_call.
    */
@@ -83,11 +83,11 @@ struct cut_case {
  * The cuts.
  */
 static const struct cut_case cut_cases[] = {
-  {"in the middle", "abcdefghij", 5, CALL_COUNT, 0, "abcde"},
-  {"to nothing", "abcdefghij", 0, CALL_COUNT, 0, ""},
-  {"at the present length", "hello", 5, CALL_COUNT, 0, "hello"},
-  {"a length that is one too long", "abc", 4, CALL_COUNT, EINVAL, "abc"},
-  {"a length that no file can have", "abcdefghij", SIZE_MAX, CALL_COUNT, EINVAL, "abcdefghij"},
+  {"in the middle", "abcdefghij", 5, CALL_NONE, 0, "abcde"},
+  {"to nothing", "abcdefghij", 0, CALL_NONE, 0, ""},
+  {"at the present length", "hello", 5, CALL_NONE, 0, "hello"},
+  {"a length that is one too long", "abc", 4, CALL_NONE, EINVAL, "abc"},
+  {"a length that no file can have", "abcdefghij", SIZE_MAX, CALL_NONE, EINVAL, "abcdefghij"},
   {"when the size can't be asked", "abcdefghij", 5, CALL_FSTAT, EIO, "abcdefghij"},
   {"when the file can't be shortened", "abcdefghij", 5, CALL_FTRUNCATE, EIO, "abcdefghij"},
   {"when the stream can't go to the new end, the file is short already", "abcdefghij", 5, CALL_FSEEK, EIO, "abcde"},
@@ -107,7 +107,7 @@ static int is_cut_right(const struct cut_case *test) {
   if (stream == NULL) {
     return 0;
   }
-  if (test->failing_call != CALL_COUNT) {
+  if (test->failing_call != CALL_NONE) {
     fail_call(test->failing_call, 1, EIO);
   }
   errno = 0;

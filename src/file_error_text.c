@@ -45,6 +45,27 @@ static int is_later_byte(char byte) {
 }
 
 /**
+ * Find the start of the letter that a byte of a text belongs to.
+ *
+ * @param const char *text
+ *   The text.
+ * @param size_t place
+ *   The place of the byte.
+ *
+ * @return size_t
+ *   The place of the first byte of the letter. In a text that isn't UTF-8, it can be the
+ *   place itself.
+ */
+static size_t start_of_letter(const char *text, size_t place) {
+  for (size_t i = 0; i <= LATER_BYTE_LIMIT && i <= place; i++) {
+    if (!is_later_byte(text[place - i])) {
+      return place - i;
+    }
+  }
+  return place;
+}
+
+/**
  * Give how much of a text there is room for, in whole letters.
  *
  * @param const char *text
@@ -57,17 +78,7 @@ static int is_later_byte(char byte) {
  */
 static size_t length_that_fits(const char *text, size_t room) {
   size_t text_length = strlen(text);
-  if (text_length <= room) {
-    return text_length;
-  }
-  size_t length = room;
-  for (int i = 0; i < LATER_BYTE_LIMIT; i++) {
-    if (length == 0 || !is_later_byte(text[length])) {
-      return length;
-    }
-    length--;
-  }
-  return is_later_byte(text[length]) ? room : length;
+  return (text_length <= room) ? text_length : start_of_letter(text, room);
 }
 
 /**

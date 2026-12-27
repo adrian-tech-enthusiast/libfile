@@ -117,30 +117,30 @@ int has_to_fail(enum system_call call) {
 }
 
 /**
- * Call the real dup(), which the linker finds under this name.
+ * Call the real close(), which the linker finds under this name.
  *
  * @param int descriptor
  *   The descriptor.
  *
  * @return int
- *   The copy, or -1.
+ *   0, or -1.
  */
-int __real_dup(int descriptor);
+int __real_close(int descriptor);
 
 /**
- * Copy a descriptor, or fail as planned.
+ * Close a descriptor, or fail as planned.
  *
  * @param int descriptor
  *   The descriptor.
  *
  * @return int
- *   The copy, or -1.
+ *   0, or -1.
  */
-int __wrap_dup(int descriptor);
+int __wrap_close(int descriptor);
 
 /** {@inheritdoc} */
-int __wrap_dup(int descriptor) {
-  return has_to_fail(CALL_DUP) ? -1 : __real_dup(descriptor);
+int __wrap_close(int descriptor) {
+  return has_to_fail(CALL_CLOSE) ? -1 : __real_close(descriptor);
 }
 
 /**
@@ -269,6 +269,10 @@ int __wrap_flock(int descriptor, int operation);
 
 /** {@inheritdoc} */
 int __wrap_flock(int descriptor, int operation) {
+  // A plan is for the locks. Letting go of one always works.
+  if (operation == LOCK_UN) {
+    return __real_flock(descriptor, operation);
+  }
   if (has_to_fail(CALL_FLOCK)) {
     return -1;
   }
@@ -397,7 +401,8 @@ int __wrap_fsync(int descriptor) {
 int __real___xpg_strerror_r(int error, char *text, size_t size);
 
 /**
- * Describe an error, with the planned text when there is one.
+ * Describe an error, with the planned text when there is one. It changes errno, as the system
+ * may do it too.
  *
  * @param int error
  *   The error.
@@ -414,10 +419,13 @@ int __wrap___xpg_strerror_r(int error, char *text, size_t size);
 /** {@inheritdoc} */
 int __wrap___xpg_strerror_r(int error, char *text, size_t size) {
   if (next_error_text == NULL) {
-    return __real___xpg_strerror_r(error, text, size);
+    int status = __real___xpg_strerror_r(error, text, size);
+    errno = EDOM;
+    return status;
   }
   (void)snprintf(text, size, "%s", next_error_text);
   next_error_text = NULL;
+  errno = EDOM;
   return 0;
 }
 
@@ -450,4 +458,35 @@ int __wrap_ftruncate(int descriptor, off_t length);
 /** {@inheritdoc} */
 int __wrap_ftruncate(int descriptor, off_t length) {
   return has_to_fail(CALL_FTRUNCATE) ? -1 : __real_ftruncate(descriptor, length);
+}
+
+/**
+ * Call the real rename().
+ *
+ * @param const char *old_path
+ *   The path of the file.
+ * @param const char *new_path
+ *   Its new path.
+ *
+ * @return int
+ *   0, or -1.
+ */
+int __real_rename(const char *old_path, const char *new_path);
+
+/**
+ * Give a file another name, or fail as planned.
+ *
+ * @param const char *old_path
+ *   The path of the file.
+ * @param const char *new_path
+ *   Its new path.
+ *
+ * @return int
+ *   0, or -1.
+ */
+int __wrap_rename(const char *old_path, const char *new_path);
+
+/** {@inheritdoc} */
+int __wrap_rename(const char *old_path, const char *new_path) {
+  return has_to_fail(CALL_RENAME) ? -1 : __real_rename(old_path, new_path);
 }

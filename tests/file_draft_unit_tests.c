@@ -4,12 +4,13 @@
  */
 
 /**
- * Asks the system's headers for POSIX, for chmod(), geteuid() and symlink(): C has nothing
- * for permissions, or for a second name of a file.
+ * Asks the system's headers for POSIX, for chmod(), fcntl(), geteuid(), mkfifo() and
+ * symlink(): C has nothing for permissions, or for what isn't a file.
  */
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
+#include <fcntl.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -40,10 +41,22 @@
 #define DRAFT_UNFINISHED DRAFT_FILE ".unfinished"
 
 /**
- * The device that is always full, and a text larger than a stream's buffer.
+ * A path that leads to something else than a file, and its unfinished name.
  */
-#define FULL_DEVICE "/dev/full"
+#define OTHER_KIND DRAFT_FOLDER "/other"
+#define OTHER_UNFINISHED OTHER_KIND ".unfinished"
+
+/**
+ * How many bytes fit on a disk that is full, and the length of a text that is larger than
+ * a stream's buffer.
+ */
+#define DISK_ROOM 2
 #define LARGE_LENGTH 1000000
+
+/**
+ * How many open files of the program are looked at: more than the tests ever have.
+ */
+#define DESCRIPTOR_LIMIT 64
 
 /**
  * Permissions of a file, as ls shows them: rw-------, rw-r--r--, rw-rw-rw-, rwxr-xr-x and
@@ -54,6 +67,11 @@
 #define WRITTEN_BY_ALL (READ_BY_ALL | S_IWGRP | S_IWOTH)
 #define RUN_BY_ALL (READ_BY_ALL | S_IXUSR | S_IXGRP | S_IXOTH)
 #define READ_ONLY (S_IRUSR | S_IRGRP | S_IROTH)
+
+/**
+ * The usual umask: only the owner may write a new file.
+ */
+#define USUAL_MASK (S_IWGRP | S_IWOTH)
 
 /**
  * The most bytes of a path, and of the name of a check.
@@ -182,8 +200,7 @@ static int is_delete_refused(const char *path, int expected_error) {
  *   1 when it is; otherwise 0.
  */
 static int is_as_before(const char *earlier_text) {
-  // A link to a full device can't be opened for reading everywhere, but it can be deleted.
-  if (remove(DRAFT_UNFINISHED) == 0) {
+  if (file_exists(DRAFT_UNFINISHED)) {
     return 0;
   }
   return (earlier_text == NULL) ? !file_exists(DRAFT_FILE) : file_holds(DRAFT_FILE, earlier_text);
@@ -444,11 +461,35 @@ static int check_no_locks(void) {
   int failure_count = unit_test_report(START, is_right, "a drive that has no locks is no obstacle");
   fail_call(CALL_FLOCK, 1, EIO);
   int is_refused = is_start_refused(DRAFT_FILE, EIO);
-  failure_count += unit_test_report(START, is_refused, "a lock that fails for another reason");
+  return failure_count + unit_test_report(START, is_refused, "a lock that fails for another reason");
+}
+
+/**
+ * Count a call.
+ *
+ * @param void *context
+ *   The number of calls, an int.
+ */
+static void count_call(void *context) {
+  int *count = context;
+  (*count)++;
+}
+
+/**
+ * Start a draft when the system can't say whether its file is still there. The file is closed
+ * once: a second time, the number can belong to a file that another thread has just opened.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_unknown_place_at_the_start(void) {
+  int close_count = 0;
+  run_before_call(CALL_CLOSE, count_call, &close_count);
   fail_call(CALL_FSTAT, 1, EIO);
-  is_refused = is_start_refused(DRAFT_FILE, EIO);
-  (void)remove(DRAFT_UNFINISHED);
-  return failure_count + unit_test_report(START, is_refused, "when the system can't say where the path leads");
+  int is_refused = is_start_refused(DRAFT_FILE, EIO);
+  run_before_call(CALL_CLOSE, NULL, NULL);
+  int delete_status = file_delete_draft(DRAFT_FILE);
+  return unit_test_report(START, is_refused && close_count == 1 && delete_status == 0, "when the system can't say where the path leads");
 }
 
 /**
@@ -478,6 +519,13 @@ struct permission_case {
   int left;
 
   /**
+   * The umask of the program.
+   *
+   * @var mode_t mask.
+   */
+  mode_t mask;
+
+  /**
    * Those that the new file has to have, before its first byte and at the end.
    *
    * @var int expected.
@@ -486,16 +534,18 @@ struct permission_case {
 };
 
 /**
- * The permissions, with a umask of 022.
+ * The permissions.
  */
 static const struct permission_case permission_cases[] = {
-  {"a new file", -1, -1, READ_BY_ALL},
-  {"a file for its owner alone", OWNER_ONLY, -1, OWNER_ONLY},
-  {"a file for its owner alone, after a killed program", OWNER_ONLY, READ_BY_ALL, OWNER_ONLY},
-  {"a file that everybody may write", WRITTEN_BY_ALL, -1, WRITTEN_BY_ALL},
-  {"a file that everybody may run", RUN_BY_ALL, -1, RUN_BY_ALL},
-  {"a file that nobody may write", READ_ONLY, -1, READ_ONLY},
-  {"the same as those of a new file", READ_BY_ALL, -1, READ_BY_ALL},
+  {"a new file", -1, -1, USUAL_MASK, READ_BY_ALL},
+  {"a new file, when the umask allows all", -1, -1, 0, WRITTEN_BY_ALL},
+  {"a file for its owner alone", OWNER_ONLY, -1, USUAL_MASK, OWNER_ONLY},
+  {"a file for its owner alone, after a killed program", OWNER_ONLY, READ_BY_ALL, USUAL_MASK, OWNER_ONLY},
+  {"a file that everybody may write", WRITTEN_BY_ALL, -1, USUAL_MASK, WRITTEN_BY_ALL},
+  {"a file that everybody may run", RUN_BY_ALL, -1, USUAL_MASK, RUN_BY_ALL},
+  {"a file that runs with the rights of its owner", S_ISUID | RUN_BY_ALL, READ_BY_ALL, USUAL_MASK, RUN_BY_ALL},
+  {"a file that nobody may write", READ_ONLY, -1, USUAL_MASK, READ_ONLY},
+  {"the same as those of a new file", READ_BY_ALL, -1, USUAL_MASK, READ_BY_ALL},
 };
 
 /**
@@ -531,7 +581,9 @@ static int prepare_permissions(const char *path, int permissions) {
  */
 static int check_permission_case(const struct permission_case *test) {
   int prepare_status = prepare_permissions(DRAFT_FILE, test->earlier) + prepare_permissions(DRAFT_UNFINISHED, test->left);
+  mode_t earlier_mask = umask(test->mask);
   struct file_draft *draft = file_draft_start(DRAFT_FILE);
+  (void)umask(earlier_mask); // It gives the mask back, and can't fail.
   int first_permissions = file_permissions(DRAFT_UNFINISHED);
   int write_status = write_text(draft, "secret\n");
   int status = file_draft_finish(draft, FILE_NOT_SYNCED);
@@ -549,12 +601,10 @@ static int check_permission_case(const struct permission_case *test) {
  *   The number of failures.
  */
 static int check_permissions(void) {
-  mode_t earlier_mask = umask(S_IWGRP | S_IWOTH);
   int failure_count = 0;
   for (size_t i = 0; i < sizeof(permission_cases) / sizeof(permission_cases[0]); i++) {
     failure_count += check_permission_case(&permission_cases[i]);
   }
-  (void)umask(earlier_mask);
   return failure_count;
 }
 
@@ -635,7 +685,6 @@ static const struct start_failure start_failures[] = {
   {"when nothing can be asked about the file", CALL_FSTAT, 2, EIO},
   {"when the file can't be emptied", CALL_FTRUNCATE, 1, EIO},
   {"when the permissions can't be changed", CALL_FCHMOD, 1, EPERM},
-  {"when no more file can be open", CALL_DUP, 1, EMFILE},
   {"when there is no memory for the stream", CALL_FDOPEN, 1, ENOMEM},
 };
 
@@ -657,6 +706,34 @@ static int check_start_failures(void) {
     failure_count += unit_test_report(START, is_right, test->name);
   }
   return failure_count;
+}
+
+/**
+ * Let the program open no more files.
+ *
+ * @param void *context
+ *   Receives 0 on success, in an int.
+ */
+static void forbid_files(void *context) {
+  int *status = context;
+  *status = forbid_new_files();
+}
+
+/**
+ * Start a draft when only one more file can be open: the stream needs a second one.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_too_many_files(void) {
+  int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n");
+  int limit_status = 1;
+  run_before_call(CALL_FTRUNCATE, forbid_files, &limit_status);
+  int is_refused = is_start_refused(DRAFT_FILE, EMFILE);
+  run_before_call(CALL_FTRUNCATE, NULL, NULL);
+  limit_status += allow_new_files();
+  int is_right = is_refused && is_as_before("the earlier text\n");
+  return unit_test_report(START, prepare_status + limit_status == 0 && is_right, "when no more file can be open");
 }
 
 /**
@@ -730,6 +807,60 @@ static int check_refused_paths(void) {
 }
 
 /**
+ * Start a draft where something stands that is no file. It has to stay, and nothing may be
+ * left beside it.
+ *
+ * @param int prepare_status
+ *   0 when it is there.
+ * @param int expected_error
+ *   What errno has to be.
+ * @param const char *name
+ *   The name of the check.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_other_kind(int prepare_status, int expected_error, const char *name) {
+  int is_refused = is_start_refused(OTHER_KIND, expected_error);
+  int is_left = file_exists(OTHER_UNFINISHED);
+  int remove_status = remove(OTHER_KIND);
+  return unit_test_report(START, prepare_status + remove_status == 0 && is_refused && is_left == 0, name);
+}
+
+/**
+ * Start drafts in place of a folder, a pipe and a device.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_other_kinds(void) {
+  int status = file_create_folder(OTHER_KIND);
+  int failure_count = check_other_kind(status, EISDIR, "a folder in the file's place");
+  status = mkfifo(OTHER_KIND, OWNER_ONLY);
+  failure_count += check_other_kind(status, EINVAL, "a pipe in the file's place");
+  status = symlink("/dev/null", OTHER_KIND);
+  return failure_count + check_other_kind(status, EINVAL, "a link to a device in the file's place");
+}
+
+/**
+ * Start a draft whose unfinished name is a link to a file that somebody still needs.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_unfinished_link(void) {
+  const char *needed_path = DRAFT_FOLDER "/needed.txt";
+  int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n") + file_prepare(needed_path, "a good text\n") + symlink("needed.txt", DRAFT_UNFINISHED);
+  int is_refused = is_start_refused(DRAFT_FILE, ELOOP);
+  int is_right = is_refused && file_holds(needed_path, "a good text\n");
+  int failure_count = unit_test_report(START, prepare_status == 0 && is_right, "a link in place of the unfinished file isn't followed");
+  int status = file_delete_draft(DRAFT_FILE);
+  is_right = file_holds(needed_path, "a good text\n") && is_as_before("the earlier text\n");
+  status += remove(needed_path);
+  return failure_count + unit_test_report(DELETE, status == 0 && is_right, "it deletes the link, and not the file behind it");
+}
+
+/**
  * Call every function that needs a draft without one.
  *
  * @return int
@@ -800,29 +931,45 @@ static void delete_unfinished_file(void *context) {
 }
 
 /**
- * Let a draft fail, while somebody deletes its unfinished file as well. The reason is that
+ * Let the start of a draft fail, while somebody deletes its unfinished file as well. The reason is that
  * of the first failure, and not that the file is gone.
  *
  * @return int
  *   The number of failures.
  */
-static int check_two_failures(void) {
+static int check_two_failures_at_the_start(void) {
   int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n");
   run_before_call(CALL_FTRUNCATE, delete_unfinished_file, NULL);
   fail_call(CALL_FTRUNCATE, 1, EIO);
   int is_refused = is_start_refused(DRAFT_FILE, EIO);
   run_before_call(CALL_FTRUNCATE, NULL, NULL);
   int is_right = is_as_before("the earlier text\n");
-  int failure_count = unit_test_report(START, prepare_status == 0 && is_refused && is_right, "a file that can't be emptied, and is deleted as well");
+  return unit_test_report(START, prepare_status == 0 && is_refused && is_right, "a file that can't be emptied, and is deleted as well");
+}
+
+/**
+ * Let the finish of a draft fail, while somebody deletes its unfinished file as well.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_two_failures_at_the_end(void) {
+  int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n");
   struct file_draft *draft = start_with_text("the new text\n");
   FILE *stream = file_draft_stream(draft);
 
   // The stream only writes, so this call fails, and leaves the same mark as a write.
   int character = (stream != NULL) ? fgetc(stream) : 0;
   delete_unfinished_file(NULL);
-  is_refused = is_finish_refused(draft, FILE_NOT_SYNCED, EIO);
-  is_right = is_as_before("the earlier text\n");
-  return failure_count + unit_test_report(FINISH, character == EOF && is_refused && is_right, "a write that failed, and a file that is deleted as well");
+  int is_refused = is_finish_refused(draft, FILE_NOT_SYNCED, EIO);
+  int is_right = character == EOF && is_refused && is_as_before("the earlier text\n");
+  int failure_count = unit_test_report(FINISH, prepare_status == 0 && is_right, "a write that failed, and a file that is deleted as well");
+  draft = start_with_text("the new text\n");
+  delete_unfinished_file(NULL);
+  fail_call(CALL_FCLOSE, 1, EDQUOT);
+  is_refused = is_finish_refused(draft, FILE_NOT_SYNCED, EDQUOT);
+  is_right = is_refused && is_as_before("the earlier text\n");
+  return failure_count + unit_test_report(FINISH, is_right, "a closing that failed, and a file that is deleted as well");
 }
 
 /**
@@ -856,6 +1003,8 @@ static int check_abandoned_late(void) {
 static int is_closed_folder_noticed(mode_t permissions) {
   struct file_draft *draft = start_with_text("the text\n");
   int status = chmod(DRAFT_FOLDER, permissions);
+  // The closing comes after it, and its reason doesn't count.
+  fail_call(CALL_FCLOSE, 1, EIO);
   int is_refused = is_abandon_refused(draft, EACCES);
   status += chmod(DRAFT_FOLDER, S_IRWXU);
   int is_there = file_holds(DRAFT_UNFINISHED, "the text\n");
@@ -942,16 +1091,16 @@ static int check_unknown_place(void) {
 }
 
 /**
- * Finish a draft whose place is taken by a folder.
+ * Finish a draft whose place was taken by a folder in the meantime.
  *
  * @return int
  *   The number of failures.
  */
 static int check_folder_in_the_way(void) {
   const char *folder = DRAFT_FOLDER "/folder";
-  int folder_status = file_create_folder(folder);
   struct file_draft *draft = file_draft_start(folder);
   int write_status = write_text(draft, "the text\n");
+  int folder_status = file_create_folder(folder);
   int is_refused = is_finish_refused(draft, FILE_SYNCED, EISDIR);
   int is_right = folder_status + write_status == 0 && is_refused && file_holds(DRAFT_FOLDER "/folder.unfinished", "the text\n");
   int failure_count = unit_test_report(FINISH, is_right, "a folder in the way: the unfinished file stays");
@@ -964,27 +1113,28 @@ static int check_folder_in_the_way(void) {
  * Finish a draft on a disk that is full.
  *
  * @param const char *text
- *   The text.
+ *   The text of the draft.
  * @param int is_written
- *   1 when the write goes well, because the text waits in the stream; otherwise 0.
+ *   Whether the stream takes the text, because it still fits its buffer.
  * @param const char *name
- *   What is checked.
+ *   The name of the check.
  *
  * @return int
  *   The number of failures.
  */
 static int check_full_disk_with(const char *text, int is_written, const char *name) {
-  int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n") + symlink(FULL_DEVICE, DRAFT_UNFINISHED);
+  int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n");
   struct file_draft *draft = file_draft_start(DRAFT_FILE);
   FILE *stream = file_draft_stream(draft);
+  int limit_status = limit_file_size(DISK_ROOM);
   int write_status = (stream != NULL) ? fputs(text, stream) : 0;
   int is_as_expected = (write_status != EOF) == is_written;
 
   // The reason of a write that failed is long gone from errno: is_finish_refused() clears it.
-  int is_refused = is_finish_refused(draft, FILE_SYNCED, ENOSPC);
-  int is_left_alone = is_as_before("the earlier text\n");
-  int is_right = is_as_expected && is_refused && is_left_alone;
-  return unit_test_report(FINISH, prepare_status == 0 && is_right, name);
+  int is_refused = is_finish_refused(draft, FILE_SYNCED, EFBIG);
+  limit_status += lift_file_limit();
+  int is_right = is_as_expected && is_refused && is_as_before("the earlier text\n");
+  return unit_test_report(FINISH, prepare_status + limit_status == 0 && is_right, name);
 }
 
 /**
@@ -994,15 +1144,21 @@ static int check_full_disk_with(const char *text, int is_written, const char *na
  *   The number of failures.
  */
 static int check_unbuffered_full_disk(void) {
-  int link_status = symlink(FULL_DEVICE, DRAFT_UNFINISHED);
   struct file_draft *draft = file_draft_start(DRAFT_FILE);
   FILE *stream = file_draft_stream(draft);
   int buffer_status = (stream != NULL) ? setvbuf(stream, NULL, _IONBF, 0) : 1;
+  int limit_status = limit_file_size(DISK_ROOM);
   int write_status = (stream != NULL) ? fputs("text", stream) : 0;
-  int is_refused = is_finish_refused(draft, FILE_NOT_SYNCED, ENOSPC);
-  int is_right = link_status + buffer_status == 0 && write_status == EOF && is_refused;
+  int is_refused = is_finish_refused(draft, FILE_NOT_SYNCED, EFBIG);
+  limit_status += lift_file_limit();
+  int is_right = buffer_status + limit_status == 0 && write_status == EOF && is_refused;
   return unit_test_report(FINISH, is_right, "a full disk, with a stream that has no buffer");
 }
+
+/**
+ * A text that is larger than the buffer of a stream.
+ */
+static char large_text[LARGE_LENGTH + 1];
 
 /**
  * Finish drafts on a disk that is full: with a short text and with a long one.
@@ -1011,14 +1167,62 @@ static int check_unbuffered_full_disk(void) {
  *   The number of failures.
  */
 static int check_full_disk(void) {
-  if (!file_exists(FULL_DEVICE)) {
-    return unit_test_report(FINISH, 1, "a check is skipped, because there is no " FULL_DEVICE);
-  }
-  static char large_text[LARGE_LENGTH + 1];
-  memset(large_text, 'x', LARGE_LENGTH);
   int failure_count = check_full_disk_with("text", 1, "a full disk, which shows at the end");
   failure_count += check_full_disk_with(large_text, 0, "a full disk, which showed at a write long before");
   return failure_count + check_unbuffered_full_disk();
+}
+
+/**
+ * Write a text at the start of a draft.
+ *
+ * @param struct file_draft *draft
+ *   The draft, or NULL when it could not be started.
+ * @param const char *text
+ *   The text.
+ *
+ * @return int
+ *   0 when it stands there; otherwise 1.
+ */
+static int write_at_start(struct file_draft *draft, const char *text) {
+  FILE *stream = file_draft_stream(draft);
+  if (stream == NULL || fseek(stream, 0, SEEK_SET) != 0) {
+    return 1;
+  }
+  return write_text(draft, text);
+}
+
+/**
+ * Go back in a draft with fseek(), as a program does that writes the number of rows into the
+ * first line at the end.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_going_back(void) {
+  struct file_draft *draft = start_with_text("?? rows\none\ntwo\n");
+  int write_status = write_at_start(draft, "02");
+  int status = file_draft_finish(draft, FILE_NOT_SYNCED);
+  int is_right = write_status + status == 0 && file_holds(DRAFT_FILE, "02 rows\none\ntwo\n");
+  return unit_test_report(FINISH, is_right, "a program goes back, and writes at the start");
+}
+
+/**
+ * Go back with fseek() after a write that failed, when the disk has room again.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_going_back_after_a_failure(void) {
+  int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n");
+  struct file_draft *draft = file_draft_start(DRAFT_FILE);
+  int limit_status = limit_file_size(DISK_ROOM);
+  int lost_status = write_text(draft, large_text);
+  limit_status += lift_file_limit();
+  int write_status = write_at_start(draft, "02");
+  int is_refused = is_finish_refused(draft, FILE_NOT_SYNCED, EIO);
+  int is_right = lost_status == 1 && write_status == 0 && is_refused;
+  int is_left_alone = is_as_before("the earlier text\n");
+  return unit_test_report(FINISH, prepare_status + limit_status == 0 && is_right && is_left_alone, "a write that failed counts after fseek() too");
 }
 
 /**
@@ -1040,6 +1244,22 @@ static int check_write_after_a_failure(void) {
   int is_right = character == EOF && write_status == 0 && is_refused;
   int is_left_alone = is_as_before("the earlier text\n");
   return unit_test_report(FINISH, prepare_status == 0 && is_right && is_left_alone, "a later write that goes well doesn't repair the file");
+}
+
+/**
+ * Finish a draft that can't get its name. The earlier file must not be gone by then.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_failed_name(void) {
+  int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n");
+  struct file_draft *draft = start_with_text("the text\n");
+  fail_call(CALL_RENAME, 1, EIO);
+  int is_refused = is_finish_refused(draft, FILE_NOT_SYNCED, EIO);
+  int is_right = file_holds(DRAFT_FILE, "the earlier text\n") && file_holds(DRAFT_UNFINISHED, "the text\n");
+  int status = file_delete_draft(DRAFT_FILE);
+  return unit_test_report(FINISH, prepare_status + status == 0 && is_refused && is_right, "without its name, both files stay");
 }
 
 /**
@@ -1123,6 +1343,65 @@ static int check_killed_program(void) {
 }
 
 /**
+ * Do nothing: the second program only shares what is open in the first one.
+ *
+ * @return int
+ *   0.
+ */
+static int do_nothing(void) {
+  return 0;
+}
+
+/**
+ * Finish a draft while a child of fork() still shares its lock.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_shared_lock(void) {
+  struct file_draft *draft = start_with_text("the text\n");
+  pid_t program = start_second_program(do_nothing);
+  int status = file_draft_finish(draft, FILE_NOT_SYNCED);
+  FILE *stream = file_update(DRAFT_FILE);
+  status += file_lock(stream);
+  status += file_close(stream);
+  int is_killed = kill_second_program(program);
+  return unit_test_report(FINISH, status == 0 && is_killed, "the finished file isn't locked, also when a child of fork() is there");
+}
+
+/**
+ * Count the open files that a program would get when this one starts it.
+ *
+ * @return int
+ *   How many there are.
+ */
+static int count_inherited_files(void) {
+  int count = 0;
+  for (int i = 0; i < DESCRIPTOR_LIMIT; i++) {
+    int flags = fcntl(i, F_GETFD);
+    if (flags != -1 && (flags & FD_CLOEXEC) == 0) {
+      count++;
+    }
+  }
+  return count;
+}
+
+/**
+ * Look at what a program gets that is started in the middle of a draft: with the file, it
+ * would keep the lock when this program is killed.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_started_program(void) {
+  int earlier_count = count_inherited_files();
+  struct file_draft *draft = start_with_text("the text\n");
+  int count = count_inherited_files();
+  int status = file_draft_abandon(draft);
+  return unit_test_report(START, draft != NULL && status == 0 && count == earlier_count, "a program that this one starts doesn't get the file");
+}
+
+/**
  * Start a draft over a read-only file that a killed program has left.
  *
  * @return int
@@ -1152,15 +1431,20 @@ static int (*const checks[])(void) = {
   check_file_that_never_stays,
   check_lock_until_the_name,
   check_no_locks,
+  check_unknown_place_at_the_start,
   check_permissions,
   check_first_permissions,
   check_unknown_permissions,
   check_start_failures,
+  check_too_many_files,
   check_refused_paths,
+  check_other_kinds,
+  check_unfinished_link,
   check_no_draft,
   check_delete,
   check_deleted_draft,
-  check_two_failures,
+  check_two_failures_at_the_start,
+  check_two_failures_at_the_end,
   check_abandoned_late,
   check_abandon_failure,
   check_sync,
@@ -1168,15 +1452,21 @@ static int (*const checks[])(void) = {
   check_unknown_place,
   check_folder_in_the_way,
   check_full_disk,
+  check_going_back,
+  check_going_back_after_a_failure,
+  check_failed_name,
   check_write_after_a_failure,
   check_long_names,
   check_long_path,
   check_killed_program,
+  check_shared_lock,
+  check_started_program,
   check_left_read_only,
 };
 
 /** {@inheritdoc} */
 int run_file_draft_unit_tests(void) {
+  memset(large_text, 'x', LARGE_LENGTH);
   int folder_status = file_create_folder(DRAFT_FOLDER);
   int failure_count = unit_test_report("file_create_folder()", folder_status == 0, "the folder for the tests is there");
   for (size_t i = 0; i < sizeof(checks) / sizeof(checks[0]); i++) {

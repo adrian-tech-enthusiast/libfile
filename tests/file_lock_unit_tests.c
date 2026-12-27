@@ -276,7 +276,8 @@ static void plan_answer(void *context) {
 }
 
 /**
- * Lock the file while the system gives one of the answers.
+ * Lock the file while the system gives one of the answers, and try it with a second stream. A
+ * lock that more than one stream can have would be given to that one too.
  *
  * @param const struct system_answer *answer
  *   The answer.
@@ -292,9 +293,14 @@ static int check_system_answer(const struct system_answer *answer) {
   errno = 0;
   int status = file_lock(stream);
   int is_right = (answer->expected_error == 0) ? (status == 0) : has_failed_with(status == 1, answer->expected_error);
+  is_right = is_right && plan.call_count == answer->signal_count + 1;
+  FILE *other_stream = file_update(LOCKED_FILE);
+  plan.call_count = 0;
+  int second_status = file_lock(other_stream);
   run_before_call(CALL_FLOCK, NULL, NULL);
-  (void)file_close(stream);
-  return unit_test_report(LOCK, is_right && plan.call_count == answer->signal_count + 1, answer->name);
+  int close_status = file_close(other_stream);
+  close_status += file_close(stream);
+  return unit_test_report(LOCK, is_right && second_status == 1 && close_status == 0, answer->name);
 }
 
 /** {@inheritdoc} */

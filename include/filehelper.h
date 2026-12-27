@@ -89,6 +89,12 @@ char *file_get_contents(const char *path);
  * The contents end with a zero byte that isn't counted, so a text can be used as
  * a string. Zero bytes inside the file are kept.
  *
+ * There is no limit: a path such as /dev/zero, which has no end, takes all the memory. For
+ * a file that somebody else chooses, file_read_line() has one.
+ *
+ * A signal ends the reading of a pipe, with EINTR in errno, when the program has a handler
+ * for it that was installed without SA_RESTART. So a program can stop at Ctrl+C.
+ *
  * @param const char *path
  *   The path of the file.
  * @param size_t *length_out
@@ -127,7 +133,7 @@ char *file_resolve_path(const char *base_file, const char *path);
  * Exactly one slash stands between the two, also when the folder ends in one or
  * the name begins with one: "results" and "table.csv" are "results/table.csv",
  * and so are "results/" and "table.csv". An empty folder is the current one, and
- * the result is the name. The path can have any length.
+ * the result is the name without the slashes at its start. The path can have any length.
  *
  * @param const char *folder
  *   The path of the folder.
@@ -262,9 +268,9 @@ FILE *file_overwrite(const char *path);
  * What is written takes the place of the bytes that stand there, and makes the file
  * longer where it goes on after its end. The file can't become shorter this way.
  *
- * C asks for a call between reading and writing on one stream: fseek() or rewind()
- * before a write that follows a read, and one of them or fflush() before a read that
- * follows a write.
+ * C asks for a call between reading and writing on one stream: fseek() before a write that
+ * follows a read, and fseek() or fflush() before a read that follows a write. rewind() isn't
+ * for it, see file_close().
  *
  * @param const char *path
  *   The path of the file.
@@ -282,6 +288,10 @@ FILE *file_update(const char *path);
  * What was written may arrive only now, so a full disk can show here for the first
  * time. A read or a write that failed earlier counts too. So a program can write as
  * often as it likes, and look once, at the end.
+ *
+ * The stream remembers that a call has failed, and rewind() and clearerr() make it forget:
+ * the file can have a part only then, and this function returns 0. fseek() goes back too,
+ * and keeps it.
  *
  * @param FILE *stream
  *   The stream. It is closed in every case, also after a failure, and must not be
@@ -306,8 +316,10 @@ int file_close(FILE *stream);
  * the same path while it was open.
  *
  * The lock ends when the stream is closed, and when the program ends or is killed, so
- * nobody has to delete it. A child that fork() makes shares it: then it ends when the
- * last of them has closed the stream or is gone.
+ * nobody has to delete it. A child that fork() makes shares it, also when it runs another
+ * program: then the lock ends when the last of them has closed the stream or is gone.
+ *
+ * A signal doesn't end the call: it asks for the lock again.
  *
  * It needs flock(), which isn't part of POSIX. Linux, macOS and the BSDs have it.
  *
@@ -335,6 +347,11 @@ int file_lock(FILE *stream);
  * a line. The call doesn't look for the line break itself, because an endless stream may
  * have none.
  *
+ * A stream on which a read or a write has failed gives no line any more. clearerr() is the
+ * program's word that it may go on, and the next line can be the second half of one then.
+ * That holds for a signal too: it ends the reading of a pipe with EINTR when the program has
+ * a handler for it that was installed without SA_RESTART.
+ *
  * @param FILE *stream
  *   The stream, such as one of file_open().
  * @param size_t max_length
@@ -350,8 +367,8 @@ int file_lock(FILE *stream);
  * @return enum file_line_status
  *   FILE_LINE for a line, and FILE_END when there is none left. FILE_FAILURE when a
  *   pointer is NULL, the stream can't be read, the memory is missing, or the line is
- *   longer than max_length; errno is EMSGSIZE then. It is EIO when the stream is at
- *   its end, but an earlier read or write on it had failed and the reason is gone.
+ *   longer than max_length; errno is EMSGSIZE then. It is EIO when an earlier read or write
+ *   on the stream had failed, because the reason is gone.
  */
 enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out);
 
@@ -417,6 +434,15 @@ int file_cut(FILE *stream, size_t length);
  *   byte. When the system can't say which ones it has, no draft is started. Its owner and
  *   its group are not kept. Without an earlier file, a new file has the permissions of every
  *   new file of the program, and what a killed program has left keeps the ones that it has.
+ * - **An earlier file is replaced, and not written.** So it doesn't matter that nobody may
+ *   write it: the rights of its folder count. And a second name of it, as link() gives one,
+ *   keeps the earlier contents.
+ * - **Only a file can be replaced.** For a path that leads to a folder, a pipe or a device,
+ *   no draft is started, and nothing is created. file_overwrite() writes to a pipe or a
+ *   device directly.
+ * - **A program that this one starts** doesn't get the unfinished file and its lock. A child
+ *   of fork() shares them: when this program is killed, the path is free after the child has
+ *   ended too.
  *
  * It needs a POSIX system, and flock(), as file_lock() does.
  *
@@ -425,9 +451,11 @@ int file_cut(FILE *stream, size_t length);
  *
  * @return struct file_draft*
  *   The draft. NULL with the reason in errno: EWOULDBLOCK while another draft has this
- *   path, or what the system said, such as ENAMETOOLONG for a name that is too long with
- *   the ending. EACCES can mean that a killed program has left an unfinished file which
- *   may only be read, as the earlier file; file_delete_draft() takes it away.
+ *   path, EISDIR for a folder, EINVAL for a pipe or a device, or what the system said, such
+ *   as ENAMETOOLONG for a name that is too long with the ending. EACCES can mean that
+ *   a killed program has left an unfinished file which may only be read, as the earlier
+ *   file, and ELOOP that the unfinished name is a symbolic link, which isn't followed;
+ *   file_delete_draft() takes both away.
  */
 struct file_draft *file_draft_start(const char *path);
 
@@ -435,6 +463,9 @@ struct file_draft *file_draft_start(const char *path);
  * Give the stream of a draft, to write to it.
  *
  * It belongs to the draft, which closes it: file_close() and fclose() are not for it.
+ *
+ * To write at an earlier place, go back with fseek(). rewind() and clearerr() make the
+ * stream forget a write that failed, and then a file with a part only gets the name.
  *
  * @param struct file_draft *draft
  *   The draft.
@@ -449,7 +480,8 @@ FILE *file_draft_stream(struct file_draft *draft);
  *
  * It looks at every write that came before. When one failed, the file isn't complete,
  * also when a later one went well: it is deleted, and an earlier file stays as it was.
- * So a program can write as often as it likes, and look once, here.
+ * So a program can write as often as it likes, and look once, here. After rewind() or
+ * clearerr() on the stream, nobody can see any more that a write had failed before.
  *
  * The file is a new one. It takes the place of a symbolic link, and not that of the file
  * behind it.

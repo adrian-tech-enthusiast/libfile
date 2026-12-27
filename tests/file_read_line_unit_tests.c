@@ -373,13 +373,13 @@ static int check_failure_in_a_line(void) {
   failure_count += unit_test_report(READ_LINE, is_right, "a read that fails in a line gives no half line");
   ssize_t written_length = write(writing_end, "three\n", 6);
   (void)close(writing_end);
-  is_right = is_next_line(stream, "three\n", 6);
-  failure_count += unit_test_report(READ_LINE, written_length == 6 && is_right, "a line after the failure");
-  // The stream remembers its failure, so its end isn't a good one.
   is_right = gives_no_line(stream, SIZE_MAX, FILE_FAILURE, EIO);
-  failure_count += unit_test_report(READ_LINE, is_right, "the end after an earlier failure");
+  failure_count += unit_test_report(READ_LINE, written_length == 6 && is_right, "the second half of a line isn't given as a line");
+  clearerr(stream);
+  is_right = is_next_line(stream, "three\n", 6) && gives_no_line(stream, SIZE_MAX, FILE_END, 0);
+  failure_count += unit_test_report(READ_LINE, is_right, "after clearerr(), it goes on up to the end");
   int status = file_close(stream);
-  return failure_count + unit_test_report("file_close()", status == 1, "it reports the earlier failure too");
+  return failure_count + unit_test_report("file_close()", status == 0, "after clearerr(), the failure is forgotten");
 }
 
 /**
