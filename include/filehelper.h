@@ -1,3 +1,20 @@
+/**
+ * @file filehelper.h
+ * @brief Read and write files, lock them, and work with folders and paths.
+ *
+ * What holds for all functions:
+ *
+ * - **Every block that they give comes from liballocator.** The caller gives it back
+ *   with allocator_free(), and never with free().
+ * - **The library prints nothing.** A function that fails says why in errno, and
+ *   file_error_text() makes a text of it. Three answers are no failure, and leave errno
+ *   alone: a 0 of file_has_extension(), a 1 of file_error_text(), and a 0 of
+ *   file_is_at() when the path leads to another file.
+ * - **The reason** is EINVAL for a pointer that is NULL, and ENOMEM when the memory is
+ *   missing. Otherwise it is what the system said, such as ENOENT for a file that isn't
+ *   there, and for an empty path.
+ */
+
 #ifndef FILEHELPER_H
 #define FILEHELPER_H
 
@@ -5,28 +22,28 @@
 #include <stdio.h>
 
 /**
- * What holds for all functions:
- *
- * - Every block that they give comes from liballocator. The caller gives it back
- *   with allocator_free(), and never with free().
- * - The library prints nothing. A function that fails says why in errno, and
- *   file_error_text() makes a text of it.
- * - The reason is EINVAL for a pointer that is NULL, and ENOMEM when the memory is
- *   missing. Otherwise it is what the system said, such as ENOENT for a file that
- *   isn't there.
+ * Whether to wait until a file is on the disk.
  */
+enum file_sync {
+
+  /**
+   * Don't wait. The system writes the file in its own time, and a power cut before that
+   * can leave an empty file or a part of it.
+   */
+  FILE_NOT_SYNCED = 0,
+
+  /**
+   * Wait, before the file gets its name: a power cut then leaves the earlier file or
+   * the new one.
+   */
+  FILE_SYNCED = 1
+};
 
 /**
- * File read exit status.
+ * A file that isn't complete yet, see file_draft_start(). Its fields are for the library
+ * alone.
  */
-#define READ_FAILURE 1
-#define READ_SUCCESS 0
-
-/**
- * File write exit status.
- */
-#define WRITE_FAILURE 1
-#define WRITE_SUCCESS 0
+struct file_draft;
 
 /**
  * What file_read_line() found.
@@ -50,33 +67,30 @@ enum file_line_status {
 };
 
 /**
- * Reads entire file into a string.
+ * Read a whole file as a text.
  *
- * A NULL filepath is a failure: the function returns NULL without opening
- * any file.
+ * A text ends at its first zero byte. So a file that has one isn't a text, and is
+ * refused: strlen() and every function like it would miss what stands behind. For such a
+ * file there is file_read(), which gives the length too.
  *
- * The function gives no length. A file with a zero byte comes back whole, but
- * the string ends at its first zero byte for strlen() and every other function
- * that takes a string: the caller can't see that there is more. file_read()
- * gives the length too.
- *
- * @param const char *filepath
- *   The path to the file to read.
+ * @param const char *path
+ *   The path of the file.
  *
  * @return char*
- *   The contents, which the caller frees with allocator_free(). NULL when the
- *   path is NULL, the file can't be opened or read, or the memory is missing.
+ *   The text, which the caller frees with allocator_free(). NULL when the path is NULL,
+ *   the file can't be opened or read, or the memory is missing; errno is EILSEQ for a
+ *   file with a zero byte.
  */
-char *file_get_contents(const char *filepath);
+char *file_get_contents(const char *path);
 
 /**
- * Reads a whole file, and gives the number of its bytes.
+ * Read a whole file, and give the number of its bytes.
  *
  * The contents end with a zero byte that isn't counted, so a text can be used as
  * a string. Zero bytes inside the file are kept.
  *
  * @param const char *path
- *   The path to the file to read.
+ *   The path of the file.
  * @param size_t *length_out
  *   Receives the number of bytes in the file, on success only.
  *
@@ -87,7 +101,7 @@ char *file_get_contents(const char *filepath);
 char *file_read(const char *path, size_t *length_out);
 
 /**
- * Finds a file that another file names relative to its own folder.
+ * Find a file that another file names relative to its own folder.
  *
  * The result is the folder of base_file, one slash, and path: "names.txt" in
  * "settings/main.ini" is "settings/names.txt". An absolute path stays as it is,
@@ -108,7 +122,7 @@ char *file_read(const char *path, size_t *length_out);
 char *file_resolve_path(const char *base_file, const char *path);
 
 /**
- * Joins a folder and the name of a file in it.
+ * Join a folder and the name of a file in it.
  *
  * Exactly one slash stands between the two, also when the folder ends in one or
  * the name begins with one: "results" and "table.csv" are "results/table.csv",
@@ -127,24 +141,24 @@ char *file_resolve_path(const char *base_file, const char *path);
 char *file_join_path(const char *folder, const char *name);
 
 /**
- * Says whether a file's name ends in an extension.
+ * Tell whether a file's name ends in an extension.
  *
- * The name needs something before the extension: "a.csv" has the extension
- * ".csv", but ".csv" and "results/.csv" don't. Upper and lower case differ.
+ * The name needs something before the extension: "a.csv" has the extension ".csv", but
+ * ".csv" and "results/.csv" don't. Upper and lower case differ.
  *
  * @param const char *path
  *   The path of the file.
  * @param const char *extension
- *   The extension with its point, such as ".csv".
+ *   The extension. It begins with its point, such as ".csv", and has no slash.
  *
  * @return int
- *   1 when the name ends in the extension. 0 when it doesn't, when the extension
- *   is empty, or when a pointer is NULL.
+ *   1 when the name ends in the extension. 0 when it doesn't, when the extension has no
+ *   point at its start or has a slash, or when a pointer is NULL.
  */
 int file_has_extension(const char *path, const char *extension);
 
 /**
- * Creates a folder, and the folders above it that are missing.
+ * Create a folder, and the folders above it that are missing.
  *
  * It needs a POSIX system, such as Linux or macOS: C has no function of its own
  * for folders. A new folder gets the permissions that the program's umask allows.
@@ -161,56 +175,49 @@ int file_has_extension(const char *path, const char *extension);
 int file_create_folder(const char *path);
 
 /**
- * Write data to a file.
+ * Write a text to a file.
  *
  * It writes in place: an earlier file is emptied first, so a full disk or a stop in
  * the middle destroys it. For a file that must not get lost, there is
  * file_replace_contents().
  *
- * A NULL filepath or data is a failure: the function returns WRITE_FAILURE
- * without opening any file, so no file is created or truncated.
- *
- * @param const char *filepath
- *   The path to the file where to write the data.
- * @param const char *data
- *   The data to write to the file.
+ * @param const char *path
+ *   The path of the file. Its folder has to be there.
+ * @param const char *text
+ *   The text. An empty one gives an empty file.
  *
  * @return int
- *   WRITE_SUCCESS when the whole text is in the file. WRITE_FAILURE when a pointer
- *   is NULL, or the file can't be opened, written or closed. The file may then
- *   hold a part of the text.
+ *   0 when the whole text is in the file. 1 when a pointer is NULL, and no file is opened
+ *   then, or when the file can't be opened, written or closed. The file may then hold a
+ *   part of the text.
  */
-int file_put_contents(const char *filepath, const char *data);
+int file_put_contents(const char *path, const char *text);
 
 /**
- * Writes a whole text to a file, and keeps an earlier file when something fails.
+ * Write a text to a file, and keep an earlier file when something fails.
  *
- * It does what file_start(), a write and file_finish() do: the text goes to
- * "<path>.unfinished", and this file gets its own name only when the text is
- * complete. What the two say about the new file, about two programs that write the
- * same path, and about the POSIX system holds here too.
+ * It starts a draft, writes the text into it, and finishes it. What file_draft_start()
+ * and file_draft_finish() say about the new file, its permissions, and two programs that
+ * write the same path holds here too.
  *
  * @param const char *path
  *   The path of the file. Its folder has to be there.
  * @param const char *text
  *   The text. An empty one gives an empty file.
- * @param int sync
- *   Any non-zero value to wait until the text is on the disk, before the file gets
- *   its name: a power cut then leaves the earlier text or the new one. 0 doesn't wait.
+ * @param enum file_sync sync
+ *   Whether to wait until the text is on the disk.
  *
  * @return int
- *   0 only when the whole text is in the file. 1 otherwise, with the reason in errno:
- *   EINVAL for a text that is NULL and for a path that is NULL or empty, ENOMEM
- *   without memory, or what the system said, such as ENOSPC for a full disk. The
- *   earlier file is then as it was. When only the renaming failed, or the memory was
- *   missing after the write, the unfinished file stays, for file_discard().
+ *   0 only when the whole text is in the file. 1 otherwise, with the reason in errno, such
+ *   as ENOSPC for a full disk, and the earlier file is as it was. When only the name
+ *   could not be given, the unfinished file stays, for file_delete_draft().
  */
-int file_replace_contents(const char *path, const char *text, int sync);
+int file_replace_contents(const char *path, const char *text, enum file_sync sync);
 
 #ifndef FILEHELPER_FOR_ANALYZER // For gcc's analyzer, they stand in filehelper_analyzer.h.
 
 /**
- * Opens a file to read it.
+ * Open a file to read it.
  *
  * On Linux a folder can be opened too, and the first read of it fails with EISDIR.
  *
@@ -224,7 +231,7 @@ int file_replace_contents(const char *path, const char *text, int sync);
 FILE *file_open(const char *path);
 
 /**
- * Creates a new file to write into it. A file that is there stays as it is.
+ * Create a new file to write into it. A file that is there stays as it is.
  *
  * @param const char *path
  *   The path of the file. Its folder has to be there.
@@ -236,7 +243,7 @@ FILE *file_open(const char *path);
 FILE *file_create(const char *path);
 
 /**
- * Opens a file to write it anew. A file that is there loses its contents, and one
+ * Open a file to write it anew. A file that is there loses its contents, and one
  * that isn't there is created.
  *
  * @param const char *path
@@ -249,7 +256,7 @@ FILE *file_create(const char *path);
 FILE *file_overwrite(const char *path);
 
 /**
- * Opens a file that is there, to read it and to change it. Nothing changes until the
+ * Open a file that is there, to read it and to change it. Nothing changes until the
  * program writes.
  *
  * What is written takes the place of the bytes that stand there, and makes the file
@@ -270,7 +277,7 @@ FILE *file_overwrite(const char *path);
 FILE *file_update(const char *path);
 
 /**
- * Closes a file, and says whether all went well with it.
+ * Close a file, and tell whether all went well with it.
  *
  * What was written may arrive only now, so a full disk can show here for the first
  * time. A read or a write that failed earlier counts too. So a program can write as
@@ -288,7 +295,7 @@ FILE *file_update(const char *path);
 int file_close(FILE *stream);
 
 /**
- * Locks an open file for its stream, so that no other stream gets the lock. It doesn't
+ * Lock an open file for its stream, so that no other stream gets the lock. It doesn't
  * wait for a lock that another one has.
  *
  * The lock only keeps away those who ask for it: a program that doesn't call this
@@ -309,21 +316,24 @@ int file_close(FILE *stream);
  *   refuse the lock then, with EBADF in errno.
  *
  * @return int
- *   0 when the stream has the lock, also when it had it before. It is 0 too when the
- *   file system has no locks, as on some network drives: then two programs don't
- *   notice each other. 1 when there is no lock for the stream; errno is EWOULDBLOCK
- *   when another stream or program has it.
+ *   0 when the stream has the lock, also when it had it before. 1 when there is no lock
+ *   for the stream. errno is EWOULDBLOCK when another stream or program has it, and
+ *   ENOLCK when the system can't give one: some network drives have no locks. A program
+ *   that goes on after ENOLCK isn't noticed by another one that does the same.
  */
 int file_lock(FILE *stream);
 
 /**
- * Reads the next line of a stream, of any length up to a limit.
+ * Read the next line of a stream, of any length up to a limit.
  *
  * All lines together are the file, byte for byte: a line ends with its line break,
  * and only the last one can be without. A line break is "\n"; a "\r" before it is
  * part of the line.
  *
- * After a failure, the stream may be in the middle of a line.
+ * After a failure, the stream may be in the middle of a line. So stop there: after a
+ * line that is too long, its rest is still to come, and the next call would give it as
+ * a line. The call doesn't look for the line break itself, because an endless stream may
+ * have none.
  *
  * @param FILE *stream
  *   The stream, such as one of file_open().
@@ -331,11 +341,11 @@ int file_lock(FILE *stream);
  *   The largest number of bytes that a line may have, with its line break. It keeps
  *   a damaged file from taking all the memory. SIZE_MAX takes every line.
  * @param char **line_out
- *   Receives the line with a closing NUL, for FILE_LINE only. The caller frees it
- *   with allocator_free().
+ *   Receives the line with a closing NUL, which the caller frees with allocator_free().
+ *   It receives NULL when there is no line.
  * @param size_t *length_out
- *   Receives the number of its bytes without the closing NUL, for FILE_LINE only. A
- *   line can hold zero bytes, and strlen() stops at the first one.
+ *   Receives the number of its bytes without the closing NUL, and 0 when there is no
+ *   line. A line can hold zero bytes, and strlen() stops at the first one.
  *
  * @return enum file_line_status
  *   FILE_LINE for a line, and FILE_END when there is none left. FILE_FAILURE when a
@@ -346,7 +356,7 @@ int file_lock(FILE *stream);
 enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out);
 
 /**
- * Says whether a path still leads to the file behind an open stream.
+ * Tell whether a path still leads to the file behind an open stream.
  *
  * The lock of file_lock() belongs to the file, and not to its path, so a lock
  * alone doesn't say that the path still leads to the file that is locked:
@@ -363,15 +373,14 @@ enum file_line_status file_read_line(FILE *stream, size_t max_length, char **lin
  *   The path to ask about.
  *
  * @return int
- *   1 when the path leads to the stream's file. 0 when it leads to another
- *   file, when there is no file there, when a call below failed, or when a
- *   pointer is NULL; errno is EINVAL for a NULL pointer, and what the system
- *   said when a call below failed.
+ *   1 when the path leads to the stream's file. 0 when it leads to another file, and
+ *   errno is as it was then. Also 0, with the reason in errno, when there is no file
+ *   there, when the system can't answer, or when a pointer is NULL.
  */
 int file_is_at(FILE *stream, const char *path);
 
 /**
- * Shortens an open file to its first bytes.
+ * Shorten an open file to its first bytes.
  *
  * What the stream still holds is written out first, so the length is counted
  * against the file as it stands then. The stream goes to the new end, so the
@@ -394,88 +403,102 @@ int file_is_at(FILE *stream, const char *path);
 int file_cut(FILE *stream, size_t length);
 
 /**
- * Opens a file for writing under another name, until it is complete.
+ * Start a file that gets its name only when it is complete.
  *
- * The stream writes to "<path>.unfinished", not to path itself, so a program
- * that is killed in the middle leaves the earlier file with the same name as
- * it was. An unfinished file that is already there is emptied. Finish with
- * file_finish(), which gives the file its own name or deletes the unfinished
- * one; closing with file_close() leaves the unfinished file behind.
+ * Until then it is a draft: its stream writes to "<path>.unfinished". So a program that
+ * is killed in the middle leaves an earlier file as it was. End every draft with
+ * file_draft_finish() or file_draft_abandon().
  *
- * Two programs that write the same path at the same time write into the same
- * unfinished file. Where that can happen, take a lock on another file first.
+ * - **One draft for a path at a time.** The draft has the lock of file_lock() on the
+ *   unfinished file, and a second one is refused, in this program or in another. On a
+ *   drive that has no locks, nobody is refused, and two programs spoil each other's file.
+ * - **What a killed program has left** is emptied, and used again.
+ * - **The permissions** are those of an earlier file with this path, from before the first
+ *   byte. When the system can't say which ones it has, no draft is started. The owner and
+ *   the group are those of every new file of the program.
+ *
+ * It needs a POSIX system, and flock(), as file_lock() does.
  *
  * @param const char *path
- *   The path the file gets when it is complete. Its folder has to be there.
+ *   The path that the file gets when it is complete. Its folder has to be there.
+ *
+ * @return struct file_draft*
+ *   The draft. NULL with the reason in errno: EWOULDBLOCK while another draft has this
+ *   path, or what the system said, such as ENAMETOOLONG for a name that is too long with
+ *   the ending. EACCES can mean that a killed program has left an unfinished file which
+ *   may only be read, as the earlier file; file_delete_draft() takes it away.
+ */
+struct file_draft *file_draft_start(const char *path);
+
+/**
+ * Give the stream of a draft, to write to it.
+ *
+ * It belongs to the draft, which closes it: file_close() and fclose() are not for it.
+ *
+ * @param struct file_draft *draft
+ *   The draft.
  *
  * @return FILE*
- *   The stream at the start of the unfinished file, which the caller closes
- *   with file_finish(). NULL when nothing was opened, with the reason in
- *   errno: EINVAL for a NULL or empty path, ENOMEM without memory, or what
- *   the system said, such as ENOENT for a folder that isn't there, or
- *   ENAMETOOLONG for a name that is too long with the ending.
+ *   The stream, at the start of the file at first. NULL when the draft is NULL.
  */
-FILE *file_start(const char *path);
+FILE *file_draft_stream(struct file_draft *draft);
 
 /**
- * Closes a file that file_start() opened, and gives it its name when it is
- * complete.
+ * Give a complete file its name, in place of an earlier file.
  *
- * A complete file is flushed, synced with fsync() when sync is not 0, closed
- * and renamed onto path, replacing an earlier file with that name only when
- * the rename succeeds. Otherwise the stream is closed and the unfinished file
- * is deleted, and an earlier file stays as it was. After a write that failed,
- * the reason is what errno holds at this call, so call it before anything
- * that can change errno.
+ * It looks at every write that came before. When one failed, the file isn't complete,
+ * also when a later one went well: it is deleted, and an earlier file stays as it was.
+ * So a program can write as often as it likes, and look once, here.
  *
- * The file is a new one, so it doesn't have the permissions of an earlier one,
- * and it takes the place of a symbolic link instead of the file behind it.
+ * The file is a new one. It takes the place of a symbolic link, and not that of the file
+ * behind it.
  *
- * It needs a POSIX system: C has no function of its own that syncs a file
- * before renaming it.
- *
- * @param FILE *stream
- *   The stream, such as one of file_start(). It is closed in every case
- *   where it isn't NULL, and must not be used again.
- * @param const char *path
- *   The path of file_start(). With a NULL or empty path the stream is
- *   closed, nothing is deleted, and errno is EINVAL.
- * @param int is_complete
- *   Any non-zero value when the file is complete and gets its name. 0 when
- *   it is not, and the unfinished file is deleted.
- * @param int sync
- *   Any non-zero value to fsync() the file before the rename, so a power
- *   cut leaves the text behind the name. 0 renames without syncing.
+ * @param struct file_draft *draft
+ *   The draft. It is gone after the call, in every case, and so is its stream.
+ * @param enum file_sync sync
+ *   Whether to wait until the file is on the disk. Any other value is refused, and the
+ *   unfinished file is deleted.
  *
  * @return int
- *   0 only when the file has its name. 1 otherwise, with errno set: the first
- *   failure's reason, EIO when is_complete is 0 and the unfinished file was
- *   deleted, or EIO when an earlier write failed and its reason is gone.
- *   A rename that fails and a missing memory (ENOMEM) leave the unfinished
- *   file, for file_discard().
+ *   0 only when the file has its name. 1 otherwise, with the reason in errno: that of the
+ *   write that failed, such as ENOSPC, or EIO when it can't be found out any more; or
+ *   ENOENT when somebody has deleted the unfinished file. The unfinished file is deleted
+ *   but in one case: when all is written and only the name can't be given, it stays, so
+ *   that nothing is lost. file_delete_draft() deletes it then.
  */
-int file_finish(FILE *stream, const char *path, int is_complete, int sync);
+int file_draft_finish(struct file_draft *draft, enum file_sync sync);
 
 /**
- * Deletes the unfinished file of a path, such as one a killed program left.
+ * Give up a draft, and delete its unfinished file. An earlier file stays as it was.
  *
- * It deletes "<path>.unfinished" only, never path itself. A folder is
- * refused, as with file_delete().
- *
- * @param const char *path
- *   The path whose unfinished file is deleted.
+ * @param struct file_draft *draft
+ *   The draft. It is gone after the call, in every case, and so is its stream.
  *
  * @return int
- *   0 when the unfinished file is gone. 1 otherwise, with the reason in errno:
- *   EINVAL for a NULL or empty path, ENOMEM without memory, or what the system
- *   said, such as ENOENT for a file that isn't there.
+ *   0 when the unfinished file is gone. 1 when the draft is NULL, or when the file can't be
+ *   deleted.
  */
-int file_discard(const char *path);
+int file_draft_abandon(struct file_draft *draft);
+
+/**
+ * Delete the unfinished file that a killed program has left.
+ *
+ * It deletes "<path>.unfinished" only, and never path itself. It doesn't ask whether a
+ * draft is still writing: that one can't be finished any more then.
+ *
+ * @param const char *path
+ *   The path that the file would have got.
+ *
+ * @return int
+ *   0 when the unfinished file is gone. 1 otherwise, with the reason in errno, such as
+ *   ENOENT when there is none.
+ */
+int file_delete_draft(const char *path);
 
 #endif // FILEHELPER_FOR_ANALYZER
 
 /**
- * Deletes a file. A folder is refused, also an empty one.
+ * Delete a file. A folder is refused, also an empty one.
  *
  * It needs a POSIX system: remove(), the function of C, deletes empty folders too.
  *
@@ -489,7 +512,7 @@ int file_discard(const char *path);
 int file_delete(const char *path);
 
 /**
- * Says why a function of this library failed, as a text for a message.
+ * Say why a function of this library failed, as a text for a message.
  *
  * It is called straight after the function that failed, because it reads errno.
  * It leaves errno as it was, and needs no memory. The text is for example "No such
@@ -497,12 +520,13 @@ int file_delete(const char *path);
  * program has set, if the system knows it.
  *
  * @param const char *path
- *   The path of the file, or NULL for the reason alone.
+ *   The path of the file, or NULL for the reason alone. It may stand in text itself, and
+ *   the message takes its place then.
  * @param char *text
  *   Receives the text with its closing NUL.
  * @param size_t size
- *   The number of bytes at text. The reason comes first, so a path that is too
- *   long loses its own end.
+ *   The number of bytes at text. The reason comes first, so a path that is too long loses
+ *   its own end. The cut never stands in the middle of a letter of UTF-8.
  *
  * @return int
  *   0 when the whole text is written. 1 when it was cut off, and also when text is

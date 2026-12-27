@@ -9,19 +9,19 @@
 #include "quiet.h"
 
 /** {@inheritdoc} */
-int file_put_contents(const char *filepath, const char *data) {
-  if (filepath == NULL || data == NULL) {
+int file_put_contents(const char *path, const char *text) {
+  if (path == NULL || text == NULL) {
     errno = EINVAL;
-    return WRITE_FAILURE;
+    return 1;
   }
-  FILE *stream = fopen(filepath, "w");
+  FILE *stream = fopen(path, "w");
   if (stream == NULL) {
-    return WRITE_FAILURE;
+    return 1;
   }
-  if (fputs(data, stream) == EOF) {
+  if (fputs(text, stream) == EOF) {
     file_close_quietly(stream);
-    return WRITE_FAILURE;
+    return 1;
   }
   // The last bytes are written only now, so a full disk can show here for the first time.
-  return (fclose(stream) == 0) ? WRITE_SUCCESS : WRITE_FAILURE;
+  return (fclose(stream) == 0) ? 0 : 1;
 }

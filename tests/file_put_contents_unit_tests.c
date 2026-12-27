@@ -15,7 +15,7 @@
  * write operation.
  *
  * @return int
- *   Returns WRITE_SUCCESS if the written content matches, otherwise WRITE_FAILURE.
+ *   Returns 0 if the written content matches, otherwise 1.
  */
 static int check_writes_constant_data(void) {
   // The README's first example writes a string literal through a
@@ -23,15 +23,15 @@ static int check_writes_constant_data(void) {
   // test writes one the same way.
   const char *literal_content = "constant literal content";
   // Write the constant content to the plain text file.
-  if (file_put_contents("./tests/test-write-file.txt", literal_content) == WRITE_FAILURE) {
+  if (file_put_contents("./tests/test-write-file.txt", literal_content) == 1) {
     perror("Error writing the constant content");
-    return WRITE_FAILURE;
+    return 1;
   }
   // Read the content back to verify the write operation.
   char *literal_read_back = file_get_contents("./tests/test-write-file.txt");
   if (literal_read_back == NULL) {
     perror("Error reading the written constant content");
-    return WRITE_FAILURE;
+    return 1;
   }
   // Compare the written content with the expected content.
   const int difference = strcmp(literal_read_back, literal_content);
@@ -46,21 +46,21 @@ static int check_writes_constant_data(void) {
  * write operation.
  *
  * @return int
- *   Returns WRITE_SUCCESS if the written content matches, otherwise WRITE_FAILURE.
+ *   Returns 0 if the written content matches, otherwise 1.
  */
 static int check_writes_content(void) {
   // Define the expected file content.
   char expected_content[] = "test file content";
   // Write content to the plain text file.
-  if (file_put_contents("./tests/test-write-file.txt", expected_content) == WRITE_FAILURE) {
+  if (file_put_contents("./tests/test-write-file.txt", expected_content) == 1) {
     perror("Error writing to file");
-    return WRITE_FAILURE;
+    return 1;
   }
   // Read back the content to verify the write operation.
   char *file_content = file_get_contents("./tests/test-write-file.txt");
   if (file_content == NULL) {
     perror("Error reading file");
-    return WRITE_FAILURE;
+    return 1;
   }
   // Compare the written content with the expected content.
   const int difference = strcmp(file_content, expected_content);
@@ -75,14 +75,14 @@ static int check_writes_content(void) {
  * cannot name a file, so only the return value is checked.
  *
  * @return int
- *   Returns WRITE_SUCCESS if the write fails, otherwise WRITE_FAILURE.
+ *   Returns 0 if the write fails, otherwise 1.
  */
 static int check_fails_on_a_null_filepath(void) {
   // A NULL filepath must fail at entry, before the file is opened: NULL
   // cannot name a file, so only the return value is checked.
   const char *literal_content = "constant literal content";
   const int status = file_put_contents(NULL, literal_content);
-  return unit_test_report("file_put_contents()", status == WRITE_FAILURE, "it fails on a NULL filepath");
+  return unit_test_report("file_put_contents()", status == 1, "it fails on a NULL filepath");
 }
 
 /**
@@ -117,7 +117,7 @@ static int file_exists(const char *filepath) {
  * keeps its content.
  *
  * @return int
- *   Returns WRITE_SUCCESS if the write fails and no file is created or truncated, otherwise WRITE_FAILURE.
+ *   Returns 0 if the write fails and no file is created or truncated, otherwise 1.
  */
 static int check_fails_on_null_data(void) {
   // A NULL data pointer must fail at entry, before the file is opened: the
@@ -129,23 +129,23 @@ static int check_fails_on_null_data(void) {
   // The same call must not truncate a file that already exists: write known
   // content, fail the write with NULL data, then read the content back.
   const char *kept_content = "content that must survive";
-  if (file_put_contents(null_data_path, kept_content) != WRITE_SUCCESS) {
+  if (file_put_contents(null_data_path, kept_content) != 0) {
     perror("Error writing the content that must survive");
-    return WRITE_FAILURE;
+    return 1;
   }
   const int status_with_file = file_put_contents(null_data_path, NULL);
   char *survived_content = file_get_contents(null_data_path);
   if (survived_content == NULL) {
     perror("Error reading the content that must survive");
     remove(null_data_path);
-    return WRITE_FAILURE;
+    return 1;
   }
   const int difference = strcmp(survived_content, kept_content);
   allocator_free(survived_content);
   remove(null_data_path);
-  int failure_count = unit_test_report("file_put_contents()", status_without_file == WRITE_FAILURE && is_created == 0, "it fails on NULL data without creating the file");
-  failure_count += unit_test_report("file_put_contents()", status_with_file == WRITE_FAILURE && difference == 0, "it fails on NULL data without truncating the file");
-  return (failure_count == 0) ? WRITE_SUCCESS : WRITE_FAILURE;
+  int failure_count = unit_test_report("file_put_contents()", status_without_file == 1 && is_created == 0, "it fails on NULL data without creating the file");
+  failure_count += unit_test_report("file_put_contents()", status_with_file == 1 && difference == 0, "it fails on NULL data without truncating the file");
+  return (failure_count == 0) ? 0 : 1;
 }
 
 /**
@@ -155,7 +155,7 @@ static int check_fails_on_null_data(void) {
  * open a file under a missing directory.
  *
  * @return int
- *   Returns WRITE_SUCCESS if the write fails, otherwise WRITE_FAILURE.
+ *   Returns 0 if the write fails, otherwise 1.
  */
 static int check_fails_when_the_directory_does_not_exist(void) {
   // Writing into a directory that doesn't exist must fail: fopen cannot open
@@ -163,7 +163,7 @@ static int check_fails_when_the_directory_does_not_exist(void) {
   const char *missing_directory_path = "./tests/test-missing-directory/file.txt";
   const char *literal_content = "constant literal content";
   const int status = file_put_contents(missing_directory_path, literal_content);
-  return unit_test_report("file_put_contents()", status == WRITE_FAILURE, "it fails when the directory doesn't exist");
+  return unit_test_report("file_put_contents()", status == 1, "it fails when the directory doesn't exist");
 }
 
 /**
@@ -173,15 +173,15 @@ static int check_fails_when_the_directory_does_not_exist(void) {
  * exists where none existed and reads back as an empty string.
  *
  * @return int
- *   Returns WRITE_SUCCESS if the file is created and empty, otherwise WRITE_FAILURE.
+ *   Returns 0 if the file is created and empty, otherwise 1.
  */
 static int check_writes_an_empty_string_into_an_empty_file(void) {
   // Writing an empty string must create an empty file, not fail.
   const char *empty_content_path = "./tests/test-empty-content-file.txt";
   remove(empty_content_path);
-  if (file_put_contents(empty_content_path, "") != WRITE_SUCCESS) {
+  if (file_put_contents(empty_content_path, "") != 0) {
     perror("Error writing the empty string");
-    return WRITE_FAILURE;
+    return 1;
   }
   // The file must exist where none existed.
   if (file_exists(empty_content_path) == 0) {
@@ -192,7 +192,7 @@ static int check_writes_an_empty_string_into_an_empty_file(void) {
   if (empty_content_read_back == NULL) {
     perror("Error reading the file written with an empty string");
     remove(empty_content_path);
-    return WRITE_FAILURE;
+    return 1;
   }
   const int is_empty = (empty_content_read_back[0] == '\0');
   // Clean up the file the test created.
@@ -208,7 +208,7 @@ static int check_writes_an_empty_string_into_an_empty_file(void) {
  * trip at a size a fixed-buffer implementation would truncate.
  *
  * @return int
- *   Returns WRITE_SUCCESS if every byte comes back equal, otherwise WRITE_FAILURE.
+ *   Returns 0 if every byte comes back equal, otherwise 1.
  */
 static int check_round_trips_a_large_file(void) {
   // Writing then reading a 1 MiB file must return the same bytes: a round trip
@@ -224,23 +224,23 @@ static int check_round_trips_a_large_file(void) {
   char *large_content = allocator_allocate(large_content_size + 1, sizeof(char));
   if (large_content == NULL) {
     perror("Error allocating the large content for the test");
-    return WRITE_FAILURE;
+    return 1;
   }
   for (size_t i = 0; i < large_content_size; i++) {
     large_content[i] = (char)((i % 255) + 1);
   }
   large_content[large_content_size] = '\0';
-  if (file_put_contents(large_content_path, large_content) != WRITE_SUCCESS) {
+  if (file_put_contents(large_content_path, large_content) != 0) {
     perror("Error writing the large content");
     allocator_free(large_content);
-    return WRITE_FAILURE;
+    return 1;
   }
   char *large_content_read_back = file_get_contents(large_content_path);
   if (large_content_read_back == NULL) {
     perror("Error reading the large content back");
     allocator_free(large_content);
     remove(large_content_path);
-    return WRITE_FAILURE;
+    return 1;
   }
   // Every byte must come back equal.
   const int difference = memcmp(large_content_read_back, large_content, large_content_size);
@@ -258,10 +258,10 @@ static int check_round_trips_a_large_file(void) {
  * only at the close: on a full disk, for example. /dev/full is a device
  * where every write fails, and the write of "data" to it fails at the
  * close, because fputs only fills the stream's buffer. The call must
- * return WRITE_FAILURE.
+ * return 1.
  *
  * @return int
- *   Returns WRITE_SUCCESS if the write fails, otherwise WRITE_FAILURE.
+ *   Returns 0 if the write fails, otherwise 1.
  */
 static int check_fails_when_the_write_fails_at_close(void) {
   // Open /dev/full for writing to check that the device is there: where it
@@ -278,7 +278,7 @@ static int check_fails_when_the_write_fails_at_close(void) {
   // and the buffered data is refused when the stream flushes it at the
   // close, which file_put_contents must check.
   const int status = file_put_contents(full_device_path, "data");
-  return unit_test_report("file_put_contents()", status == WRITE_FAILURE, "it fails when the write fails at close");
+  return unit_test_report("file_put_contents()", status == 1, "it fails when the write fails at close");
 }
 
 /**
@@ -288,7 +288,7 @@ static int check_fails_when_the_write_fails_at_close(void) {
  * On /dev/full, where every write fails, that is then fputs() that fails.
  *
  * @return int
- *   Returns WRITE_SUCCESS if the write fails, otherwise WRITE_FAILURE.
+ *   Returns 0 if the write fails, otherwise 1.
  */
 static int check_fails_when_a_large_write_fails(void) {
   // Where /dev/full can't be opened, the check says so and passes.
@@ -308,39 +308,39 @@ static int check_fails_when_a_large_write_fails(void) {
   large_content[length] = '\0';
   int write_status = file_put_contents(full_device_path, large_content);
   allocator_free(large_content);
-  return unit_test_report("file_put_contents()", write_status == WRITE_FAILURE, "it fails when a large write fails");
+  return unit_test_report("file_put_contents()", write_status == 1, "it fails when a large write fails");
 }
 
 /** {@inheritdoc} */
 int run_file_put_contents_unit_tests(void) {
   // Each check covers one behaviour of file_put_contents; the first failure
   // ends the run, in the order the behaviours are checked.
-  if (check_writes_constant_data() == WRITE_FAILURE) {
-    return WRITE_FAILURE;
+  if (check_writes_constant_data() == 1) {
+    return 1;
   }
-  if (check_writes_content() == WRITE_FAILURE) {
-    return WRITE_FAILURE;
+  if (check_writes_content() == 1) {
+    return 1;
   }
-  if (check_fails_on_a_null_filepath() == WRITE_FAILURE) {
-    return WRITE_FAILURE;
+  if (check_fails_on_a_null_filepath() == 1) {
+    return 1;
   }
-  if (check_fails_on_null_data() == WRITE_FAILURE) {
-    return WRITE_FAILURE;
+  if (check_fails_on_null_data() == 1) {
+    return 1;
   }
-  if (check_fails_when_the_directory_does_not_exist() == WRITE_FAILURE) {
-    return WRITE_FAILURE;
+  if (check_fails_when_the_directory_does_not_exist() == 1) {
+    return 1;
   }
-  if (check_writes_an_empty_string_into_an_empty_file() == WRITE_FAILURE) {
-    return WRITE_FAILURE;
+  if (check_writes_an_empty_string_into_an_empty_file() == 1) {
+    return 1;
   }
-  if (check_round_trips_a_large_file() == WRITE_FAILURE) {
-    return WRITE_FAILURE;
+  if (check_round_trips_a_large_file() == 1) {
+    return 1;
   }
-  if (check_fails_when_the_write_fails_at_close() == WRITE_FAILURE) {
-    return WRITE_FAILURE;
+  if (check_fails_when_the_write_fails_at_close() == 1) {
+    return 1;
   }
-  if (check_fails_when_a_large_write_fails() == WRITE_FAILURE) {
-    return WRITE_FAILURE;
+  if (check_fails_when_a_large_write_fails() == 1) {
+    return 1;
   }
-  return WRITE_SUCCESS;
+  return 0;
 }

@@ -13,7 +13,7 @@
 #include <test.h>
 #include "../include/filehelper.h"
 #include "file_replace_contents_unit_tests.h"
-#include "finish_wrap.h"
+#include "planned_calls.h"
 
 /**
  * A folder for the tests, the file in it, and its unfinished name.
@@ -67,7 +67,7 @@ static int check_file(const char *expected, const char *name) {
  *
  * @param const char *text
  *   The text for the call, or NULL.
- * @param int sync
+ * @param enum file_sync sync
  *   Whether to sync the file.
  * @param int expected_error
  *   The reason that errno has to hold.
@@ -77,7 +77,7 @@ static int check_file(const char *expected, const char *name) {
  * @return int
  *   The number of failures.
  */
-static int check_failure(const char *text, int sync, int expected_error, const char *name) {
+static int check_failure(const char *text, enum file_sync sync, int expected_error, const char *name) {
   errno = 0;
   const int status = file_replace_contents(REPLACE_FILE, text, sync);
   const int error = errno;
@@ -96,7 +96,7 @@ static int check_texts(void) {
   int failure_count = 0;
   for (size_t i = 0; i < sizeof(texts) / sizeof(texts[0]); i++) {
     // The even ones wait for the disk, the others don't.
-    const int sync = (i % 2 == 0) ? 1 : 0;
+    const enum file_sync sync = (i % 2 == 0) ? FILE_SYNCED : FILE_NOT_SYNCED;
     const int status = file_replace_contents(REPLACE_FILE, texts[i], sync);
     const size_t length = strlen(texts[i]);
     char name[80];
@@ -142,13 +142,13 @@ struct refused_path {
 static int check_refused_calls(void) {
   static const struct refused_path calls[] = {
     {NULL, EINVAL, "without a path"},
-    {"", EINVAL, "with an empty path"},
+    {"", ENOENT, "with an empty path"},
     {REPLACE_FOLDER "/missing/file.txt", ENOENT, "in a folder that is not there"}
   };
-  int failure_count = check_failure(NULL, 1, EINVAL, "without a text");
+  int failure_count = check_failure(NULL, FILE_SYNCED, EINVAL, "without a text");
   for (size_t i = 0; i < sizeof(calls) / sizeof(calls[0]); i++) {
     errno = 0;
-    const int status = file_replace_contents(calls[i].path, "text", 1);
+    const int status = file_replace_contents(calls[i].path, "text", FILE_SYNCED);
     const int error = errno;
     failure_count += unit_test_report("file_replace_contents()", status == 1 && error == calls[i].expected_error, calls[i].name);
   }
@@ -174,10 +174,10 @@ static int check_full_disk(const char *large_text) {
   (void)file_close(stream);
   int link_status = symlink(FULL_DEVICE, REPLACE_UNFINISHED);
   int failure_count = unit_test_report("symlink()", link_status == 0, "the disk is full for a short text");
-  failure_count += check_failure("the new text\n", 1, ENOSPC, "a short text, which fails when it is flushed");
+  failure_count += check_failure("the new text\n", FILE_SYNCED, ENOSPC, "a short text, which fails when it is flushed");
   link_status = symlink(FULL_DEVICE, REPLACE_UNFINISHED);
   failure_count += unit_test_report("symlink()", link_status == 0, "the disk is full for a long text");
-  return failure_count + check_failure(large_text, 1, ENOSPC, "a long text, which fails while it is written");
+  return failure_count + check_failure(large_text, FILE_SYNCED, ENOSPC, "a long text, which fails while it is written");
 }
 
 /**
@@ -192,8 +192,8 @@ static int check_failing_disks(void) {
   int failure_count = check_full_disk(large_text);
 
   // Everything is written by then, and the unfinished file must go all the same.
-  arm_fclose_failure();
-  failure_count += check_failure(large_text, 1, EIO, "a long text, which fails when the file is closed");
+  fail_call(CALL_FCLOSE, 1, EIO);
+  failure_count += check_failure(large_text, FILE_SYNCED, EIO, "a long text, which fails when the file is closed");
   return failure_count;
 }
 
@@ -204,14 +204,17 @@ static int check_failing_disks(void) {
  *   The number of failures.
  */
 static int check_sync(void) {
-  arm_fsync_failure();
-  int failure_count = check_failure("the new text\n", 1, EIO, "when the file can't be synced");
-  int is_armed = disarm_fsync_failure();
-  failure_count += unit_test_report("file_replace_contents()", is_armed == 0, "it syncs the file when sync is 1");
-  arm_fsync_failure();
-  const int status = file_replace_contents(REPLACE_FILE, "the new text\n", 0);
-  is_armed = disarm_fsync_failure();
-  failure_count += unit_test_report("file_replace_contents()", status == 0 && is_armed == 1, "it doesn't sync the file when sync is 0");
+  fail_call(CALL_FSYNC, 1, EIO);
+  int failure_count = check_failure("the new text\n", FILE_SYNCED, EIO, "when the file can't be synced");
+  int is_left = is_failure_left(CALL_FSYNC);
+  failure_count += unit_test_report("file_replace_contents()", is_left == 0, "it syncs the file with FILE_SYNCED");
+  failure_count += check_failure("the new text\n", (enum file_sync)2, EINVAL, "with a sync that is no value of the enum");
+  failure_count += check_failure("the new text\n", (enum file_sync)-1, EINVAL, "with a sync below the enum");
+  fail_call(CALL_FSYNC, 1, EIO);
+  const int status = file_replace_contents(REPLACE_FILE, "the new text\n", FILE_NOT_SYNCED);
+  is_left = is_failure_left(CALL_FSYNC);
+  fail_call(CALL_FSYNC, 0, 0);
+  failure_count += unit_test_report("file_replace_contents()", status == 0 && is_left, "it doesn't sync the file with FILE_NOT_SYNCED");
   return failure_count + check_file("the new text\n", "without a sync");
 }
 
@@ -223,14 +226,14 @@ static int check_sync(void) {
  */
 static int check_folder_in_the_way(void) {
   errno = 0;
-  const int status = file_replace_contents(REPLACE_FOLDER, "the new text\n", 1);
+  const int status = file_replace_contents(REPLACE_FOLDER, "the new text\n", FILE_SYNCED);
   const int error = errno;
   char *contents = file_get_contents(REPLACE_FOLDER ".unfinished");
   const int is_complete = (contents != NULL && strcmp(contents, "the new text\n") == 0);
   allocator_free(contents);
-  const int discard_status = file_discard(REPLACE_FOLDER);
+  const int delete_status = file_delete_draft(REPLACE_FOLDER);
   int failure_count = unit_test_report("file_replace_contents()", status == 1 && error == EISDIR, "a folder in the file's place");
-  return failure_count + unit_test_report("file_replace_contents()", is_complete == 1 && discard_status == 0, "the unfinished file has the whole text, and can be discarded");
+  return failure_count + unit_test_report("file_replace_contents()", is_complete == 1 && delete_status == 0, "the unfinished file has the whole text, and can be deleted");
 }
 
 /** {@inheritdoc} */
@@ -241,7 +244,7 @@ int run_file_replace_contents_unit_tests(void) {
   int failure_count = unit_test_report("file_create_folder()", folder_status == 0, "the folder for the tests is there");
   failure_count += check_texts();
   const int earlier_status = file_put_contents(REPLACE_FILE, EARLIER_TEXT);
-  failure_count += unit_test_report("file_put_contents()", earlier_status == WRITE_SUCCESS, "the earlier file is there");
+  failure_count += unit_test_report("file_put_contents()", earlier_status == 0, "the earlier file is there");
   failure_count += check_refused_calls();
   failure_count += check_failing_disks();
   failure_count += check_sync();

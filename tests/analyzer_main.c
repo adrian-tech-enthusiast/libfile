@@ -87,28 +87,55 @@ static void print_lines(struct allocator_counter *counter) {
 }
 
 /**
- * Starts a file, writes into it, and finishes it complete and incomplete.
+ * Write a text into a draft.
  *
- * @return int
- *   The status of the incomplete finish, or 1 when a start failed.
+ * @param const char *text
+ *   The text.
+ *
+ * @return struct file_draft*
+ *   The draft, or NULL.
  */
-static int start_and_finish(void) {
-  FILE *stream = file_start(ANALYZER_FILE);
-  if (stream == NULL) {
-    return 1;
+static struct file_draft *start_with_text(const char *text) {
+  struct file_draft *draft = file_draft_start(ANALYZER_FILE);
+  if (draft == NULL) {
+    return NULL;
   }
-  (void)fputs("started text", stream);
-  const int complete_status = file_finish(stream, ANALYZER_FILE, 1, 1);
-  stream = file_start(ANALYZER_FILE);
-  if (stream == NULL) {
-    return complete_status;
+  FILE *stream = file_draft_stream(draft);
+  (void)fputs(text, stream);
+  return draft;
+}
+
+/**
+ * Finish a draft, give one up, and start one without memory.
+ *
+ * @param struct allocator_counter *counter
+ *   The counter behind the program's allocator.
+ */
+static void print_drafts(struct allocator_counter *counter) {
+  struct file_draft *draft = start_with_text("the whole text");
+  if (draft == NULL) {
+    return;
   }
-  (void)fputs("a part", stream);
-  const int incomplete_status = file_finish(stream, ANALYZER_FILE, 0, 0);
-  printf("start and finish: complete %d, incomplete %d\n", complete_status, incomplete_status);
-  const int discard_status = file_discard(ANALYZER_FILE);
-  printf("discard %d\n", discard_status);
-  return incomplete_status;
+  int finish_status = file_draft_finish(draft, FILE_SYNCED);
+  draft = start_with_text("a part");
+  if (draft == NULL) {
+    return;
+  }
+  int abandon_status = file_draft_abandon(draft);
+  allocator_counter_fail_once(counter, 1);
+  draft = start_with_text("nothing");
+  allocator_counter_fail_none(counter);
+  if (draft != NULL) {
+    (void)file_draft_abandon(draft);
+    return;
+  }
+  draft = file_draft_start("build/missing/file.txt");
+  if (draft != NULL) {
+    (void)file_draft_abandon(draft);
+    return;
+  }
+  size_t block_count = allocator_counter_blocks(counter);
+  printf("drafts: finish %d, abandon %d, none without memory and without a folder, %zu blocks left\n", finish_status, abandon_status, block_count);
 }
 
 /**
@@ -139,8 +166,7 @@ int main(void) {
   printf("create %d, create again %d, overwrite %d, update %d\n", create_status, second_create_status, overwrite_status, update_status);
 
   print_lines(&counter);
-  (void)start_and_finish();
+  print_drafts(&counter);
   (void)remove(ANALYZER_FILE);
-  (void)remove("build/analyzer_main.txt.unfinished");
   return EXIT_SUCCESS;
 }

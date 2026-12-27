@@ -1,0 +1,402 @@
+/**
+ * @file planned_calls.c
+ * @brief Let a call of the system fail when a test wants it, or do something before it.
+ */
+
+#ifdef __linux__
+/**
+ * Asks the system's headers for POSIX: most of these calls aren't part of C. macOS and the
+ * BSDs show them without this, and with it, they would hide flock().
+ */
+#define _POSIX_C_SOURCE 200809L
+#endif
+
+#include <errno.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <sys/file.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <unistd.h>
+#include "planned_calls.h"
+
+/**
+ * What is planned for a call.
+ */
+struct call_plan {
+
+  /**
+   * The number of the call that fails, counted from the next one. 0 for none.
+   *
+   * @var size_t failing_number.
+   */
+  size_t failing_number;
+
+  /**
+   * What it leaves in errno.
+   *
+   * @var int error.
+   */
+  int error;
+
+  /**
+   * What happens before each call, or NULL.
+   *
+   * @var void (*function)(void *context).
+   */
+  void (*function)(void *context);
+
+  /**
+   * What the function gets.
+   *
+   * @var void *context.
+   */
+  void *context;
+};
+
+/**
+ * The plans, by the number of the call.
+ */
+static struct call_plan plans[CALL_COUNT];
+
+/**
+ * 1 when the next answer of fstat() names another drive, otherwise 0.
+ */
+static int is_next_file_moved;
+
+/** {@inheritdoc} */
+void move_next_file(void) {
+  is_next_file_moved = 1;
+}
+
+/** {@inheritdoc} */
+void fail_call(enum system_call call, size_t number, int error) {
+  plans[call].failing_number = number;
+  plans[call].error = error;
+}
+
+/** {@inheritdoc} */
+int is_failure_left(enum system_call call) {
+  return plans[call].failing_number > 0;
+}
+
+/** {@inheritdoc} */
+void run_before_call(enum system_call call, void (*function)(void *context), void *context) {
+  plans[call].function = function;
+  plans[call].context = context;
+}
+
+/** {@inheritdoc} */
+int has_to_fail(enum system_call call) {
+  struct call_plan *plan = &plans[call];
+  void (*function)(void *context) = plan->function;
+  if (function != NULL) {
+    plan->function = NULL;
+    function(plan->context);
+    plan->function = function;
+  }
+  if (plan->failing_number == 0) {
+    return 0;
+  }
+  plan->failing_number--;
+  if (plan->failing_number > 0) {
+    return 0;
+  }
+  errno = plan->error;
+  return 1;
+}
+
+/**
+ * The real dup(), which the linker finds under this name.
+ *
+ * @param int descriptor
+ *   The descriptor.
+ *
+ * @return int
+ *   The copy, or -1.
+ */
+int __real_dup(int descriptor);
+
+/**
+ * Copy a descriptor, or fail as planned.
+ *
+ * @param int descriptor
+ *   The descriptor.
+ *
+ * @return int
+ *   The copy, or -1.
+ */
+int __wrap_dup(int descriptor);
+
+/** {@inheritdoc} */
+int __wrap_dup(int descriptor) {
+  return has_to_fail(CALL_DUP) ? -1 : __real_dup(descriptor);
+}
+
+/**
+ * The real fchmod().
+ *
+ * @param int descriptor
+ *   The descriptor.
+ * @param mode_t permissions
+ *   The permissions.
+ *
+ * @return int
+ *   0, or -1.
+ */
+int __real_fchmod(int descriptor, mode_t permissions);
+
+/**
+ * Change the permissions of a file, or fail as planned.
+ *
+ * @param int descriptor
+ *   The descriptor.
+ * @param mode_t permissions
+ *   The permissions.
+ *
+ * @return int
+ *   0, or -1.
+ */
+int __wrap_fchmod(int descriptor, mode_t permissions);
+
+/** {@inheritdoc} */
+int __wrap_fchmod(int descriptor, mode_t permissions) {
+  return has_to_fail(CALL_FCHMOD) ? -1 : __real_fchmod(descriptor, permissions);
+}
+
+/**
+ * The real fclose().
+ *
+ * @param FILE *stream
+ *   The stream.
+ *
+ * @return int
+ *   0, or EOF.
+ */
+int __real_fclose(FILE *stream);
+
+/**
+ * Close a stream, and fail as planned. The stream is closed all the same, as after a real
+ * failure.
+ *
+ * @param FILE *stream
+ *   The stream.
+ *
+ * @return int
+ *   0, or EOF.
+ */
+int __wrap_fclose(FILE *stream);
+
+/** {@inheritdoc} */
+int __wrap_fclose(FILE *stream) {
+  int is_refused = has_to_fail(CALL_FCLOSE);
+  int error = errno;
+  int status = __real_fclose(stream);
+  if (is_refused == 0) {
+    return status;
+  }
+  errno = error;
+  return EOF;
+}
+
+/**
+ * The real fdopen().
+ *
+ * @param int descriptor
+ *   The descriptor.
+ * @param const char *mode
+ *   How to use it.
+ *
+ * @return FILE*
+ *   The stream, or NULL.
+ */
+FILE *__real_fdopen(int descriptor, const char *mode);
+
+/**
+ * Open a stream on a descriptor, or fail as planned.
+ *
+ * @param int descriptor
+ *   The descriptor.
+ * @param const char *mode
+ *   How to use it.
+ *
+ * @return FILE*
+ *   The stream, or NULL.
+ */
+FILE *__wrap_fdopen(int descriptor, const char *mode);
+
+/** {@inheritdoc} */
+FILE *__wrap_fdopen(int descriptor, const char *mode) {
+  return has_to_fail(CALL_FDOPEN) ? NULL : __real_fdopen(descriptor, mode);
+}
+
+/**
+ * The real flock().
+ *
+ * @param int descriptor
+ *   The descriptor.
+ * @param int operation
+ *   What to do with the lock.
+ *
+ * @return int
+ *   0, or -1.
+ */
+int __real_flock(int descriptor, int operation);
+
+/**
+ * Lock a file, or fail as planned. A call that waits for a lock is refused, because it would
+ * never come back to the tests.
+ *
+ * @param int descriptor
+ *   The descriptor.
+ * @param int operation
+ *   What to do with the lock.
+ *
+ * @return int
+ *   0, or -1.
+ */
+int __wrap_flock(int descriptor, int operation);
+
+/** {@inheritdoc} */
+int __wrap_flock(int descriptor, int operation) {
+  if (has_to_fail(CALL_FLOCK)) {
+    return -1;
+  }
+  if (operation == LOCK_EX) {
+    errno = EDEADLK;
+    return -1;
+  }
+  return __real_flock(descriptor, operation);
+}
+
+/**
+ * The real fseek().
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param long offset
+ *   The distance.
+ * @param int origin
+ *   Where it begins.
+ *
+ * @return int
+ *   0, or -1.
+ */
+int __real_fseek(FILE *stream, long offset, int origin);
+
+/**
+ * Go to a place in a stream, or fail as planned.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param long offset
+ *   The distance.
+ * @param int origin
+ *   Where it begins.
+ *
+ * @return int
+ *   0, or -1.
+ */
+int __wrap_fseek(FILE *stream, long offset, int origin);
+
+/** {@inheritdoc} */
+int __wrap_fseek(FILE *stream, long offset, int origin) {
+  return has_to_fail(CALL_FSEEK) ? -1 : __real_fseek(stream, offset, origin);
+}
+
+/**
+ * The real fstat().
+ *
+ * @param int descriptor
+ *   The descriptor.
+ * @param struct stat *information
+ *   Receives what the system says.
+ *
+ * @return int
+ *   0, or -1.
+ */
+int __real_fstat(int descriptor, struct stat *information);
+
+/**
+ * Ask about an open file, or fail as planned.
+ *
+ * @param int descriptor
+ *   The descriptor.
+ * @param struct stat *information
+ *   Receives what the system says.
+ *
+ * @return int
+ *   0, or -1.
+ */
+int __wrap_fstat(int descriptor, struct stat *information);
+
+/** {@inheritdoc} */
+int __wrap_fstat(int descriptor, struct stat *information) {
+  if (has_to_fail(CALL_FSTAT)) {
+    return -1;
+  }
+  int status = __real_fstat(descriptor, information);
+  if (is_next_file_moved) {
+    is_next_file_moved = 0;
+    information->st_dev++;
+  }
+  return status;
+}
+
+/**
+ * The real fsync().
+ *
+ * @param int descriptor
+ *   The descriptor.
+ *
+ * @return int
+ *   0, or -1.
+ */
+int __real_fsync(int descriptor);
+
+/**
+ * Wait until a file is on the disk, or fail as planned.
+ *
+ * @param int descriptor
+ *   The descriptor.
+ *
+ * @return int
+ *   0, or -1.
+ */
+int __wrap_fsync(int descriptor);
+
+/** {@inheritdoc} */
+int __wrap_fsync(int descriptor) {
+  return has_to_fail(CALL_FSYNC) ? -1 : __real_fsync(descriptor);
+}
+
+/**
+ * The real ftruncate().
+ *
+ * @param int descriptor
+ *   The descriptor.
+ * @param off_t length
+ *   The length.
+ *
+ * @return int
+ *   0, or -1.
+ */
+int __real_ftruncate(int descriptor, off_t length);
+
+/**
+ * Change the length of a file, or fail as planned.
+ *
+ * @param int descriptor
+ *   The descriptor.
+ * @param off_t length
+ *   The length.
+ *
+ * @return int
+ *   0, or -1.
+ */
+int __wrap_ftruncate(int descriptor, off_t length);
+
+/** {@inheritdoc} */
+int __wrap_ftruncate(int descriptor, off_t length) {
+  return has_to_fail(CALL_FTRUNCATE) ? -1 : __real_ftruncate(descriptor, length);
+}

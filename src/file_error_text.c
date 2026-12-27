@@ -20,23 +20,94 @@
  */
 #define REASON_SIZE 256
 
+/**
+ * What stands between the reason and the path.
+ */
+#define SEPARATOR ": "
+
+/**
+ * The most bytes of a letter of UTF-8 that can stand behind its first one.
+ */
+#define LATER_BYTE_LIMIT 3
+
+/**
+ * Tell whether a byte is one of the later bytes of a letter of UTF-8, 80 to bf.
+ *
+ * @param char byte
+ *   The byte.
+ *
+ * @return int
+ *   1 when it is, otherwise 0.
+ */
+static int is_later_byte(char byte) {
+  unsigned char number = (unsigned char)byte;
+  return number >= 0x80 && number <= 0xbf;
+}
+
+/**
+ * Give how much of a text there is room for, in whole letters.
+ *
+ * @param const char *text
+ *   The text.
+ * @param size_t room
+ *   The room, in bytes.
+ *
+ * @return size_t
+ *   The number of its bytes, up to the room. A text that isn't UTF-8 is cut at any byte.
+ */
+static size_t length_that_fits(const char *text, size_t room) {
+  size_t text_length = strlen(text);
+  if (text_length <= room) {
+    return text_length;
+  }
+  size_t length = room;
+  for (int i = 0; i < LATER_BYTE_LIMIT; i++) {
+    if (length == 0 || !is_later_byte(text[length])) {
+      return length;
+    }
+    length--;
+  }
+  return is_later_byte(text[length]) ? room : length;
+}
+
+/**
+ * Write the system's text for an error.
+ *
+ * @param int error
+ *   The error.
+ * @param char *reason
+ *   Receives the text. It has REASON_SIZE bytes.
+ */
+static void describe_error(int error, char *reason) {
+  // Without a text of the system, the number is all there is to say.
+  if (strerror_r(error, reason, REASON_SIZE) != 0) {
+    (void)snprintf(reason, REASON_SIZE, "Error %d", error);
+  }
+}
+
 /** {@inheritdoc} */
 int file_error_text(const char *path, char *text, size_t size) {
-  // The calls below may change errno.
-  int error = errno;
-  if (text == NULL) {
+  if (text == NULL || size == 0) {
     return 1;
   }
-  // Without a text of the system, the number is all there is to say.
+  int error = errno;
   char reason[REASON_SIZE];
-  if (strerror_r(error, reason, sizeof(reason)) != 0) {
-    (void)snprintf(reason, sizeof(reason), "Error %d", error);
-  }
-  const char *separator = (path != NULL) ? ": " : "";
-  const char *ending = (path != NULL) ? path : "";
-  // snprintf() writes as much as there is room for, and gives the length of the
-  // whole text. A failure of its own is negative, and so larger than every size.
-  int length = snprintf(text, size, "%s%s%s", reason, separator, ending);
+  describe_error(error, reason);
   errno = error;
-  return ((size_t)length < size) ? 0 : 1;
+  char start[REASON_SIZE + sizeof(SEPARATOR)];
+  (void)snprintf(start, sizeof(start), "%s%s", reason, (path != NULL) ? SEPARATOR : "");
+  size_t start_length = length_that_fits(start, size - 1);
+  int is_start_whole = start[start_length] == '\0';
+
+  // Behind a reason that is cut itself, nothing follows.
+  size_t room = is_start_whole ? (size - 1 - start_length) : 0;
+  const char *ending = (path != NULL) ? path : "";
+  size_t ending_length = length_that_fits(ending, room);
+  int is_ending_whole = ending[ending_length] == '\0';
+
+  // The path goes first, because it can stand in the text itself.
+  memmove(&text[start_length], ending, ending_length);
+  memcpy(text, start, start_length);
+  text[start_length + ending_length] = '\0';
+  return (is_start_whole && is_ending_whole) ? 0 : 1;
 }

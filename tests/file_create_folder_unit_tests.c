@@ -220,7 +220,7 @@ int run_file_create_folder_unit_tests(void) {
   remove_test_folders();
   // Run every check; one failed check does not hide the ones after it.
   int failure_count = check_created_folder(TEST_FOLDER, 0, TEST_FOLDER);
-  if (file_put_contents(TEST_FILE, "in the way") != WRITE_SUCCESS) {
+  if (file_put_contents(TEST_FILE, "in the way") != 0) {
     failure_count += unit_test_report("file_put_contents()", 0, "the file for the test could not be written");
   }
   for (size_t i = 0; i < sizeof(folder_cases) / sizeof(folder_cases[0]); ++i) {

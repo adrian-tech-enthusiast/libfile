@@ -84,7 +84,7 @@ static int is_next_line(FILE *stream, const char *expected, size_t expected_leng
 }
 
 /**
- * Makes a call that must give no line, and looks whether it left the results alone.
+ * Makes a call that must give no line, and looks whether it gives NULL and 0.
  *
  * @param FILE *stream
  *   The stream.
@@ -113,7 +113,7 @@ static int gives_no_line(FILE *stream, size_t max_length, enum file_line_status 
     printf("  errno is %d, expected %d.\n", error, expected_error);
     return 0;
   }
-  return (status == expected_status && line == untouched && length == UNTOUCHED_LENGTH);
+  return (status == expected_status && line == NULL && length == 0);
 }
 
 /**
@@ -200,20 +200,23 @@ static int check_lengths(void) {
   }
   int failure_count = unit_test_report("file_read_line()", wrong_count == 0, "lines of every length up to 600");
 
-  struct prng prng;
-  prng_seed(&prng, RANDOM_SEED);
+  struct prng *prng = prng_create(RANDOM_SEED);
+  if (prng == NULL) {
+    return failure_count + unit_test_report("prng_create()", 0, "the generator is there");
+  }
   wrong_count = 0;
   for (size_t i = 0; i < RANDOM_FILE_COUNT; i++) {
-    const size_t length = (size_t)prng_next_below(&prng, RANDOM_FILE_LENGTH);
+    const size_t length = (size_t)prng_next_below(prng, RANDOM_FILE_LENGTH);
     // Few line breaks in one file, and many in another one.
-    const uint64_t spread = 2 + prng_next_below(&prng, 200);
+    const uint64_t spread = 2 + prng_next_below(prng, 200);
     for (size_t k = 0; k < length; k++) {
-      const uint64_t bits = prng_next(&prng);
+      const uint64_t bits = prng_next(prng);
       bytes[k] = (bits % spread == 0) ? '\n' : (char)(bits >> 40);
     }
     const int is_right = gives_lines(bytes, length);
     wrong_count += (is_right == 1) ? 0 : 1;
   }
+  prng_destroy(prng);
   return failure_count + unit_test_report("file_read_line()", wrong_count == 0, "500 files with random bytes");
 }
 

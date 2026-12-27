@@ -91,9 +91,12 @@ int file_has_extension(const char *path, const char *extension) {
   if (path == NULL || extension == NULL) {
     return 0;
   }
+  if (extension[0] != '.' || strchr(extension, '/') != NULL) {
+    return 0;
+  }
   size_t path_length = strlen(path);
   size_t extension_length = strlen(extension);
-  if (extension_length == 0 || extension_length >= path_length) {
+  if (extension_length >= path_length) {
     return 0;
   }
   // The file's name needs a character of its own before the extension.

@@ -37,5 +37,10 @@ file_read_line() without memory: refused 1, with the right reason 1
 file_read_line() without memory to go on: refused 1, with the right reason 1
 file_join_path() without memory: refused 1, with the right reason 1
 file_create_folder() without memory: refused 1, with the right reason 1
-file_start() without memory: refused 1, with the right reason 1
-file_finish() without memory: refused 1, with the right reason 1
+file_draft_start() without memory: refused 1, with the right reason 1
+file_draft_start() without a path: refused 1, with the right reason 1
+file_draft_start() twice for one path: refused 1, with the right reason 1
+file_draft_finish() after a call that failed: refused 1, with the right reason 1
+file_draft_finish() without a draft: refused 1, with the right reason 1
+file_draft_abandon() without a draft: refused 1, with the right reason 1
+file_delete_draft() of a file that isn't there: refused 1, with the right reason 1

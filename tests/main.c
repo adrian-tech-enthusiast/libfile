@@ -6,10 +6,10 @@
 #include <test.h>
 #include "allocation_unit_tests.h"
 #include "file_create_folder_unit_tests.h"
+#include "file_draft_unit_tests.h"
 #include "file_error_text_unit_tests.h"
 #include "file_get_contents_unit_tests.h"
 #include "file_has_extension_unit_tests.h"
-#include "file_start_unit_tests.h"
 #include "file_is_at_unit_tests.h"
 #include "file_join_path_unit_tests.h"
 #include "file_lock_unit_tests.h"
@@ -116,7 +116,7 @@ int main(void) {
     run_file_create_folder_unit_tests,
     run_file_error_text_unit_tests,
     run_streams_unit_tests,
-    run_file_start_unit_tests,
+    run_file_draft_unit_tests,
     run_file_replace_contents_unit_tests,
     run_file_lock_unit_tests,
     run_file_is_at_unit_tests,

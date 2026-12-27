@@ -49,7 +49,7 @@ static int check_same_file(void) {
   FILE *stream = file_update(IS_AT_FILE);
   const int lock_status = file_lock(stream);
   const int is_at = file_is_at(stream, IS_AT_FILE);
-  int failure_count = unit_test_report("file_is_at()", write_status == WRITE_SUCCESS && stream != NULL, "the file for the tests is there");
+  int failure_count = unit_test_report("file_is_at()", write_status == 0 && stream != NULL, "the file for the tests is there");
   failure_count += unit_test_report("file_is_at()", lock_status == 0 && is_at == 1, "the same file after file_lock()");
   const int close_status = file_close(stream);
   failure_count += unit_test_report("file_close()", close_status == 0, "the file that was asked about");
@@ -70,7 +70,7 @@ static int check_deleted(void) {
   errno = 0;
   const int is_at = file_is_at(stream, IS_AT_FILE);
   const int error = errno;
-  int failure_count = unit_test_report("file_is_at()", write_status == WRITE_SUCCESS && delete_status == 0, "the file is deleted while it is open");
+  int failure_count = unit_test_report("file_is_at()", write_status == 0 && delete_status == 0, "the file is deleted while it is open");
   failure_count += unit_test_report("file_is_at()", is_at == 0 && error == ENOENT, "a deleted file");
   const int close_status = file_close(stream);
   failure_count += unit_test_report("file_close()", close_status == 0, "the file that is no longer there");
@@ -90,7 +90,7 @@ static int check_replaced(void) {
   const int delete_status = file_delete(IS_AT_FILE);
   const int rename_status = rename(IS_AT_SECOND_FILE, IS_AT_FILE);
   const int is_at = file_is_at(stream, IS_AT_FILE);
-  int failure_count = unit_test_report("file_is_at()", first_status == WRITE_SUCCESS && second_status == WRITE_SUCCESS, "both files for the replacement are there");
+  int failure_count = unit_test_report("file_is_at()", first_status == 0 && second_status == 0, "both files for the replacement are there");
   failure_count += unit_test_report("file_is_at()", delete_status == 0 && rename_status == 0, "a replacement takes the path");
   failure_count += unit_test_report("file_is_at()", is_at == 0, "a path that now leads to a new file");
   const int close_status = file_close(stream);
@@ -111,7 +111,7 @@ static int check_symbolic_link(void) {
   // The link stands in build/, so its target is the name only, as seen from there.
   const int link_status = symlink("file_is_at_unit_tests.txt", IS_AT_LINK);
   const int is_at = file_is_at(stream, IS_AT_LINK);
-  int failure_count = unit_test_report("file_is_at()", write_status == WRITE_SUCCESS && link_status == 0, "a link to the file is there");
+  int failure_count = unit_test_report("file_is_at()", write_status == 0 && link_status == 0, "a link to the file is there");
   failure_count += unit_test_report("file_is_at()", is_at == 1, "a link to it");
   const int close_status = file_close(stream);
   failure_count += unit_test_report("file_close()", close_status == 0, "the file behind the link");
@@ -131,7 +131,7 @@ static int check_hard_link(void) {
   FILE *stream = file_update(IS_AT_FILE);
   const int link_status = link(IS_AT_FILE, IS_AT_SECOND_FILE);
   const int is_at = file_is_at(stream, IS_AT_SECOND_FILE);
-  int failure_count = unit_test_report("file_is_at()", write_status == WRITE_SUCCESS && link_status == 0, "a second name of the file is there");
+  int failure_count = unit_test_report("file_is_at()", write_status == 0 && link_status == 0, "a second name of the file is there");
   failure_count += unit_test_report("file_is_at()", is_at == 1, "a second name of one file");
   const int close_status = file_close(stream);
   failure_count += unit_test_report("file_close()", close_status == 0, "the file with two names");
@@ -150,7 +150,7 @@ static int check_other_drive(void) {
   const int write_status = file_put_contents(IS_AT_FILE, "text");
   FILE *stream = file_update(IS_AT_FILE);
   const int is_at = file_is_at(stream, OTHER_DRIVE_FILE);
-  int failure_count = unit_test_report("file_is_at()", write_status == WRITE_SUCCESS && is_at == 0, "a file on another drive");
+  int failure_count = unit_test_report("file_is_at()", write_status == 0 && is_at == 0, "a file on another drive");
   const int close_status = file_close(stream);
   failure_count += unit_test_report("file_close()", close_status == 0, "the file on its own drive");
   (void)remove(IS_AT_FILE);
@@ -171,7 +171,7 @@ static int check_missing_file(void) {
   errno = 0;
   const int is_at = file_is_at(stream, MISSING_FILE);
   const int error = errno;
-  int failure_count = unit_test_report("file_is_at()", write_status == WRITE_SUCCESS && stream != NULL && first_is_at == 1, "the file for the tests is there");
+  int failure_count = unit_test_report("file_is_at()", write_status == 0 && stream != NULL && first_is_at == 1, "the file for the tests is there");
   failure_count += unit_test_report("file_is_at()", is_at == 0 && error == ENOENT, "no file");
   const int close_status = file_close(stream);
   failure_count += unit_test_report("file_close()", close_status == 0, "the file that was asked about");
@@ -194,7 +194,7 @@ static int check_null_pointers(void) {
   errno = 0;
   const int no_path = file_is_at(stream, NULL);
   const int path_error = errno;
-  int failure_count = unit_test_report("file_is_at()", write_status == WRITE_SUCCESS && no_stream == 0 && stream_error == EINVAL, "without a stream");
+  int failure_count = unit_test_report("file_is_at()", write_status == 0 && no_stream == 0 && stream_error == EINVAL, "without a stream");
   failure_count += unit_test_report("file_is_at()", no_path == 0 && path_error == EINVAL, "without a path");
   const int close_status = file_close(stream);
   failure_count += unit_test_report("file_close()", close_status == 0, "the file asked about without a path");
@@ -212,7 +212,7 @@ static int check_tmpfile(void) {
   const int write_status = file_put_contents(IS_AT_FILE, "text");
   FILE *stream = tmpfile();
   const int is_at = file_is_at(stream, IS_AT_FILE);
-  int failure_count = unit_test_report("file_is_at()", write_status == WRITE_SUCCESS && stream != NULL, "a file and a stream without a name are there");
+  int failure_count = unit_test_report("file_is_at()", write_status == 0 && stream != NULL, "a file and a stream without a name are there");
   failure_count += unit_test_report("file_is_at()", is_at == 0, "a stream whose file never had a name");
   const int close_status = file_close(stream);
   failure_count += unit_test_report("file_close()", close_status == 0, "the stream without a name");
@@ -237,7 +237,7 @@ static int check_memory_stream(void) {
   errno = 0;
   const int is_at = file_is_at(stream, IS_AT_FILE);
   const int error = errno;
-  int failure_count = unit_test_report("file_is_at()", write_status == WRITE_SUCCESS && file_stream != NULL && first_is_at == 1, "a file and a stream without a file are there");
+  int failure_count = unit_test_report("file_is_at()", write_status == 0 && file_stream != NULL && first_is_at == 1, "a file and a stream without a file are there");
   failure_count += unit_test_report("file_is_at()", stream != NULL && is_at == 0 && error == EBADF, "a stream without a file");
   const int close_status = file_close(stream);
   failure_count += unit_test_report("file_close()", close_status == 0, "the stream without a file");

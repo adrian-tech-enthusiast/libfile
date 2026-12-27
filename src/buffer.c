@@ -27,15 +27,13 @@ int file_buffer_start(struct file_buffer *buffer, size_t capacity) {
 }
 
 /** {@inheritdoc} */
-int file_buffer_grow(struct file_buffer *buffer) {
-  // The allocator refuses a double that a size_t can't hold.
-  char *bytes = allocator_resize(buffer->bytes, buffer->capacity, 2);
+int file_buffer_make_room(struct file_buffer *buffer) {
+  char *bytes = allocator_make_room(buffer->bytes, buffer->length, &buffer->capacity, sizeof(char));
   if (bytes == NULL) {
     errno = ENOMEM;
     return 1;
   }
   buffer->bytes = bytes;
-  buffer->capacity = buffer->capacity * 2;
   return 0;
 }
 

@@ -150,7 +150,7 @@ static enum job_result read_letters(size_t length) {
   static char text[LARGE_LENGTH + 1];
   memset(text, 'x', length);
   text[length] = '\0';
-  if (file_put_contents(JOB_FILE, text) != WRITE_SUCCESS) {
+  if (file_put_contents(JOB_FILE, text) != 0) {
     return JOB_WRONG;
   }
   size_t read_length = 0;
@@ -203,7 +203,7 @@ static enum job_result read_line(size_t letter_count) {
   text[letter_count] = '\0';
   const int write_status = file_put_contents(JOB_FILE, text);
   FILE *stream = file_open(JOB_FILE);
-  if (write_status != WRITE_SUCCESS || stream == NULL) {
+  if (write_status != 0 || stream == NULL) {
     return JOB_WRONG;
   }
   char *line = NULL;
@@ -262,7 +262,7 @@ static enum job_result read_long_line(void) {
 static enum job_result write_file(void) {
   const int status = file_put_contents(JOB_FILE, "text");
   (void)remove(JOB_FILE);
-  return (status == WRITE_SUCCESS) ? JOB_DONE : JOB_WRONG;
+  return (status == 0) ? JOB_DONE : JOB_WRONG;
 }
 
 /**
@@ -275,7 +275,7 @@ static enum job_result replace_file(void) {
   // Everything but the call itself works without the allocator.
   const int earlier_status = file_put_contents(JOB_FILE, "the earlier text");
   errno = 0;
-  const int status = file_replace_contents(JOB_FILE, "the new text", 0);
+  const int status = file_replace_contents(JOB_FILE, "the new text", FILE_NOT_SYNCED);
   const int error = errno;
   char text[NAME_SIZE] = "";
   FILE *stream = fopen(JOB_FILE, "rb");
@@ -286,7 +286,7 @@ static enum job_result replace_file(void) {
   }
   (void)remove(JOB_FILE);
   (void)remove(JOB_FILE ".unfinished");
-  if (earlier_status != WRITE_SUCCESS) {
+  if (earlier_status != 0) {
     return JOB_WRONG;
   }
   if (status == 0) {
@@ -337,7 +337,7 @@ int run_allocation_unit_tests(struct allocator_counter *counter) {
     {"file_read_line(), one byte more", read_longer_line, 2},
     {"file_read_line(), a long line", read_long_line, 4},
     {"file_put_contents()", write_file, 0},
-    {"file_replace_contents()", replace_file, 2},
+    {"file_replace_contents()", replace_file, 3},
     {"file_resolve_path()", resolve_path, 1},
     {"file_join_path()", join_path, 1},
     {"file_create_folder()", create_folder, 1}

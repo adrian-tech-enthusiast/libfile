@@ -78,7 +78,14 @@ static const struct reason_case reason_cases[] = {
   {EISDIR, "ab", 5, 1, "Is a"},
   {EISDIR, NULL, 14, 1, "Is a director"},
   {EISDIR, "ab", 1, 1, ""},
-  {EISDIR, "ab", 0, 1, UNTOUCHED}
+  {EISDIR, "ab", 0, 1, UNTOUCHED},
+  {EISDIR, "a\xc3\xa9", 20, 0, "Is a directory: a\xc3\xa9"},
+  {EISDIR, "a\xc3\xa9", 19, 1, "Is a directory: a"},
+  {EISDIR, "a\xf0\x9f\x98\x80", 22, 0, "Is a directory: a\xf0\x9f\x98\x80"},
+  {EISDIR, "a\xf0\x9f\x98\x80", 21, 1, "Is a directory: a"},
+  {EISDIR, "a\xf0\x9f\x98\x80", 20, 1, "Is a directory: a"},
+  {EISDIR, "a\xf0\x9f\x98\x80", 19, 1, "Is a directory: a"},
+  {EISDIR, "\x80\x81\x82\x83\x84", 21, 1, "Is a directory: \x80\x81\x82\x83"}
 };
 
 /**
@@ -128,6 +135,29 @@ static int check_failed_read(void) {
   return unit_test_report("file_error_text()", is_right, name);
 }
 
+/**
+ * Describe an error in the place where the path stands.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_path_in_the_text(void) {
+  static const size_t offsets[] = {0, 1, 15, 16, 17, 40};
+  int failure_count = 0;
+  for (size_t i = 0; i < sizeof(offsets) / sizeof(offsets[0]); i++) {
+    char text[100] = "";
+    char *path = &text[offsets[i]];
+    (void)snprintf(path, 20, "settings/main.ini");
+    errno = EISDIR;
+    int status = file_error_text(path, text, sizeof(text));
+    char name[NAME_SIZE];
+    (void)snprintf(name, sizeof(name), "a path at byte %zu of the text itself", offsets[i]);
+    int is_right = status == 0 && strcmp(text, "Is a directory: settings/main.ini") == 0;
+    failure_count += unit_test_report("file_error_text()", is_right, name);
+  }
+  return failure_count;
+}
+
 /** {@inheritdoc} */
 int run_file_error_text_unit_tests(void) {
   int failure_count = 0;
@@ -135,5 +165,6 @@ int run_file_error_text_unit_tests(void) {
     failure_count += check_reason(&reason_cases[i]);
   }
   failure_count += check_failed_read();
+  failure_count += check_path_in_the_text();
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
