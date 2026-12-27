@@ -7,18 +7,19 @@
 #define SECOND_PROGRAM_H
 
 #include <sys/types.h>
+#include "task_function.h"
 
 /**
  * Start a second program, and wait until it is ready. It has a copy of every open stream of
  * this one, and waits to be killed by kill_second_program().
  *
- * @param int (*prepare)(void)
+ * @param task_function prepare
  *   What the program does first. It returns 0 when it is ready.
  *
  * @return pid_t
  *   The program. -1 when it could not be started or isn't ready, and then none is left.
  */
-pid_t start_second_program(int (*prepare)(void));
+pid_t start_second_program(task_function prepare);
 
 /**
  * Kill the second program, and wait for its end.

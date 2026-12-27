@@ -1,5 +1,5 @@
 /**
- * @file file_error_text_unit_tests.c
+ * @file error_text_unit_tests.c
  * @brief The tests of file_error_text().
  */
 
@@ -10,7 +10,7 @@
 #include <string.h>
 #include <test.h>
 #include "../include/filehelper.h"
-#include "file_error_text_unit_tests.h"
+#include "error_text_unit_tests.h"
 #include "planned_calls.h"
 #include "test_files.h"
 
@@ -120,9 +120,10 @@ static int check_reason(const struct reason_case *test) {
   int status = file_error_text(test->path, text, test->size);
   int is_kept = errno == test->error;
   int is_same = strcmp(text, test->expected_text) == 0;
+  const char *shown_path = (test->path != NULL) ? test->path : "NULL";
   char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "errno %d and size %zu give %d and \"%s\" (%d and \"%s\")", test->error, test->size, test->expected_status, test->expected_text, status, text);
-  return unit_test_report(ERROR_TEXT, status == test->expected_status && is_kept && is_same, name);
+  (void)snprintf(name, sizeof(name), "errno %d, the path \"%s\" and size %zu give %d and \"%s\" (%d and \"%s\")", test->error, shown_path, test->size, test->expected_status, test->expected_text, status, text);
+  return unit_test_report(ERROR_TEXT, status == test->expected_status && is_kept != 0 && is_same != 0, name);
 }
 
 /**
@@ -143,7 +144,7 @@ static int check_path_in_the_text(size_t offset) {
   int is_same = strcmp(text, "Is a directory: settings/main.ini") == 0;
   char name[NAME_SIZE];
   (void)snprintf(name, sizeof(name), "a path at byte %zu of the text itself", offset);
-  return unit_test_report(ERROR_TEXT, status == 0 && is_same, name);
+  return unit_test_report(ERROR_TEXT, status == 0 && is_same != 0, name);
 }
 
 /**
@@ -169,20 +170,20 @@ static int check_cut_reason(void) {
  *   The number of failures.
  */
 static int check_failed_read(void) {
-  const char *path = "build/missing.txt";
+  const char *path = "missing.txt";
   size_t length = 0;
   const char *contents = file_read(path, &length);
   char text[TEXT_SIZE] = UNTOUCHED;
   int status = file_error_text(path, text, sizeof(text));
-  int failure_count = unit_test_report("file_read()", contents == NULL && status == 0, "a file that isn't there");
-  failure_count += unit_test_text("file_error_text(): the reason", text, "No such file or directory: build/missing.txt");
+  int failure_count = unit_test_report("file_read()", contents == NULL && status == 0, "a file that isn't there, for the text of its error");
+  failure_count += unit_test_text("file_error_text(): the reason", text, "No such file or directory: missing.txt");
   status = file_error_text(path, NULL, sizeof(text));
   int is_kept = has_failed_with(status == 1, ENOENT);
   return failure_count + unit_test_report(ERROR_TEXT, is_kept, "without a place for the text, errno stays too");
 }
 
 /** {@inheritdoc} */
-int run_file_error_text_unit_tests(void) {
+int run_error_text_unit_tests(void) {
   int failure_count = 0;
   for (size_t i = 0; i < sizeof(reason_cases) / sizeof(reason_cases[0]); i++) {
     failure_count += check_reason(&reason_cases[i]);

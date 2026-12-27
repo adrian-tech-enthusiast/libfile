@@ -1,5 +1,5 @@
 /**
- * @file file_read_line.c
+ * @file read_line.c
  * @brief Read the next line of a stream.
  */
 
@@ -45,7 +45,7 @@ static int add_byte(struct file_buffer *line, size_t max_length, char byte) {
   if (line->length < line->capacity) {
     return 0;
   }
-  return file_buffer_make_room(line);
+  return file_internal_buffer_make_room(line);
 }
 
 /**
@@ -118,7 +118,7 @@ static int read_locked_bytes(FILE *stream, size_t max_length, struct file_buffer
  *   What file_read_line() returns.
  */
 static enum file_line_status read_line(FILE *stream, size_t max_length, struct file_buffer *line) {
-  if (file_buffer_start(line, FIRST_CAPACITY) != 0) {
+  if (file_internal_buffer_start(line, FIRST_CAPACITY) != 0) {
     return FILE_FAILURE;
   }
   if (read_locked_bytes(stream, max_length, line) != 0) {

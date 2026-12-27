@@ -42,11 +42,11 @@ static size_t length_without_slashes(const char *folder, size_t length) {
  *   The new path, which the caller frees. NULL when the memory is missing, with ENOMEM
  *   in errno.
  */
-static char *join_folder(const char *folder, size_t folder_length, const char *name) {
+static char* join_folder(const char *folder, size_t folder_length, const char *name) {
   // The sum fits a size_t: no text in memory is longer than half of it.
   size_t length = length_without_slashes(folder, folder_length);
   size_t name_size = strlen(name) + 1;
-  char *path = file_allocate_bytes(length + 1 + name_size);
+  char *path = file_internal_allocate_bytes(length + 1 + name_size);
   if (path == NULL) {
     return NULL;
   }
@@ -57,7 +57,7 @@ static char *join_folder(const char *folder, size_t folder_length, const char *n
 }
 
 /** {@inheritdoc} */
-char *file_join_path(const char *folder, const char *name) {
+char* file_join_path(const char *folder, const char *name) {
   if (folder == NULL || name == NULL) {
     errno = EINVAL;
     return NULL;
@@ -66,21 +66,21 @@ char *file_join_path(const char *folder, const char *name) {
   const char *inner_name = &name[slash_count];
   // An empty folder is the current one. A slash would make it the folder "/".
   if (folder[0] == '\0') {
-    return file_copy_text(inner_name);
+    return file_internal_copy_text(inner_name);
   }
   size_t folder_length = strlen(folder);
   return join_folder(folder, folder_length, inner_name);
 }
 
 /** {@inheritdoc} */
-char *file_resolve_path(const char *base_file, const char *path) {
+char* file_resolve_path(const char *base_file, const char *path) {
   if (base_file == NULL || path == NULL) {
     errno = EINVAL;
     return NULL;
   }
   const char *last_slash = strrchr(base_file, '/');
   if (path[0] == '/' || last_slash == NULL) {
-    return file_copy_text(path);
+    return file_internal_copy_text(path);
   }
   size_t folder_length = (size_t)(last_slash - base_file);
   return join_folder(base_file, folder_length, path);

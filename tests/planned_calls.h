@@ -111,17 +111,22 @@ void fail_call(enum system_call call, size_t number, int error);
 int is_failure_left(enum system_call call);
 
 /**
+ * What a test does before a call, with what it gave for it.
+ */
+typedef void (*step_function)(void *context);
+
+/**
  * Do something before each of the next calls.
  *
  * @param enum system_call call
  *   The call.
- * @param void (*function)(void *context)
+ * @param step_function function
  *   What to do, or NULL to do nothing any more. A call that it makes itself does nothing
  *   before.
  * @param void *context
  *   What the function gets.
  */
-void run_before_call(enum system_call call, void (*function)(void *context), void *context);
+void run_before_call(enum system_call call, step_function function, void *context);
 
 /**
  * Do what is planned for a call. Each __wrap_<name>() begins with it.

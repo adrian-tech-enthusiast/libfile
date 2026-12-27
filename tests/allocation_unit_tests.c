@@ -19,8 +19,8 @@
 /**
  * The file and the folder that the jobs write.
  */
-#define JOB_FILE "build/allocation_unit_tests.txt"
-#define JOB_FOLDER "build/allocation_unit_tests"
+#define JOB_FILE "allocation_unit_tests.txt"
+#define JOB_FOLDER "allocation_unit_tests"
 
 /**
  * The most bytes of a file that a job reads.
@@ -116,7 +116,7 @@ static enum allocator_job_result text_job_result(char *text, const char *expecte
  * @return const char*
  *   What the file holds. An empty text when it could not be written.
  */
-static const char *prepare_letters(size_t letter_count) {
+static const char* prepare_letters(size_t letter_count) {
   static char letters[MOST_LETTERS + 1];
   memset(letters, 'x', letter_count);
   letters[letter_count] = '\0';
@@ -248,7 +248,7 @@ static enum allocator_job_result replace_file(void *context) {
   enum allocator_job_result result = job_result(status != 0, 1);
   const char *expected = (status == 0) ? "the new text" : "the earlier text";
   int is_right = file_holds(JOB_FILE, expected) && file_exists(JOB_FILE ".unfinished") == 0;
-  return is_right ? result : ALLOCATOR_JOB_WRONG;
+  return (is_right != 0) ? result : ALLOCATOR_JOB_WRONG;
 }
 
 /**

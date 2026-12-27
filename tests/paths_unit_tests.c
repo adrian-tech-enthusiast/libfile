@@ -27,7 +27,7 @@
 /**
  * A function that makes one path of two.
  */
-typedef char *(*path_function)(const char *first, const char *second);
+typedef char* (*path_function)(const char *first, const char *second);
 
 /**
  * Two paths, and what a function makes of them.

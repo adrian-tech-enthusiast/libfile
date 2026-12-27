@@ -30,7 +30,7 @@
  * @return FILE*
  *   The stream, or NULL.
  */
-static inline FILE *file_open(const char *path) {
+static inline FILE* file_open(const char *path) {
   return fopen(path, "rb");
 }
 
@@ -43,7 +43,7 @@ static inline FILE *file_open(const char *path) {
  * @return FILE*
  *   The stream, or NULL.
  */
-static inline FILE *file_create(const char *path) {
+static inline FILE* file_create(const char *path) {
   return fopen(path, "wbx");
 }
 
@@ -56,7 +56,7 @@ static inline FILE *file_create(const char *path) {
  * @return FILE*
  *   The stream, or NULL.
  */
-static inline FILE *file_overwrite(const char *path) {
+static inline FILE* file_overwrite(const char *path) {
   return fopen(path, "wb");
 }
 
@@ -69,7 +69,7 @@ static inline FILE *file_overwrite(const char *path) {
  * @return FILE*
  *   The stream, or NULL.
  */
-static inline FILE *file_update(const char *path) {
+static inline FILE* file_update(const char *path) {
   return fopen(path, "r+b");
 }
 
@@ -83,7 +83,7 @@ static inline FILE *file_update(const char *path) {
  * @return FILE*
  *   The stream, or NULL.
  */
-static inline FILE *file_extend(const char *path) {
+static inline FILE* file_extend(const char *path) {
   return fopen(path, "a+b");
 }
 
@@ -210,7 +210,7 @@ struct file_draft {
  * @return struct file_draft*
  *   The draft, or NULL.
  */
-static inline struct file_draft *file_draft_start(const char *path) {
+static inline struct file_draft* file_draft_start(const char *path) {
   struct file_draft *draft = allocator_allocate(1, sizeof(*draft));
   if (draft == NULL) {
     return NULL;
@@ -226,13 +226,13 @@ static inline struct file_draft *file_draft_start(const char *path) {
 /**
  * Give the stream of a draft, as filehelper.h says.
  *
- * @param struct file_draft *draft
+ * @param const struct file_draft *draft
  *   The draft.
  *
  * @return FILE*
  *   The stream.
  */
-static inline FILE *file_draft_stream(struct file_draft *draft) {
+static inline FILE* file_draft_stream(const struct file_draft *draft) {
   return draft->stream;
 }
 
@@ -265,12 +265,12 @@ static inline int file_draft_finish(struct file_draft *draft, enum file_sync syn
  * @return FILE*
  *   The stream, or NULL.
  */
-static inline FILE *file_draft_finish_open(struct file_draft *draft, enum file_sync sync) {
+static inline FILE* file_draft_finish_open(struct file_draft *draft, enum file_sync sync) {
   (void)sync;
   FILE *stream = draft->stream;
   allocator_free(draft);
   if (ferror(stream) != 0) {
-    (void)fclose(stream);
+    (void)fclose(stream); // The failure is known already.
     return NULL;
   }
   return stream;

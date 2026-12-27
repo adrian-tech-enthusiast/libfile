@@ -10,7 +10,7 @@
 #include "buffer.h"
 
 /** {@inheritdoc} */
-char *file_allocate_bytes(size_t size) {
+char* file_internal_allocate_bytes(size_t size) {
   char *bytes = allocator_allocate(size, sizeof(char));
   if (bytes == NULL) {
     errno = ENOMEM;
@@ -19,15 +19,15 @@ char *file_allocate_bytes(size_t size) {
 }
 
 /** {@inheritdoc} */
-int file_buffer_start(struct file_buffer *buffer, size_t capacity) {
-  buffer->bytes = file_allocate_bytes(capacity);
+int file_internal_buffer_start(struct file_buffer *buffer, size_t capacity) {
+  buffer->bytes = file_internal_allocate_bytes(capacity);
   buffer->capacity = capacity;
   buffer->length = 0;
   return (buffer->bytes == NULL) ? 1 : 0;
 }
 
 /** {@inheritdoc} */
-int file_buffer_make_room(struct file_buffer *buffer) {
+int file_internal_buffer_make_room(struct file_buffer *buffer) {
   char *bytes = allocator_make_room(buffer->bytes, buffer->length, &buffer->capacity, sizeof(char));
   if (bytes == NULL) {
     errno = ENOMEM;
@@ -38,9 +38,9 @@ int file_buffer_make_room(struct file_buffer *buffer) {
 }
 
 /** {@inheritdoc} */
-char *file_copy_text(const char *text) {
+char* file_internal_copy_text(const char *text) {
   size_t size = strlen(text) + 1;
-  char *copy = file_allocate_bytes(size);
+  char *copy = file_internal_allocate_bytes(size);
   if (copy == NULL) {
     return NULL;
   }

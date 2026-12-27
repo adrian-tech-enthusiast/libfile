@@ -1,13 +1,20 @@
 /**
  * @file whole_file_unit_tests.c
- * @brief The tests of the functions that read or write a whole file.
+ * @brief The tests of the functions that read, write or delete a whole file.
  */
+
+/**
+ * Asks the system's headers for POSIX, for chmod() and geteuid(): C can't close a folder.
+ */
+#define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <allocator.h>
 #include <test.h>
 #include "../include/filehelper.h"
@@ -21,13 +28,21 @@
 #define READ "file_read()"
 #define GET "file_get_contents()"
 #define PUT "file_put_contents()"
+#define DELETE "file_delete()"
 
 /**
  * A folder for the tests, a file in it, and one that isn't there.
  */
-#define WHOLE_FOLDER "build/whole_file_unit_tests"
+#define WHOLE_FOLDER "whole_file_unit_tests"
 #define WHOLE_FILE WHOLE_FOLDER "/file.txt"
 #define MISSING_FILE WHOLE_FOLDER "/missing.txt"
+
+/**
+ * An empty folder, one that is closed for a while, and a file in that one.
+ */
+#define EMPTY_FOLDER WHOLE_FOLDER "/empty"
+#define CLOSED_FOLDER WHOLE_FOLDER "/closed"
+#define CLOSED_FILE CLOSED_FOLDER "/file.txt"
 
 /**
  * The device that is always full, and a text larger than a stream's buffer.
@@ -63,7 +78,7 @@ static const size_t lengths[] = {0, 1, 300, 4095, 4096, 4097, 8192, 12289, 10485
  * @return char*
  *   The bytes with a zero byte behind them, or NULL.
  */
-static char *create_bytes(size_t length, int first_byte) {
+static char* create_bytes(size_t length, int first_byte) {
   char *bytes = allocator_allocate(length + 1, sizeof(char));
   if (bytes == NULL) {
     return NULL;
@@ -120,7 +135,7 @@ static int is_put_and_got(size_t length) {
   int is_got = contents != NULL && strcmp(contents, text) == 0;
   allocator_free(contents);
   allocator_free(text);
-  return is_put && is_got;
+  return is_put != 0 && is_got != 0;
 }
 
 /**
@@ -144,14 +159,16 @@ static int check_lengths(void) {
 }
 
 /**
- * Read a file that nobody of these tests has written.
+ * Read a file that the library hasn't written.
  *
  * @return int
  *   The number of failures.
  */
 static int check_known_file(void) {
-  char *text = file_get_contents("./tests/test-read-file.txt");
-  int failure_count = unit_test_text("file_get_contents(): the text of a known file", text, "test file content");
+  int prepare_status = file_prepare(WHOLE_FILE, "test file content");
+  int failure_count = unit_test_report("the known file", prepare_status == 0, "it is there");
+  char *text = file_get_contents(WHOLE_FILE);
+  failure_count += unit_test_text("file_get_contents(): the text of a known file", text, "test file content");
   allocator_free(text);
   return failure_count;
 }
@@ -170,7 +187,7 @@ static int check_zero_byte(void) {
   char *text = file_get_contents(WHOLE_FILE);
   int is_refused = has_failed_with(text == NULL, EILSEQ);
   allocator_free(text);
-  return unit_test_report(GET, prepare_status == 0 && is_refused, "it refuses a file with a zero byte");
+  return unit_test_report(GET, prepare_status == 0 && is_refused != 0, "it refuses a file with a zero byte");
 }
 
 /**
@@ -233,7 +250,7 @@ static int check_unreadable_paths(void) {
     char *contents = file_read(test->path, &length);
     int is_refused = has_failed_with(contents == NULL, test->error);
     allocator_free(contents);
-    failure_count += unit_test_report(READ, is_refused && length == UNTOUCHED_LENGTH, test->name);
+    failure_count += unit_test_report(READ, is_refused != 0 && length == UNTOUCHED_LENGTH, test->name);
     errno = 0;
     contents = file_get_contents(test->path);
     is_refused = has_failed_with(contents == NULL, test->error);
@@ -273,17 +290,17 @@ static int check_missing_arguments(void) {
   char *contents = file_read(WHOLE_FILE, NULL);
   int is_refused = has_failed_with(contents == NULL, EINVAL);
   allocator_free(contents);
-  int failure_count = unit_test_report(READ, prepare_status == 0 && is_refused, "without a place for the length");
+  int failure_count = unit_test_report(READ, prepare_status == 0 && is_refused != 0, "without a place for the length");
   errno = 0;
   int status = file_put_contents(WHOLE_FILE, NULL);
   is_refused = has_failed_with(status == 1, EINVAL);
   int is_unchanged = file_holds(WHOLE_FILE, "it must stay");
-  failure_count += unit_test_report(PUT, is_refused && is_unchanged, "without a text, a file stays as it is");
+  failure_count += unit_test_report(PUT, is_refused != 0 && is_unchanged != 0, "without a text, a file stays as it is");
   errno = 0;
   status = file_put_contents(MISSING_FILE, NULL);
   is_refused = has_failed_with(status == 1, EINVAL);
   int is_created = file_exists(MISSING_FILE);
-  return failure_count + unit_test_report(PUT, is_refused && is_created == 0, "without a text, no file is created");
+  return failure_count + unit_test_report(PUT, is_refused != 0 && is_created == 0, "without a text, no file is created");
 }
 
 /**
@@ -333,10 +350,59 @@ static int check_failing_close(void) {
   return failure_count + unit_test_report(READ, is_refused, "the reason of the reading stays when the closing fails too");
 }
 
+/**
+ * Delete a file, and what is no file.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_delete(void) {
+  int prepare_status = file_prepare(WHOLE_FILE, "text");
+  int status = file_delete(WHOLE_FILE);
+  int is_there = file_exists(WHOLE_FILE);
+  int failure_count = unit_test_report(DELETE, prepare_status + status == 0 && is_there == 0, "a file");
+  errno = 0;
+  status = file_delete(WHOLE_FILE);
+  int is_refused = has_failed_with(status == 1, ENOENT);
+  failure_count += unit_test_report(DELETE, is_refused, "a file that isn't there");
+  errno = 0;
+  status = file_delete(NULL);
+  is_refused = has_failed_with(status == 1, EINVAL);
+  failure_count += unit_test_report(DELETE, is_refused, "without a path");
+
+  // Linux says EISDIR here, and other systems EPERM.
+  status = file_delete(EMPTY_FOLDER);
+  is_refused = status == 1 && (errno == EISDIR || errno == EPERM);
+  is_there = file_exists(EMPTY_FOLDER);
+  return failure_count + unit_test_report(DELETE, is_refused != 0 && is_there != 0, "an empty folder stays");
+}
+
+/**
+ * Delete a file in a folder that the program may not change.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_delete_in_closed_folder(void) {
+  if (geteuid() == 0) {
+    return unit_test_report(DELETE, 1, "a check is skipped, because no folder is closed for the administrator");
+  }
+  int prepare_status = file_create_folder(CLOSED_FOLDER);
+  prepare_status += file_prepare(CLOSED_FILE, "text");
+  prepare_status += chmod(CLOSED_FOLDER, S_IRUSR | S_IXUSR);
+  errno = 0;
+  int status = file_delete(CLOSED_FILE);
+  int is_refused = has_failed_with(status == 1, EACCES);
+  (void)chmod(CLOSED_FOLDER, S_IRWXU); // The next two and the end of the run show whether it is open.
+  (void)remove(CLOSED_FILE);
+  (void)remove(CLOSED_FOLDER);
+  return unit_test_report(DELETE, prepare_status == 0 && is_refused != 0, "in a folder that may not be changed");
+}
+
 /** {@inheritdoc} */
 int run_whole_file_unit_tests(void) {
-  int folder_status = file_create_folder(WHOLE_FOLDER);
-  int failure_count = unit_test_report("file_create_folder()", folder_status == 0, "the folder for the tests is there");
+  int folder_status = file_create_folder(EMPTY_FOLDER);
+  int failure_count = unit_test_report("file_create_folder()", folder_status == 0, "the folders for the whole files are there");
   failure_count += check_lengths();
   failure_count += check_known_file();
   failure_count += check_zero_byte();
@@ -345,7 +411,10 @@ int run_whole_file_unit_tests(void) {
   failure_count += check_missing_arguments();
   failure_count += check_full_disk();
   failure_count += check_failing_close();
+  failure_count += check_delete();
+  failure_count += check_delete_in_closed_folder();
   (void)remove(WHOLE_FILE);
+  (void)remove(EMPTY_FOLDER);
   (void)remove(WHOLE_FOLDER);
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

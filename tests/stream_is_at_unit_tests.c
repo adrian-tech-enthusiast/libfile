@@ -1,5 +1,5 @@
 /**
- * @file file_is_at_unit_tests.c
+ * @file stream_is_at_unit_tests.c
  * @brief The tests of file_is_at().
  */
 
@@ -16,7 +16,7 @@
 #include <unistd.h>
 #include <test.h>
 #include "../include/filehelper.h"
-#include "file_is_at_unit_tests.h"
+#include "stream_is_at_unit_tests.h"
 #include "planned_calls.h"
 #include "test_files.h"
 
@@ -28,7 +28,7 @@
 /**
  * A folder for the tests, the file of the stream with its other names, and another file.
  */
-#define PLACE_FOLDER "build/file_is_at_unit_tests"
+#define PLACE_FOLDER "stream_is_at_unit_tests"
 #define PLACE_FILE PLACE_FOLDER "/file.txt"
 #define SYMBOLIC_LINK PLACE_FOLDER "/symbolic.txt"
 #define SECOND_NAME PLACE_FOLDER "/second.txt"
@@ -170,13 +170,13 @@ static int check_replaced_file(void) {
 }
 
 /** {@inheritdoc} */
-int run_file_is_at_unit_tests(void) {
+int run_stream_is_at_unit_tests(void) {
   int prepare_status = file_create_folder(PLACE_FOLDER);
   prepare_status += file_prepare(PLACE_FILE, "text");
   prepare_status += file_prepare(OTHER_FILE, "text");
   prepare_status += symlink("file.txt", SYMBOLIC_LINK);
   prepare_status += link(PLACE_FILE, SECOND_NAME);
-  int failure_count = unit_test_report("the files for the tests", prepare_status == 0, "they are there");
+  int failure_count = unit_test_report("the file and its other names", prepare_status == 0, "they are there");
   failure_count += check_places();
   failure_count += check_other_streams();
   failure_count += check_replaced_file();

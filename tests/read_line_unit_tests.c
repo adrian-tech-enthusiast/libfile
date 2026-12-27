@@ -1,5 +1,5 @@
 /**
- * @file file_read_line_unit_tests.c
+ * @file read_line_unit_tests.c
  * @brief The tests of file_read_line().
  */
 
@@ -21,7 +21,7 @@
 #include <prng.h>
 #include <test.h>
 #include "../include/filehelper.h"
-#include "file_read_line_unit_tests.h"
+#include "read_line_unit_tests.h"
 
 /**
  * What the checks are about.
@@ -183,7 +183,7 @@ static int gives_lines(const char *bytes, size_t length) {
   }
   int is_right = 1;
   size_t position = 0;
-  while (position < length && is_right == 1) {
+  while (position < length && is_right != 0) {
     size_t line_length = first_line_length(&bytes[position], length - position);
     is_right = is_next_line(stream, &bytes[position], line_length);
     position += line_length;
@@ -191,7 +191,7 @@ static int gives_lines(const char *bytes, size_t length) {
   int end_count = gives_no_line(stream, SIZE_MAX, FILE_END, 0);
   end_count += gives_no_line(stream, 0, FILE_END, 0);
   int close_status = file_close(stream);
-  return is_right == 1 && end_count == 2 && close_status == 0;
+  return is_right != 0 && end_count == 2 && close_status == 0;
 }
 
 /**
@@ -222,7 +222,7 @@ static int check_lengths(void) {
     memset(bytes, 'x', sizeof(bytes));
     bytes[length] = '\n';
     int is_right = gives_lines(bytes, 2 * length + 1);
-    wrong_count += (is_right == 1) ? 0 : 1;
+    wrong_count += (is_right != 0) ? 0 : 1;
   }
   return unit_test_report(READ_LINE, wrong_count == 0, "lines of every length up to 600");
 }
@@ -265,7 +265,7 @@ static int check_random_files(void) {
   for (int i = 0; i < RANDOM_FILE_COUNT; i++) {
     size_t length = fill_with_random_bytes(prng, bytes);
     int is_right = gives_lines(bytes, length);
-    wrong_count += (is_right == 1) ? 0 : 1;
+    wrong_count += (is_right != 0) ? 0 : 1;
   }
   prng_destroy(prng);
   return unit_test_report(READ_LINE, wrong_count == 0, "500 files with random bytes");
@@ -346,7 +346,7 @@ static int check_missing_pointers(void) {
  *   The number of failures.
  */
 static int check_folder(void) {
-  FILE *stream = file_open("build");
+  FILE *stream = file_open(".");
   if (stream == NULL) {
     return unit_test_report("file_open()", 0, "a folder can be opened");
   }
@@ -374,7 +374,7 @@ static int check_failure_in_a_line(void) {
   ssize_t written_length = write(writing_end, "three\n", 6);
   (void)close(writing_end);
   is_right = gives_no_line(stream, SIZE_MAX, FILE_FAILURE, EIO);
-  failure_count += unit_test_report(READ_LINE, written_length == 6 && is_right, "the second half of a line isn't given as a line");
+  failure_count += unit_test_report(READ_LINE, written_length == 6 && is_right != 0, "the second half of a line isn't given as a line");
   clearerr(stream);
   is_right = is_next_line(stream, "three\n", 6) && gives_no_line(stream, SIZE_MAX, FILE_END, 0);
   failure_count += unit_test_report(READ_LINE, is_right, "after clearerr(), it goes on up to the end");
@@ -421,11 +421,11 @@ static int check_unlocked_stream(void) {
     (void)thrd_join(thread, &lock_status);
   }
   (void)file_close(stream);
-  return unit_test_report(READ_LINE, is_right && lock_status == 0, "a second thread can use the stream after it");
+  return unit_test_report(READ_LINE, is_right != 0 && lock_status == 0, "a second thread can use the stream after it");
 }
 
 /** {@inheritdoc} */
-int run_file_read_line_unit_tests(void) {
+int run_read_line_unit_tests(void) {
   int failure_count = check_texts();
   failure_count += check_lengths();
   failure_count += check_random_files();

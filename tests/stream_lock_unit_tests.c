@@ -1,5 +1,5 @@
 /**
- * @file file_lock_unit_tests.c
+ * @file stream_lock_unit_tests.c
  * @brief The tests of file_lock().
  */
 
@@ -15,7 +15,7 @@
 #include <sys/types.h>
 #include <test.h>
 #include "../include/filehelper.h"
-#include "file_lock_unit_tests.h"
+#include "stream_lock_unit_tests.h"
 #include "planned_calls.h"
 #include "second_program.h"
 #include "test_files.h"
@@ -28,7 +28,7 @@
 /**
  * The file that the tests lock.
  */
-#define LOCKED_FILE "build/file_lock_unit_tests.txt"
+#define LOCKED_FILE "stream_lock_unit_tests.txt"
 
 /**
  * Ask for a lock that has to be refused.
@@ -84,7 +84,7 @@ static int check_kept_lock(void) {
   // The lock of fcntl() would be gone after this.
   int close_status = file_close(third);
   int is_refused = is_lock_refused(second, EWOULDBLOCK);
-  int failure_count = unit_test_report(LOCK, lock_status + close_status == 0 && is_refused, "closing another stream of the file leaves the lock");
+  int failure_count = unit_test_report(LOCK, lock_status + close_status == 0 && is_refused != 0, "closing another stream of the file leaves the lock");
   int write_status = file_put_contents(LOCKED_FILE, "written without a lock");
   failure_count += unit_test_report(LOCK, write_status == 0, "a program that doesn't ask can still write");
   (void)file_close(first);
@@ -150,7 +150,7 @@ static int check_killed_program(void) {
   int is_killed = kill_second_program(program);
   int status = file_lock(stream);
   (void)file_close(stream);
-  return failure_count + unit_test_report(LOCK, is_killed && status == 0, "a program that is killed lets go of the lock");
+  return failure_count + unit_test_report(LOCK, is_killed != 0 && status == 0, "a program that is killed lets go of the lock");
 }
 
 /**
@@ -166,11 +166,11 @@ static int check_shared_lock(void) {
   int close_status = file_close(stream);
   stream = file_update(LOCKED_FILE);
   int is_refused = is_lock_refused(stream, EWOULDBLOCK);
-  int failure_count = unit_test_report(LOCK, lock_status + close_status == 0 && program > 0 && is_refused, "a child of fork() keeps the lock");
+  int failure_count = unit_test_report(LOCK, lock_status + close_status == 0 && program > 0 && is_refused != 0, "a child of fork() keeps the lock");
   int is_killed = kill_second_program(program);
   int status = file_lock(stream);
   (void)file_close(stream);
-  return failure_count + unit_test_report(LOCK, is_killed && status == 0, "the lock ends with the last one that shares it");
+  return failure_count + unit_test_report(LOCK, is_killed != 0 && status == 0, "the lock ends with the last one that shares it");
 }
 
 /**
@@ -293,20 +293,20 @@ static int check_system_answer(const struct system_answer *answer) {
   errno = 0;
   int status = file_lock(stream);
   int is_right = (answer->expected_error == 0) ? (status == 0) : has_failed_with(status == 1, answer->expected_error);
-  is_right = is_right && plan.call_count == answer->signal_count + 1;
+  is_right = is_right != 0 && plan.call_count == answer->signal_count + 1;
   FILE *other_stream = file_update(LOCKED_FILE);
   plan.call_count = 0;
   int second_status = file_lock(other_stream);
   run_before_call(CALL_FLOCK, NULL, NULL);
   int close_status = file_close(other_stream);
   close_status += file_close(stream);
-  return unit_test_report(LOCK, is_right && second_status == 1 && close_status == 0, answer->name);
+  return unit_test_report(LOCK, is_right != 0 && second_status == 1 && close_status == 0, answer->name);
 }
 
 /** {@inheritdoc} */
-int run_file_lock_unit_tests(void) {
+int run_stream_lock_unit_tests(void) {
   int prepare_status = file_prepare(LOCKED_FILE, "text");
-  int failure_count = unit_test_report("the file for the tests", prepare_status == 0, "it is there");
+  int failure_count = unit_test_report("the file to lock", prepare_status == 0, "it is there");
   failure_count += check_two_streams();
   failure_count += check_kept_lock();
   failure_count += check_new_file();

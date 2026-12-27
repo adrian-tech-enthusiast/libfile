@@ -1,6 +1,6 @@
 /**
- * @file streams_unit_tests.c
- * @brief The tests of the functions that open, close and delete a file.
+ * @file open_unit_tests.c
+ * @brief The tests of the functions that open a file.
  */
 
 /**
@@ -19,7 +19,7 @@
 #include <test.h>
 #include "../include/filehelper.h"
 #include "planned_calls.h"
-#include "streams_unit_tests.h"
+#include "open_unit_tests.h"
 #include "test_files.h"
 
 /**
@@ -30,31 +30,23 @@
 #define OVERWRITE "file_overwrite()"
 #define UPDATE "file_update()"
 #define EXTEND "file_extend()"
-#define CLOSE "file_close()"
-#define DELETE "file_delete()"
 
 /**
  * A folder for the tests, the files in it, and paths where nothing is.
  */
-#define STREAM_FOLDER "build/streams_unit_tests"
-#define STREAM_FILE STREAM_FOLDER "/file.txt"
-#define NEW_FILE STREAM_FOLDER "/new.txt"
-#define EMPTY_FOLDER STREAM_FOLDER "/empty"
-#define PIPE STREAM_FOLDER "/pipe"
-#define MISSING_FILE STREAM_FOLDER "/missing.txt"
-#define FILE_IN_MISSING_FOLDER STREAM_FOLDER "/missing/file.txt"
+#define OPEN_FOLDER "open_unit_tests"
+#define OPEN_FILE OPEN_FOLDER "/file.txt"
+#define NEW_FILE OPEN_FOLDER "/new.txt"
+#define EMPTY_FOLDER OPEN_FOLDER "/empty"
+#define PIPE OPEN_FOLDER "/pipe"
+#define MISSING_FILE OPEN_FOLDER "/missing.txt"
+#define FILE_IN_MISSING_FOLDER OPEN_FOLDER "/missing/file.txt"
 
 /**
  * A folder that is closed for a while, and a file in it.
  */
-#define CLOSED_FOLDER STREAM_FOLDER "/closed"
+#define CLOSED_FOLDER OPEN_FOLDER "/closed"
 #define CLOSED_FILE CLOSED_FOLDER "/file.txt"
-
-/**
- * The device that is always full, and a text larger than a stream's buffer.
- */
-#define FULL_DEVICE "/dev/full"
-#define LARGE_LENGTH 1000000
 
 /**
  * What the file holds at the start of each check.
@@ -64,7 +56,7 @@
 /**
  * A function that opens a file.
  */
-typedef FILE *(*open_function)(const char *path);
+typedef FILE* (*open_function)(const char *path);
 
 /**
  * A call that opens nothing.
@@ -113,7 +105,7 @@ struct refused_path {
 static const struct refused_path refused_paths[] = {
   {OPEN, "a file that isn't there", file_open, MISSING_FILE, ENOENT},
   {OPEN, "without a path", file_open, NULL, EINVAL},
-  {CREATE, "where a file is", file_create, STREAM_FILE, EEXIST},
+  {CREATE, "where a file is", file_create, OPEN_FILE, EEXIST},
   {CREATE, "where a folder is", file_create, EMPTY_FOLDER, EEXIST},
   {CREATE, "in a folder that isn't there", file_create, FILE_IN_MISSING_FOLDER, ENOENT},
   {CREATE, "without a path", file_create, NULL, EINVAL},
@@ -177,7 +169,7 @@ static int check_refused_paths(const struct refused_path *paths, size_t path_cou
 static int check_unchanged_files(void) {
   int is_created = file_exists(MISSING_FILE);
   int failure_count = unit_test_report("a refused call", is_created == 0, "it creates no file");
-  int is_unchanged = file_holds(STREAM_FILE, FIRST_TEXT);
+  int is_unchanged = file_holds(OPEN_FILE, FIRST_TEXT);
   return failure_count + unit_test_report("a refused call", is_unchanged, "it leaves a file as it was");
 }
 
@@ -290,7 +282,7 @@ static int check_written_files(void) {
     const struct write_case *test = &write_cases[i];
     int status = write_file(test);
     int is_right = file_holds(NEW_FILE, test->expected);
-    failure_count += unit_test_report(test->function, status == 0 && is_right, test->name);
+    failure_count += unit_test_report(test->function, status == 0 && is_right != 0, test->name);
   }
   (void)remove(NEW_FILE);
   return failure_count;
@@ -382,7 +374,7 @@ static int check_two_writers(void) {
   failure_count += file_close(other_stream);
   int is_right = file_holds(NEW_FILE, "12\nfirst\nsecond\nthird\n");
   (void)remove(NEW_FILE);
-  return unit_test_report(EXTEND, failure_count == 0 && is_right, "a line stands behind the one that another program has added");
+  return unit_test_report(EXTEND, failure_count == 0 && is_right != 0, "a line stands behind the one that another program has added");
 }
 
 /**
@@ -401,7 +393,7 @@ static int is_completion_refused(int expected_error) {
   if (stream != NULL) {
     (void)fclose(stream);
   }
-  return is_refused && file_holds(NEW_FILE, "12");
+  return is_refused != 0 && file_holds(NEW_FILE, "12");
 }
 
 /**
@@ -414,7 +406,7 @@ static int check_failed_completion(void) {
   int prepare_status = file_prepare(NEW_FILE, "12");
   fail_call(CALL_FSTAT, 1, EIO);
   int is_refused = is_completion_refused(EIO);
-  int failure_count = unit_test_report(EXTEND, prepare_status == 0 && is_refused, "when the system can't say what it is");
+  int failure_count = unit_test_report(EXTEND, prepare_status == 0 && is_refused != 0, "when the system can't say what it is");
   fail_call(CALL_LSEEK, 1, EIO);
   is_refused = is_completion_refused(EIO);
   failure_count += unit_test_report(EXTEND, is_refused, "when the end of the file can't be found");
@@ -425,7 +417,7 @@ static int check_failed_completion(void) {
   is_refused = is_completion_refused(EFBIG);
   limit_status += lift_file_limit();
   (void)remove(NEW_FILE);
-  return failure_count + unit_test_report(EXTEND, limit_status == 0 && is_refused, "when there is no room for the line break");
+  return failure_count + unit_test_report(EXTEND, limit_status == 0 && is_refused != 0, "when there is no room for the line break");
 }
 
 /**
@@ -435,12 +427,12 @@ static int check_failed_completion(void) {
  *   The number of failures.
  */
 static int check_reading(void) {
-  FILE *stream = file_open(STREAM_FILE);
+  FILE *stream = file_open(OPEN_FILE);
   int first_byte = (stream != NULL) ? fgetc(stream) : EOF;
   int status = file_close(stream);
   int failure_count = unit_test_report(OPEN, first_byte == 't' && status == 0, "it reads from the start");
 
-  stream = file_update(STREAM_FILE);
+  stream = file_update(OPEN_FILE);
   if (stream == NULL) {
     return failure_count + unit_test_report(UPDATE, 0, "the file can be changed");
   }
@@ -448,104 +440,8 @@ static int check_reading(void) {
   int seek_status = fseek(stream, 0, SEEK_SET);
   int written_byte = fputc('T', stream);
   status = file_close(stream);
-  int is_changed = seek_status == 0 && written_byte == 'T' && file_holds(STREAM_FILE, "The first text");
-  return failure_count + unit_test_report(UPDATE, first_byte == 't' && status == 0 && is_changed, "it reads from the start, and writes after that");
-}
-
-/**
- * Close a stream on a full disk.
- *
- * @param const char *text
- *   The text that is written before.
- * @param int expected_error
- *   What errno has to be.
- *
- * @return int
- *   1 when the closing fails with this reason; otherwise 0.
- */
-static int is_close_refused(const char *text, int expected_error) {
-  FILE *stream = file_overwrite(FULL_DEVICE);
-  if (stream == NULL) {
-    return 0;
-  }
-  (void)fputs(text, stream);
-  errno = 0;
-  int status = file_close(stream);
-  return has_failed_with(status == 1, expected_error);
-}
-
-/**
- * Close streams on a full disk: one where the text still waits, and one where a write has
- * failed.
- *
- * @return int
- *   The number of failures.
- */
-static int check_close_on_full_disk(void) {
-  if (file_exists(FULL_DEVICE) == 0) {
-    return unit_test_report(CLOSE, 1, "a check is skipped, because there is no " FULL_DEVICE);
-  }
-  int is_refused = is_close_refused("text", ENOSPC);
-  int failure_count = unit_test_report(CLOSE, is_refused, "on a full disk");
-  static char large_text[LARGE_LENGTH + 1];
-  memset(large_text, 'x', LARGE_LENGTH);
-  is_refused = is_close_refused(large_text, EIO);
-  return failure_count + unit_test_report(CLOSE, is_refused, "after a write that failed on a full disk");
-}
-
-/**
- * Close no stream, one on which a call had failed, and one that can't be closed.
- *
- * @return int
- *   The number of failures.
- */
-static int check_close(void) {
-  errno = 0;
-  int status = file_close(NULL);
-  int is_refused = has_failed_with(status == 1, EINVAL);
-  int failure_count = unit_test_report(CLOSE, is_refused, "without a stream");
-
-  // The stream only writes. The closing itself goes well here.
-  FILE *stream = file_overwrite(NEW_FILE);
-  int byte = (stream != NULL) ? fgetc(stream) : 0;
-  errno = 0;
-  status = file_close(stream);
-  is_refused = has_failed_with(status == 1, EIO);
-  failure_count += unit_test_report(CLOSE, byte == EOF && is_refused, "after a read that failed");
-  stream = file_open(NEW_FILE);
-  fail_call(CALL_FCLOSE, 1, EDQUOT);
-  errno = 0;
-  status = file_close(stream);
-  is_refused = has_failed_with(status == 1, EDQUOT);
-  (void)remove(NEW_FILE);
-  return failure_count + unit_test_report(CLOSE, is_refused, "when the system can't close it");
-}
-
-/**
- * Delete a file, and what is no file.
- *
- * @return int
- *   The number of failures.
- */
-static int check_delete(void) {
-  int prepare_status = file_prepare(NEW_FILE, "text");
-  int status = file_delete(NEW_FILE);
-  int is_there = file_exists(NEW_FILE);
-  int failure_count = unit_test_report(DELETE, prepare_status + status == 0 && is_there == 0, "a file");
-  errno = 0;
-  status = file_delete(NEW_FILE);
-  int is_refused = has_failed_with(status == 1, ENOENT);
-  failure_count += unit_test_report(DELETE, is_refused, "a file that isn't there");
-  errno = 0;
-  status = file_delete(NULL);
-  is_refused = has_failed_with(status == 1, EINVAL);
-  failure_count += unit_test_report(DELETE, is_refused, "without a path");
-
-  // Linux says EISDIR here, and other systems EPERM.
-  status = file_delete(EMPTY_FOLDER);
-  is_refused = status == 1 && (errno == EISDIR || errno == EPERM);
-  is_there = file_exists(EMPTY_FOLDER);
-  return failure_count + unit_test_report(DELETE, is_refused && is_there, "an empty folder stays");
+  int is_changed = seek_status == 0 && written_byte == 'T' && file_holds(OPEN_FILE, "The first text");
+  return failure_count + unit_test_report(UPDATE, first_byte == 't' && status == 0 && is_changed != 0, "it reads from the start, and writes after that");
 }
 
 /**
@@ -564,10 +460,6 @@ static int check_closed_folder(void) {
   prepare_status += chmod(CLOSED_FOLDER, S_IRUSR | S_IXUSR);
   int failure_count = unit_test_report("chmod()", prepare_status == 0, "a folder and a file in it are closed");
   failure_count += check_refused_paths(closed_paths, sizeof(closed_paths) / sizeof(closed_paths[0]));
-  errno = 0;
-  int status = file_delete(CLOSED_FILE);
-  int is_refused = has_failed_with(status == 1, EACCES);
-  failure_count += unit_test_report(DELETE, is_refused, "in a folder that may not be changed");
   (void)chmod(CLOSED_FOLDER, S_IRWXU);
   (void)remove(CLOSED_FILE);
   (void)remove(CLOSED_FOLDER);
@@ -575,15 +467,15 @@ static int check_closed_folder(void) {
 }
 
 /** {@inheritdoc} */
-int run_streams_unit_tests(void) {
+int run_open_unit_tests(void) {
   int prepare_status = file_create_folder(EMPTY_FOLDER);
-  prepare_status += file_prepare(STREAM_FILE, FIRST_TEXT);
+  prepare_status += file_prepare(OPEN_FILE, FIRST_TEXT);
   // An earlier run that was stopped can have left these.
   prepare_status += file_prepare(NEW_FILE, NULL);
   prepare_status += file_prepare(MISSING_FILE, NULL);
   (void)remove(PIPE);
   prepare_status += mkfifo(PIPE, S_IRUSR | S_IWUSR) != 0;
-  int failure_count = unit_test_report("the files for the tests", prepare_status == 0, "they are there");
+  int failure_count = unit_test_report("the files to open", prepare_status == 0, "they are there");
   failure_count += check_refused_paths(refused_paths, sizeof(refused_paths) / sizeof(refused_paths[0]));
   failure_count += check_unchanged_files();
   failure_count += check_written_files();
@@ -591,13 +483,10 @@ int run_streams_unit_tests(void) {
   failure_count += check_two_writers();
   failure_count += check_failed_completion();
   failure_count += check_reading();
-  failure_count += check_close_on_full_disk();
-  failure_count += check_close();
-  failure_count += check_delete();
   failure_count += check_closed_folder();
-  (void)remove(STREAM_FILE);
+  (void)remove(OPEN_FILE);
   (void)remove(PIPE);
   (void)remove(EMPTY_FOLDER);
-  (void)remove(STREAM_FOLDER);
+  (void)remove(OPEN_FOLDER);
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

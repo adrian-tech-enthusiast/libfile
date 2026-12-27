@@ -1,6 +1,6 @@
 /**
  * @file whole_file_unit_tests.h
- * @brief The tests of the functions that read or write a whole file.
+ * @brief The tests of the functions that read, write or delete a whole file.
  */
 
 #ifndef WHOLE_FILE_UNIT_TESTS_H

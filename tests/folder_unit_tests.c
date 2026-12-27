@@ -1,5 +1,5 @@
 /**
- * @file file_create_folder_unit_tests.c
+ * @file folder_unit_tests.c
  * @brief The tests of file_create_folder().
  */
 
@@ -18,7 +18,7 @@
 #include <unistd.h>
 #include <test.h>
 #include "../include/filehelper.h"
-#include "file_create_folder_unit_tests.h"
+#include "folder_unit_tests.h"
 #include "test_files.h"
 
 /**
@@ -29,7 +29,7 @@
 /**
  * The folder for the tests, and a file in it.
  */
-#define TEST_FOLDER "build/file_create_folder_unit_tests"
+#define TEST_FOLDER "folder_unit_tests"
 #define TEST_FILE TEST_FOLDER "/file"
 
 /**
@@ -47,6 +47,13 @@
  * A path, and what must come of it.
  */
 struct folder_case {
+
+  /**
+   * What is special about the call.
+   *
+   * @var const char *step.
+   */
+  const char *step;
 
   /**
    * The path, or NULL.
@@ -67,20 +74,20 @@ struct folder_case {
  * The paths, in the order in which they are created.
  */
 static const struct folder_case folder_cases[] = {
-  {TEST_FOLDER "/one", 0},
-  {TEST_FOLDER "/one", 0},
-  {TEST_FOLDER "/first/second/third", 0},
-  {TEST_FOLDER "/first/second/other", 0},
-  {TEST_FOLDER "/slash/at/end/", 0},
-  {TEST_FOLDER "//two//slashes", 0},
-  {TEST_FOLDER "/one/../beside", 0},
-  {"/", 0},
-  {".", 0},
-  {"", ENOENT},
-  {NULL, EINVAL},
-  {TEST_FILE, EEXIST},
-  {TEST_FILE "/below", EEXIST},
-  {TEST_FILE "/below/it", EEXIST},
+  {"a new folder", TEST_FOLDER "/one", 0},
+  {"the same once more", TEST_FOLDER "/one", 0},
+  {"three at once", TEST_FOLDER "/first/second/third", 0},
+  {"beside the third", TEST_FOLDER "/first/second/other", 0},
+  {"with a slash at the end", TEST_FOLDER "/slash/at/end/", 0},
+  {"with two slashes", TEST_FOLDER "//two//slashes", 0},
+  {"over another folder", TEST_FOLDER "/one/../beside", 0},
+  {"the first folder of all", "/", 0},
+  {"the folder of the program", ".", 0},
+  {"without a name", "", ENOENT},
+  {"without a path", NULL, EINVAL},
+  {"a file in the way", TEST_FILE, EEXIST},
+  {"below a file", TEST_FILE "/below", EEXIST},
+  {"two below a file", TEST_FILE "/below/it", EEXIST},
 };
 
 /**
@@ -131,8 +138,11 @@ static int is_folder(const char *path) {
 }
 
 /**
- * Create one folder.
+ * Create one folder. Some are created a second time, so the line that is printed names the
+ * step too.
  *
+ * @param const char *step
+ *   Which of the calls it is.
  * @param const char *path
  *   The path, or NULL.
  * @param int expected_error
@@ -141,14 +151,14 @@ static int is_folder(const char *path) {
  * @return int
  *   0 when this comes of it; otherwise 1.
  */
-static int check_folder(const char *path, int expected_error) {
+static int check_folder(const char *step, const char *path, int expected_error) {
   errno = 0;
   int status = file_create_folder(path);
   int is_right = (expected_error == 0) ? (status == 0 && is_folder(path)) : has_failed_with(status == 1, expected_error);
   const char *shown_path = (path != NULL) ? path : "NULL";
   const char *shown_result = (expected_error == 0) ? "is there" : "is refused";
   char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "\"%s\" %s", shown_path, shown_result);
+  (void)snprintf(name, sizeof(name), "%s: \"%s\" %s", step, shown_path, shown_result);
   return unit_test_report(CREATE_FOLDER, is_right, name);
 }
 
@@ -162,11 +172,11 @@ static int check_closed_folder(void) {
   if (geteuid() == 0) {
     return unit_test_report(CREATE_FOLDER, 1, "a check is skipped, because no folder is closed for the administrator");
   }
-  int failure_count = check_folder(TEST_FOLDER "/closed", 0);
+  int failure_count = check_folder("before it is closed", TEST_FOLDER "/closed", 0);
   int close_status = chmod(TEST_FOLDER "/closed", S_IRUSR | S_IXUSR);
   failure_count += unit_test_report("chmod()", close_status == 0, "the folder is closed");
-  failure_count += check_folder(TEST_FOLDER "/closed/inside", EACCES);
-  return failure_count + check_folder(TEST_FOLDER "/closed", 0);
+  failure_count += check_folder("in a closed folder", TEST_FOLDER "/closed/inside", EACCES);
+  return failure_count + check_folder("the closed folder itself", TEST_FOLDER "/closed", 0);
 }
 
 /**
@@ -200,18 +210,18 @@ static int check_permissions(mode_t mask) {
 static int check_too_long_name(void) {
   char path[PATH_SIZE];
   (void)snprintf(path, sizeof(path), "%s/%0*d", TEST_FOLDER, TOO_LONG_NAME, 0);
-  return check_folder(path, ENAMETOOLONG);
+  return check_folder("a name that is too long", path, ENAMETOOLONG);
 }
 
 /** {@inheritdoc} */
-int run_file_create_folder_unit_tests(void) {
+int run_folder_unit_tests(void) {
   // An earlier run that was stopped can have left something.
   remove_test_folders();
-  int failure_count = check_folder(TEST_FOLDER, 0);
+  int failure_count = check_folder("the folder for the tests", TEST_FOLDER, 0);
   int prepare_status = file_prepare(TEST_FILE, "in the way");
-  failure_count += unit_test_report("the file for the tests", prepare_status == 0, "it is there");
+  failure_count += unit_test_report("the file in the way", prepare_status == 0, "it is there");
   for (size_t i = 0; i < sizeof(folder_cases) / sizeof(folder_cases[0]); i++) {
-    failure_count += check_folder(folder_cases[i].path, folder_cases[i].error);
+    failure_count += check_folder(folder_cases[i].step, folder_cases[i].path, folder_cases[i].error);
   }
   failure_count += check_closed_folder();
   failure_count += check_permissions(0);
