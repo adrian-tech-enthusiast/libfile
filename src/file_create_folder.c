@@ -1,4 +1,9 @@
 /**
+ * @file file_create_folder.c
+ * @brief Create a folder, and the folders above it that are missing.
+ */
+
+/**
  * Asks the system's headers for POSIX: mkdir() and stat() aren't part of C.
  */
 #define _POSIX_C_SOURCE 200809L
@@ -8,9 +13,24 @@
 #include <sys/stat.h>
 #include <allocator.h>
 #include "../include/filehelper.h"
+#include "buffer.h"
 
 /**
- * Creates one folder in a folder that is there.
+ * Tell whether a path leads to a folder.
+ *
+ * @param const char *path
+ *   The path.
+ *
+ * @return int
+ *   1 when it does, otherwise 0.
+ */
+static int is_folder(const char *path) {
+  struct stat information;
+  return stat(path, &information) == 0 && S_ISDIR(information.st_mode);
+}
+
+/**
+ * Create one folder in a folder that is there.
  *
  * @param const char *path
  *   The path of the folder.
@@ -23,14 +43,42 @@ static int create_one_folder(const char *path) {
   if (mkdir(path, S_IRWXU | S_IRWXG | S_IRWXO) == 0) {
     return 0;
   }
-  const int mkdir_error = errno;
+  int reason = errno;
   // It can be there already: from before, or from another program just now.
-  struct stat status;
-  if (stat(path, &status) == 0 && S_ISDIR(status.st_mode) != 0) {
+  if (is_folder(path)) {
     return 0;
   }
-  errno = mkdir_error;
+  errno = reason;
   return 1;
+}
+
+/**
+ * Create the folders above a path, from the top down.
+ *
+ * Each slash ends the path of a folder above. So the path ends there for a moment.
+ *
+ * @param char *path
+ *   The path, which is the same again afterwards.
+ *
+ * @return int
+ *   0 when they are all there at the end, otherwise 1, with the reason in errno.
+ */
+static int create_folders_above(char *path) {
+  char *slash = strchr(path, '/');
+  if (slash == path) {
+    // No name stands before this one, only the folder "/".
+    slash = strchr(slash + 1, '/');
+  }
+  while (slash != NULL) {
+    *slash = '\0';
+    int status = create_one_folder(path);
+    *slash = '/';
+    if (status != 0) {
+      return 1;
+    }
+    slash = strchr(slash + 1, '/');
+  }
+  return 0;
 }
 
 /** {@inheritdoc} */
@@ -39,32 +87,17 @@ int file_create_folder(const char *path) {
     errno = EINVAL;
     return 1;
   }
-  size_t size = strlen(path) + 1;
-  char *partial_path = allocator_allocate(size, sizeof(char));
-  if (partial_path == NULL) {
-    errno = ENOMEM;
+  char *changeable_path = file_copy_text(path);
+  if (changeable_path == NULL) {
     return 1;
   }
-  memcpy(partial_path, path, size);
-  // Each slash ends the path of a folder above. The copy ends there for a moment,
-  // so the folders are created from the top down.
-  int status = 0;
-  char *slash = strchr(partial_path, '/');
-  while (status == 0 && slash != NULL) {
-    // Before the first character there is no name, only the folder "/".
-    if (slash != partial_path) {
-      *slash = '\0';
-      status = create_one_folder(partial_path);
-      *slash = '/';
-    }
-    slash = strchr(slash + 1, '/');
-  }
+  int status = create_folders_above(changeable_path);
   if (status == 0) {
-    status = create_one_folder(partial_path);
+    status = create_one_folder(path);
   }
   // Freeing the copy may change errno.
-  const int folder_error = errno;
-  allocator_free(partial_path);
-  errno = folder_error;
+  int reason = errno;
+  allocator_free(changeable_path);
+  errno = reason;
   return status;
 }

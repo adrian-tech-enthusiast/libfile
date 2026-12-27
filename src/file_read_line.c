@@ -1,10 +1,16 @@
 /**
+ * @file file_read_line.c
+ * @brief Read the next line of a stream.
+ */
+
+/**
  * Asks the system's headers for POSIX: getc_unlocked() and flockfile() aren't part
  * of C.
  */
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <allocator.h>
 #include "../include/filehelper.h"
@@ -16,74 +22,66 @@
 #define FIRST_CAPACITY 128
 
 /**
- * A line that is being read.
- */
-struct line_buffer {
-  /**
-   * The bytes up to now.
-   *
-   * @var char *bytes.
-   */
-  char *bytes;
-
-  /**
-   * The size of the block.
-   *
-   * @var size_t capacity.
-   */
-  size_t capacity;
-
-  /**
-   * The number of bytes up to now. The block has room for one more at least.
-   *
-   * @var size_t length.
-   */
-  size_t length;
-};
-
-/**
- * Adds one byte to a line.
+ * Add one byte to a line.
  *
- * @param struct line_buffer *line
- *   The line.
+ * @param struct file_buffer *line
+ *   The line, which has room for one byte. It has room for the next one afterwards.
  * @param size_t max_length
  *   The largest number of bytes that it may have.
  * @param char byte
  *   The byte.
  *
  * @return int
- *   0 on success. 1 when the line is full or the memory is missing, with the reason
+ *   0 on success. 1 when the line is too long or the memory is missing, with the reason
  *   in errno.
  */
-static int add_byte(struct line_buffer *line, size_t max_length, char byte) {
+static int add_byte(struct file_buffer *line, size_t max_length, char byte) {
   if (line->length == max_length) {
     errno = EMSGSIZE;
     return 1;
   }
   line->bytes[line->length] = byte;
   line->length++;
-  // One byte always stays free, for the closing NUL.
-  if (line->length == line->capacity && file_grow_buffer(&line->bytes, &line->capacity) != 0) {
-    errno = ENOMEM;
-    return 1;
+  if (line->length < line->capacity) {
+    return 0;
   }
-  return 0;
+  return file_buffer_grow(line);
 }
 
 /**
- * Reads the bytes of one line, up to its line break or the end of the file.
+ * Tell why a stream has no more bytes.
+ *
+ * @param FILE *stream
+ *   The stream, which has just given EOF.
+ *
+ * @return int
+ *   0 at the end of the file. 1 after a failure, with the reason in errno.
+ */
+static int check_end(FILE *stream) {
+  if (ferror(stream) == 0) {
+    return 0;
+  }
+  // At the end of the file, it was an earlier read that failed, and its reason is gone.
+  if (feof(stream) != 0) {
+    errno = EIO;
+  }
+  return 1;
+}
+
+/**
+ * Read the bytes of one line, up to its line break or the end of the file.
  *
  * @param FILE *stream
  *   The stream, which this thread has locked.
  * @param size_t max_length
  *   The largest number of bytes that the line may have.
- * @param struct line_buffer *line
+ * @param struct file_buffer *line
  *   An empty line, which receives the bytes.
  *
  * @return int
  *   0 on success, also when no byte is left. 1 with the reason in errno.
  */
-static int read_bytes(FILE *stream, size_t max_length, struct line_buffer *line) {
+static int read_bytes(FILE *stream, size_t max_length, struct file_buffer *line) {
   int character = getc_unlocked(stream);
   while (character != EOF) {
     if (add_byte(line, max_length, (char)character) != 0) {
@@ -94,16 +92,54 @@ static int read_bytes(FILE *stream, size_t max_length, struct line_buffer *line)
     }
     character = getc_unlocked(stream);
   }
-  // The end of the file and a failure look the same up to here.
-  if (ferror(stream) == 0) {
-    return 0;
+  return check_end(stream);
+}
+
+/**
+ * Read the bytes of one line while no other thread can use the stream.
+ *
+ * One lock holds for the whole line: a lock for each byte would take most of the time.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param size_t max_length
+ *   The largest number of bytes that the line may have.
+ * @param struct file_buffer *line
+ *   An empty line, which receives the bytes.
+ *
+ * @return int
+ *   What read_bytes() returns.
+ */
+static int read_locked_bytes(FILE *stream, size_t max_length, struct file_buffer *line) {
+  flockfile(stream);
+  int status = read_bytes(stream, max_length, line);
+  int reason = errno;
+  funlockfile(stream);
+  errno = reason;
+  return status;
+}
+
+/**
+ * Read the next line into a new block.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param size_t max_length
+ *   The largest number of bytes that the line may have.
+ * @param struct file_buffer *line
+ *   Receives the line. The caller frees its block in every case.
+ *
+ * @return enum file_line_status
+ *   What file_read_line() returns.
+ */
+static enum file_line_status read_line(FILE *stream, size_t max_length, struct file_buffer *line) {
+  if (file_buffer_start(line, FIRST_CAPACITY) != 0) {
+    return FILE_FAILURE;
   }
-  // At the end of the file, it was an earlier read that failed, and its reason is
-  // gone.
-  if (feof(stream) != 0) {
-    errno = EIO;
+  if (read_locked_bytes(stream, max_length, line) != 0) {
+    return FILE_FAILURE;
   }
-  return 1;
+  return (line->length == 0) ? FILE_END : FILE_LINE;
 }
 
 /** {@inheritdoc} */
@@ -112,21 +148,13 @@ enum file_line_status file_read_line(FILE *stream, size_t max_length, char **lin
     errno = EINVAL;
     return FILE_FAILURE;
   }
-  struct line_buffer line = {.bytes = NULL, .capacity = FIRST_CAPACITY, .length = 0};
-  line.bytes = allocator_allocate(line.capacity, sizeof(char));
-  if (line.bytes == NULL) {
-    errno = ENOMEM;
-    return FILE_FAILURE;
-  }
-  // One lock for the whole line: a lock for each byte would take most of the time.
-  flockfile(stream);
-  const int status = read_bytes(stream, max_length, &line);
-  const int read_error = errno;
-  funlockfile(stream);
-  if (status != 0 || line.length == 0) {
+  struct file_buffer line;
+  enum file_line_status status = read_line(stream, max_length, &line);
+  if (status != FILE_LINE) {
+    int reason = errno; // Freeing the buffer may change it.
     allocator_free(line.bytes);
-    errno = read_error;
-    return (status != 0) ? FILE_FAILURE : FILE_END;
+    errno = reason;
+    return status;
   }
   line.bytes[line.length] = '\0';
   *line_out = line.bytes;
