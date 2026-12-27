@@ -67,6 +67,11 @@ enum system_call {
   CALL_FTRUNCATE,
 
   /**
+   * lseek(), which goes to a place of a file.
+   */
+  CALL_LSEEK,
+
+  /**
    * pread(), which reads at a place of a file.
    */
   CALL_PREAD,

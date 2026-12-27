@@ -4,9 +4,9 @@
  */
 
 /**
- * Asks the system's headers for POSIX: fileno(), fstat(), ftruncate(), pread(), unlink() and
- * write() aren't part of C, which has no way to shorten an open file, or to look at its size
- * or its last byte without moving the stream.
+ * Asks the system's headers for POSIX: fileno(), fstat(), ftruncate(), lseek(), pread(),
+ * unlink() and write() aren't part of C, which has no way to shorten an open file, or to look
+ * at its size, its kind or its last byte without using the stream.
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -60,7 +60,31 @@ FILE *file_update(const char *path) {
 }
 
 /**
- * Give the last line of a file its line break, when it has none.
+ * Go to the end of a file, and read its last byte.
+ *
+ * @param int descriptor
+ *   The descriptor of the file.
+ * @param char *last_byte
+ *   Receives the byte. An empty file gives a line break: no line is there that needs one.
+ *
+ * @return int
+ *   0 on success. 1 with the reason in errno.
+ */
+static int read_last_byte(int descriptor, char *last_byte) {
+  off_t size = lseek(descriptor, 0, SEEK_END);
+  if (size == -1) {
+    return 1;
+  }
+  *last_byte = '\n';
+  if (size == 0) {
+    return 0;
+  }
+  // When another program has just emptied the file, nothing is read, and the line break stays.
+  return (pread(descriptor, last_byte, 1, size - 1) == -1) ? 1 : 0;
+}
+
+/**
+ * Go to the end of a file, and give its last line a line break when it has none.
  *
  * @param int descriptor
  *   The descriptor of the file, which is open to read it and to add to it. Nothing went
@@ -78,13 +102,8 @@ static int complete_last_line(int descriptor) {
   if (file_refuse_other_kinds(information.st_mode) != 0) {
     return 1;
   }
-  if (information.st_size == 0) {
-    return 0;
-  }
-
-  // It stays as it is when another program has just emptied the file: no line is there then.
   char last_byte = '\n';
-  if (pread(descriptor, &last_byte, 1, information.st_size - 1) == -1) {
+  if (read_last_byte(descriptor, &last_byte) != 0) {
     return 1;
   }
   if (last_byte == '\n') {

@@ -286,8 +286,9 @@ FILE *file_update(const char *path);
  * Open a text file to add lines at its end, or create it. A last line without a line break
  * gets one first, so that the next line isn't glued to it.
  *
- * Every write goes to the end of the file, also after fseek(), and also when another program
- * has added something meanwhile.
+ * The stream stands at the end of the file, so ftell() says where the new lines begin. fseek()
+ * leads to what is there already, to read it. Every write goes to the end all the same, and
+ * also when another program has added something meanwhile.
  *
  * A line that a stop has cut off gets its line break too, and stays as a line of its own. To
  * drop such a line, open the file with file_update(), and shorten it with file_cut().

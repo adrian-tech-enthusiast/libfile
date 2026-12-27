@@ -297,6 +297,70 @@ static int check_written_files(void) {
 }
 
 /**
+ * A file, and the place where new lines begin in it.
+ */
+struct end_case {
+
+  /**
+   * The name of the check.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * What the file holds before, or NULL for no file.
+   *
+   * @var const char *earlier_text.
+   */
+  const char *earlier_text;
+
+  /**
+   * What ftell() has to say.
+   *
+   * @var long expected_end.
+   */
+  long expected_end;
+
+  /**
+   * The first byte of the file, or EOF.
+   *
+   * @var int first_byte.
+   */
+  int first_byte;
+};
+
+/**
+ * Look where a stream stands that adds lines, and read with it.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_place_of_new_lines(void) {
+  static const struct end_case cases[] = {
+    {"it stands behind the last line", "12\n", 3, '1'},
+    {"it stands behind the new line break", "12", 3, '1'},
+    {"it stands at the start of an empty file", "", 0, EOF},
+    {"it stands at the start of a new file", NULL, 0, EOF},
+  };
+  int failure_count = 0;
+  for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+    int wrong_count = file_prepare(NEW_FILE, cases[i].earlier_text);
+    FILE *stream = file_extend(NEW_FILE);
+    if (stream != NULL) {
+      wrong_count += ftell(stream) != cases[i].expected_end;
+      wrong_count += fgetc(stream) != EOF;
+      wrong_count += fseek(stream, 0, SEEK_SET) != 0;
+      wrong_count += fgetc(stream) != cases[i].first_byte;
+    }
+    wrong_count += file_close(stream);
+    failure_count += unit_test_report(EXTEND, wrong_count == 0, cases[i].name);
+  }
+  (void)remove(NEW_FILE);
+  return failure_count;
+}
+
+/**
  * Add lines to a file while another program adds one.
  *
  * @return int
@@ -351,6 +415,9 @@ static int check_failed_completion(void) {
   fail_call(CALL_FSTAT, 1, EIO);
   int is_refused = is_completion_refused(EIO);
   int failure_count = unit_test_report(EXTEND, prepare_status == 0 && is_refused, "when the system can't say what it is");
+  fail_call(CALL_LSEEK, 1, EIO);
+  is_refused = is_completion_refused(EIO);
+  failure_count += unit_test_report(EXTEND, is_refused, "when the end of the file can't be found");
   fail_call(CALL_PREAD, 1, EIO);
   is_refused = is_completion_refused(EIO);
   failure_count += unit_test_report(EXTEND, is_refused, "when the last byte can't be read");
@@ -520,6 +587,7 @@ int run_streams_unit_tests(void) {
   failure_count += check_refused_paths(refused_paths, sizeof(refused_paths) / sizeof(refused_paths[0]));
   failure_count += check_unchanged_files();
   failure_count += check_written_files();
+  failure_count += check_place_of_new_lines();
   failure_count += check_two_writers();
   failure_count += check_failed_completion();
   failure_count += check_reading();

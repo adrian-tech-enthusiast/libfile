@@ -461,6 +461,41 @@ int __wrap_ftruncate(int descriptor, off_t length) {
 }
 
 /**
+ * Call the real lseek().
+ *
+ * @param int descriptor
+ *   The descriptor.
+ * @param off_t offset
+ *   The place, counted from the origin.
+ * @param int origin
+ *   SEEK_SET, SEEK_CUR or SEEK_END.
+ *
+ * @return off_t
+ *   The place, counted from the start of the file, or -1.
+ */
+off_t __real_lseek(int descriptor, off_t offset, int origin);
+
+/**
+ * Go to a place of a file, or fail as planned.
+ *
+ * @param int descriptor
+ *   The descriptor.
+ * @param off_t offset
+ *   The place, counted from the origin.
+ * @param int origin
+ *   SEEK_SET, SEEK_CUR or SEEK_END.
+ *
+ * @return off_t
+ *   The place, counted from the start of the file, or -1.
+ */
+off_t __wrap_lseek(int descriptor, off_t offset, int origin);
+
+/** {@inheritdoc} */
+off_t __wrap_lseek(int descriptor, off_t offset, int origin) {
+  return has_to_fail(CALL_LSEEK) ? -1 : __real_lseek(descriptor, offset, origin);
+}
+
+/**
  * Call the real pread().
  *
  * @param int descriptor
