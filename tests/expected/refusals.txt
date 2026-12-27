@@ -43,5 +43,6 @@ file_draft_start() without a path: refused 1, with the right reason 1
 file_draft_start() twice for one path: refused 1, with the right reason 1
 file_draft_finish() after a call that failed: refused 1, with the right reason 1
 file_draft_finish() without a draft: refused 1, with the right reason 1
+file_draft_finish_open() without a draft: refused 1, with the right reason 1
 file_draft_abandon() without a draft: refused 1, with the right reason 1
 file_delete_draft() of a file that isn't there: refused 1, with the right reason 1

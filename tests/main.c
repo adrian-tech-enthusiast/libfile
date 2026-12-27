@@ -9,6 +9,7 @@
 #include "allocation_unit_tests.h"
 #include "file_create_folder_unit_tests.h"
 #include "file_cut_unit_tests.h"
+#include "file_draft_finish_open_unit_tests.h"
 #include "file_draft_unit_tests.h"
 #include "file_error_text_unit_tests.h"
 #include "file_is_at_unit_tests.h"
@@ -42,6 +43,7 @@ int main(void) {
     {"the path of a stream", run_file_is_at_unit_tests},
     {"lines", run_file_read_line_unit_tests},
     {"drafts", run_file_draft_unit_tests},
+    {"drafts that stay open", run_file_draft_finish_open_unit_tests},
     {"replaced files", run_file_replace_contents_unit_tests},
     {"missing memory", run_allocation_unit_tests},
   };

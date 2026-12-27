@@ -255,6 +255,28 @@ static inline int file_draft_finish(struct file_draft *draft, enum file_sync syn
 }
 
 /**
+ * Free a draft and give its stream, as file_draft_finish_open() does. It renames nothing.
+ *
+ * @param struct file_draft *draft
+ *   The draft.
+ * @param enum file_sync sync
+ *   Whether to wait until the file is on the disk.
+ *
+ * @return FILE*
+ *   The stream, or NULL.
+ */
+static inline FILE *file_draft_finish_open(struct file_draft *draft, enum file_sync sync) {
+  (void)sync;
+  FILE *stream = draft->stream;
+  allocator_free(draft);
+  if (ferror(stream) != 0) {
+    (void)fclose(stream);
+    return NULL;
+  }
+  return stream;
+}
+
+/**
  * Close and free a draft, as file_draft_abandon() does. It deletes nothing.
  *
  * @param struct file_draft *draft

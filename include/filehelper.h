@@ -452,7 +452,7 @@ int file_cut(FILE *stream, size_t length);
  *
  * Until then it is a draft: its stream writes to "<path>.unfinished". So a program that
  * is killed in the middle leaves an earlier file as it was. End every draft with
- * file_draft_finish() or file_draft_abandon().
+ * file_draft_finish(), file_draft_finish_open() or file_draft_abandon().
  *
  * - **One draft for a path at a time.** The draft has the lock of file_lock() on the
  *   unfinished file, and a second one is refused, in this program or in another. On a
@@ -528,6 +528,35 @@ FILE *file_draft_stream(struct file_draft *draft);
  *   that nothing is lost. file_delete_draft() deletes it then.
  */
 int file_draft_finish(struct file_draft *draft, enum file_sync sync);
+
+/**
+ * Give a complete file its name, as file_draft_finish() does, and go on writing it.
+ *
+ * The stream is still that of the draft. It stands at the end of the file, and it has the lock
+ * of the draft: no other program can get the lock between the name and the next write. It is
+ * the lock of file_lock(), and ends with file_close(). On a drive that has no locks, there is
+ * none, and file_lock() on this stream says so with ENOLCK.
+ *
+ * The lock is on the file, and not on its path. So another draft for the same path isn't
+ * refused any more, and would replace the file. Whoever replaces it asks for its lock before,
+ * with file_update() and file_lock().
+ *
+ * file_draft_finish() closes the stream before the file gets its name, because some drives
+ * only say then that a write has failed. Here, file_close() says it, when the file has its
+ * name already.
+ *
+ * @param struct file_draft *draft
+ *   The draft. It is gone after the call, in every case.
+ * @param enum file_sync sync
+ *   Whether to wait until the file is on the disk. What is written later isn't waited for.
+ *   Any other value is refused, and the unfinished file is deleted.
+ *
+ * @return FILE*
+ *   The stream, which the caller closes with file_close(). NULL when the file doesn't have its
+ *   name, with the reason in errno, and with the unfinished file deleted or not, as
+ *   file_draft_finish() has it.
+ */
+FILE *file_draft_finish_open(struct file_draft *draft, enum file_sync sync);
 
 /**
  * Give up a draft, and delete its unfinished file. An earlier file stays as it was.
