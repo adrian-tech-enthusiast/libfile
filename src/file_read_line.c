@@ -49,26 +49,6 @@ static int add_byte(struct file_buffer *line, size_t max_length, char byte) {
 }
 
 /**
- * Tell why a stream has no more bytes.
- *
- * @param FILE *stream
- *   The stream, which has just given EOF.
- *
- * @return int
- *   0 at the end of the file. 1 after a failure, with the reason in errno.
- */
-static int check_end(FILE *stream) {
-  if (ferror(stream) == 0) {
-    return 0;
-  }
-  // At the end of the file, it was an earlier read that failed, and its reason is gone.
-  if (feof(stream) != 0) {
-    errno = EIO;
-  }
-  return 1;
-}
-
-/**
  * Read the bytes of one line, up to its line break or the end of the file.
  *
  * @param FILE *stream
@@ -82,6 +62,11 @@ static int check_end(FILE *stream) {
  *   0 on success, also when no byte is left. 1 with the reason in errno.
  */
 static int read_bytes(FILE *stream, size_t max_length, struct file_buffer *line) {
+  // A read that failed may have taken the first half of a line. Its reason is gone.
+  if (ferror(stream) != 0) {
+    errno = EIO;
+    return 1;
+  }
   int character = getc_unlocked(stream);
   while (character != EOF) {
     if (add_byte(line, max_length, (char)character) != 0) {
@@ -92,7 +77,7 @@ static int read_bytes(FILE *stream, size_t max_length, struct file_buffer *line)
     }
     character = getc_unlocked(stream);
   }
-  return check_end(stream);
+  return (ferror(stream) == 0) ? 0 : 1;
 }
 
 /**

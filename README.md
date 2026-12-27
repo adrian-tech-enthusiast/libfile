@@ -90,15 +90,26 @@ It writes a text to `example.txt` and reads it back:
 #include <stdio.h>
 #include <stdlib.h>
 
+/**
+ * Say why the last call failed.
+ */
+static void print_reason(const char *path) {
+  char reason[200];
+  (void)file_error_text(path, reason, sizeof(reason));
+  printf("It didn't work: %s.\n", reason);
+}
+
 int main(void) {
   const char *path = "example.txt";
   if (file_put_contents(path, "Hello, World!") != 0) {
+    print_reason(path);
     return EXIT_FAILURE;
   }
 
   // The contents are the caller's to free.
   char *contents = file_get_contents(path);
   if (contents == NULL) {
+    print_reason(path);
     return EXIT_FAILURE;
   }
   printf("The file holds: %s\n", contents);
@@ -107,7 +118,8 @@ int main(void) {
 }
 ```
 
-It prints `The file holds: Hello, World!`
+It prints `The file holds: Hello, World!`, or for example
+`It didn't work: Permission denied: example.txt.` when the file can't be written.
 
 ### Example 2: read a file that another one names
 
@@ -119,9 +131,19 @@ It prints `The file holds: Hello, World!`
 #include <stdio.h>
 #include <stdlib.h>
 
+/**
+ * Say why the last call failed.
+ */
+static void print_reason(const char *path) {
+  char reason[200];
+  (void)file_error_text(path, reason, sizeof(reason));
+  printf("It didn't work: %s.\n", reason);
+}
+
 int main(void) {
   char *path = file_resolve_path("settings/main.ini", "names.txt");
   if (path == NULL) {
+    print_reason(NULL);
     return EXIT_FAILURE;
   }
   printf("The file is %s.\n", path);
@@ -129,13 +151,12 @@ int main(void) {
   // The length counts every byte, also a zero byte and what comes after it.
   size_t length = 0;
   char *contents = file_read(path, &length);
-  if (contents != NULL) {
-    printf("It has %zu bytes.\n", length);
-  } else {
-    char reason[200];
-    (void)file_error_text(NULL, reason, sizeof(reason));
-    printf("It can't be read: %s.\n", reason);
+  if (contents == NULL) {
+    print_reason(path);
+    allocator_free(path);
+    return EXIT_FAILURE;
   }
+  printf("It has %zu bytes.\n", length);
   allocator_free(contents);
   allocator_free(path);
   return EXIT_SUCCESS;
@@ -143,7 +164,7 @@ int main(void) {
 ```
 
 It prints `The file is settings/names.txt.`, and then the number of bytes, or
-`It can't be read: No such file or directory.` when the file isn't there.
+`It didn't work: No such file or directory: settings/names.txt.` when the file isn't there.
 
 ### Example 3: write into a new folder
 
@@ -155,23 +176,35 @@ It creates the folder `results` with the folder `2026` in it, and writes a table
 #include <stdio.h>
 #include <stdlib.h>
 
+/**
+ * Say why the last call failed.
+ */
+static void print_reason(const char *path) {
+  char reason[200];
+  (void)file_error_text(path, reason, sizeof(reason));
+  printf("It didn't work: %s.\n", reason);
+}
+
 int main(void) {
   const char *folder = "results/2026";
   if (file_create_folder(folder) != 0) {
-    perror("The folder could not be created");
+    print_reason(folder);
     return EXIT_FAILURE;
   }
 
   char *path = file_join_path(folder, "table.csv");
   if (path == NULL) {
+    print_reason(NULL);
     return EXIT_FAILURE;
   }
-  int status = file_put_contents(path, "name,points\nAnna,12\n");
-  if (status == 0 && file_has_extension(path, ".csv")) {
-    printf("The table is in %s.\n", path);
+  if (file_put_contents(path, "name,points\nAnna,12\n") != 0) {
+    print_reason(path);
+    allocator_free(path);
+    return EXIT_FAILURE;
   }
+  printf("The table is in %s.\n", path);
   allocator_free(path);
-  return (status == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return EXIT_SUCCESS;
 }
 ```
 
@@ -187,23 +220,32 @@ It writes three names to `names.txt`, and reads the file one line at a time:
 #include <stdio.h>
 #include <stdlib.h>
 
+/**
+ * Say why the last call failed.
+ */
+static void print_reason(const char *path) {
+  char reason[200];
+  (void)file_error_text(path, reason, sizeof(reason));
+  printf("It didn't work: %s.\n", reason);
+}
+
 int main(void) {
   const char *path = "names.txt";
-  char reason[200];
   FILE *stream = file_overwrite(path);
   if (stream == NULL) {
+    print_reason(path);
     return EXIT_FAILURE;
   }
   // A write that fails here shows when the file is closed.
   (void)fputs("Anna\nBerta\nCarla\n", stream);
   if (file_close(stream) != 0) {
-    (void)file_error_text(path, reason, sizeof(reason));
-    printf("The names can't be saved: %s.\n", reason);
+    print_reason(path);
     return EXIT_FAILURE;
   }
 
   stream = file_open(path);
   if (stream == NULL) {
+    print_reason(path);
     return EXIT_FAILURE;
   }
   // A line of more than 1000 bytes is refused.
@@ -218,10 +260,9 @@ int main(void) {
     status = file_read_line(stream, 1000, &line, &length);
   }
   if (status == FILE_FAILURE) {
-    (void)file_error_text(path, reason, sizeof(reason));
-    printf("Line %d can't be read: %s.\n", line_count + 1, reason);
+    print_reason(path);
   }
-  (void)file_close(stream);
+  (void)file_close(stream); // Every line was read, or the failure is reported.
   return (status == FILE_END) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 ```
@@ -244,16 +285,28 @@ that is locked, before writing into it:
 #include <stdio.h>
 #include <stdlib.h>
 
+/**
+ * Say why the last call failed.
+ */
+static void print_reason(const char *path) {
+  char reason[200];
+  (void)file_error_text(path, reason, sizeof(reason));
+  printf("It didn't work: %s.\n", reason);
+}
+
 int main(void) {
   const char *path = "locked.txt";
   if (file_put_contents(path, "text") != 0) {
+    print_reason(path);
     return EXIT_FAILURE;
   }
   FILE *stream = file_update(path);
   if (stream == NULL) {
+    print_reason(path);
     return EXIT_FAILURE;
   }
   if (file_lock(stream) != 0) {
+    print_reason(path);
     (void)file_close(stream);
     return EXIT_FAILURE;
   }
@@ -263,7 +316,11 @@ int main(void) {
     return EXIT_FAILURE;
   }
   printf("The path still leads to the file.\n");
-  return (file_close(stream) == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  if (file_close(stream) != 0) {
+    print_reason(path);
+    return EXIT_FAILURE;
+  }
+  return EXIT_SUCCESS;
 }
 ```
 
@@ -280,25 +337,32 @@ went well. A program that is killed in the middle leaves an earlier report as it
 #include <stdio.h>
 #include <stdlib.h>
 
+/**
+ * Say why the last call failed.
+ */
+static void print_reason(const char *path) {
+  char reason[200];
+  (void)file_error_text(path, reason, sizeof(reason));
+  printf("It didn't work: %s.\n", reason);
+}
+
 int main(void) {
   const char *path = "report.txt";
-  char reason[200];
   struct file_draft *draft = file_draft_start(path);
   if (draft == NULL) {
-    (void)file_error_text(path, reason, sizeof(reason));
-    printf("The report can't be started: %s.\n", reason);
+    print_reason(path);
     return EXIT_FAILURE;
   }
   // A write that fails here shows when the draft is finished. The draft closes the stream.
   FILE *stream = file_draft_stream(draft);
   (void)fputs("The report is complete.\n", stream);
   if (file_draft_finish(draft, FILE_SYNCED) != 0) {
-    (void)file_error_text(path, reason, sizeof(reason));
-    printf("The report can't be saved: %s.\n", reason);
+    print_reason(path);
     return EXIT_FAILURE;
   }
   char *contents = file_get_contents(path);
   if (contents == NULL) {
+    print_reason(path);
     return EXIT_FAILURE;
   }
   printf("The report holds: %s", contents);
@@ -308,6 +372,9 @@ int main(void) {
 ```
 
 It prints `The report holds: The report is complete.`
+
+To write at an earlier place, such as a number of rows in the first line, go back with `fseek()`.
+`rewind()` makes the stream forget a write that failed, and half a report would get the name.
 
 ### Compiling
 
@@ -350,11 +417,11 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 | `int file_lock(FILE *stream)` | locks the open file for this stream until it is closed, without waiting; returns 0, or 1 with `EWOULDBLOCK` in `errno` when another stream or program has it, and with `ENOLCK` on a drive that has no locks |
 | `int file_is_at(FILE *stream, const char *path)` | returns 1 when the path still leads to the stream's file, otherwise 0; ask after `file_lock()`, before writing |
 | `int file_cut(FILE *stream, size_t length)` | shortens an open file to its first `length` bytes and goes to the new end; returns 0, or 1 with `errno` set |
-| `enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out)` | reads the next line, which the caller frees with `allocator_free()`; returns `FILE_LINE`, `FILE_END` or `FILE_FAILURE` |
+| `enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out)` | reads the next line, which the caller frees with `allocator_free()`; returns `FILE_LINE`, `FILE_END` or `FILE_FAILURE`, which also a stream gives that failed before |
 | `int file_close(FILE *stream)` | closes the file; returns 0, or 1 when a read, a write or the closing failed |
 | `struct file_draft *file_draft_start(const char *path)` | starts a file that is written to `<path>.unfinished`; returns the draft, or NULL, with `EWOULDBLOCK` in `errno` while another draft has the path |
 | `FILE *file_draft_stream(struct file_draft *draft)` | returns the stream to write to, which the draft closes |
-| `int file_draft_finish(struct file_draft *draft, enum file_sync sync)` | gives the file its name when every write went well, and deletes it otherwise; returns 0 only when the file has its name |
+| `int file_draft_finish(struct file_draft *draft, enum file_sync sync)` | gives the file its name when every write went well; returns 0 only then. When a write failed, the unfinished file is deleted, and it stays when only the name can't be given |
 | `int file_draft_abandon(struct file_draft *draft)` | gives up the draft and deletes its file; returns 0, or 1 with `errno` set |
 | `int file_delete_draft(const char *path)` | deletes the `<path>.unfinished` that a killed program has left, and never `path` itself; returns 0, or 1 with `errno` set |
 | `int file_delete(const char *path)` | deletes a file, and never a folder; returns 0, or 1 with `errno` set |
@@ -384,6 +451,8 @@ a lock, and closes its stream itself. The compiler reports each use of a name th
 | `file_lock()` returned 0 on a drive that has no locks | It returns 1 with `ENOLCK` |
 | `file_get_contents()` returned a file with a zero byte, and the text ended there | It returns NULL with `EILSEQ`; `file_read()` gives every byte |
 | `file_read_line()` left the line and the length alone after a failure | They are NULL and 0 |
+| `file_read_line()` went on after a read that failed, and could give the second half of a line as a line | It returns `FILE_FAILURE` until the program calls `clearerr()` |
+| `file_start()` took the path of a folder, and `file_finish()` failed | `file_draft_start()` refuses a folder, a pipe and a device, and creates nothing |
 | `file_has_extension(path, "csv")` could return 1 | It returns 0 for an extension without its point |
 | `file_replace_contents()` said `EINVAL` for an empty path | It says `ENOENT`, as every other function |
 
@@ -391,9 +460,13 @@ A report before and after:
 
 ```diff
 -FILE *stream = file_start("report.txt");
+-if (stream == NULL) {
++struct file_draft *draft = file_draft_start("report.txt");
++if (draft == NULL) {
+   return EXIT_FAILURE;
+ }
 -int is_complete = fputs("The report is complete.\n", stream) != EOF;
 -int status = file_finish(stream, "report.txt", is_complete, 1);
-+struct file_draft *draft = file_draft_start("report.txt");
 +FILE *stream = file_draft_stream(draft);
 +(void)fputs("The report is complete.\n", stream);
 +int status = file_draft_finish(draft, FILE_SYNCED);

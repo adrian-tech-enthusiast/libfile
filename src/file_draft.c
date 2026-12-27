@@ -134,7 +134,7 @@ static char *unfinished_path(const char *path) {
  *   The draft, whose stream is closed.
  */
 static void draft_destroy(struct file_draft *draft) {
-  file_descriptor_close_quietly(draft->descriptor);
+  file_descriptor_unlock_and_close(draft->descriptor);
   allocator_free(draft->unfinished);
   allocator_free(draft->path);
   allocator_free(draft);
@@ -183,6 +183,24 @@ static mode_t permissions_of(const struct stat *information) {
 }
 
 /**
+ * Refuse what is no file: a new file can't take the place of a folder, and must not take
+ * that of a pipe or a device.
+ *
+ * @param mode_t mode
+ *   What the system says about the kind of it.
+ *
+ * @return int
+ *   0 for a file. 1 with the reason in errno: EISDIR for a folder, otherwise EINVAL.
+ */
+static int refuse_other_kinds(mode_t mode) {
+  if (S_ISREG(mode)) {
+    return 0;
+  }
+  errno = S_ISDIR(mode) ? EISDIR : EINVAL;
+  return 1;
+}
+
+/**
  * Look for a file that a draft will replace.
  *
  * @param const char *path
@@ -191,14 +209,18 @@ static mode_t permissions_of(const struct stat *information) {
  *   Receives what is known about it.
  *
  * @return int
- *   0 on success, also when there is none. 1 with the reason in errno when the system can't
- *   answer: without its permissions, the new file could be open to everybody.
+ *   0 on success, also when there is none. 1 with the reason in errno when something else
+ *   is there, or when the system can't answer: without the permissions of the earlier file,
+ *   the new one could be open to everybody.
  */
 static int find_earlier_file(const char *path, struct earlier_file *earlier) {
   *earlier = (struct earlier_file){.is_there = 0, .permissions = NEW_FILE_PERMISSIONS};
   struct stat information;
   if (stat(path, &information) != 0) {
     return (errno == ENOENT) ? 0 : 1;
+  }
+  if (refuse_other_kinds(information.st_mode) != 0) {
+    return 1;
   }
   earlier->is_there = 1;
   earlier->permissions = permissions_of(&information);
@@ -218,7 +240,9 @@ static int find_earlier_file(const char *path, struct earlier_file *earlier) {
  *   0 when it is open, also when the file system has no locks. 1 with the reason in errno.
  */
 static int draft_open_and_lock(struct file_draft *draft, mode_t permissions) {
-  draft->descriptor = open(draft->unfinished, O_WRONLY | O_CREAT, permissions);
+  // Behind a link, there can be a file that somebody still needs. And a program that this
+  // one starts would keep the lock.
+  draft->descriptor = open(draft->unfinished, O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC, permissions);
   if (draft->descriptor == NO_DESCRIPTOR) {
     return 1;
   }
@@ -251,7 +275,7 @@ static int draft_open(struct file_draft *draft, mode_t permissions) {
     if (place == FILE_AT_PATH) {
       return 0;
     }
-    file_descriptor_close_quietly(draft->descriptor);
+    file_descriptor_unlock_and_close(draft->descriptor);
     draft->descriptor = NO_DESCRIPTOR;
     if (place == FILE_PLACE_UNKNOWN) {
       return 1;
@@ -277,10 +301,6 @@ static int draft_prepare_file(const struct file_draft *draft, const struct earli
   if (fstat(draft->descriptor, &information) != 0) {
     return 1;
   }
-  // A device behind a link has no contents, and its permissions aren't for this file.
-  if (!S_ISREG(information.st_mode)) {
-    return 0;
-  }
   if (ftruncate(draft->descriptor, 0) != 0) {
     return 1;
   }
@@ -303,7 +323,7 @@ static int draft_prepare_file(const struct file_draft *draft, const struct earli
  */
 static int draft_open_stream(struct file_draft *draft) {
   // Closing the stream closes the copy, and the lock stays with the first one.
-  int copy = dup(draft->descriptor);
+  int copy = fcntl(draft->descriptor, F_DUPFD_CLOEXEC, 0);
   if (copy == NO_DESCRIPTOR) {
     return 1;
   }
@@ -454,8 +474,9 @@ static int draft_rename_file(const struct file_draft *draft) {
   enum file_place place = file_descriptor_place(draft->descriptor, draft->unfinished);
   if (place == FILE_NOT_AT_PATH) {
     errno = ENOENT;
+    return 1;
   }
-  if (place != FILE_AT_PATH) {
+  if (place == FILE_PLACE_UNKNOWN) {
     return 1;
   }
   return (rename(draft->unfinished, draft->path) == 0) ? 0 : 1;

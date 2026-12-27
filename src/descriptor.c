@@ -1,6 +1,6 @@
 /**
  * @file descriptor.c
- * @brief Lock, compare and close a file by the number that the system has for it.
+ * @brief Lock, unlock, compare and close a file by the number that the system has for it.
  */
 
 #ifdef __linux__
@@ -80,4 +80,12 @@ void file_descriptor_close_quietly(int descriptor) {
   int reason = errno;
   (void)close(descriptor);
   errno = reason;
+}
+
+/** {@inheritdoc} */
+void file_descriptor_unlock_and_close(int descriptor) {
+  int reason = errno;
+  (void)flock(descriptor, LOCK_UN); // Without a file or a lock, there is nothing to undo.
+  errno = reason;
+  file_descriptor_close_quietly(descriptor);
 }

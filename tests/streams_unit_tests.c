@@ -297,11 +297,11 @@ static int check_reading(void) {
     return failure_count + unit_test_report(UPDATE, 0, "the file can be changed");
   }
   first_byte = fgetc(stream);
-  rewind(stream);
-  (void)fputc('T', stream);
+  int seek_status = fseek(stream, 0, SEEK_SET);
+  int written_byte = fputc('T', stream);
   status = file_close(stream);
-  int is_right = file_holds(STREAM_FILE, "The first text");
-  return failure_count + unit_test_report(UPDATE, first_byte == 't' && status == 0 && is_right, "it reads from the start, and writes after that");
+  int is_changed = seek_status == 0 && written_byte == 'T' && file_holds(STREAM_FILE, "The first text");
+  return failure_count + unit_test_report(UPDATE, first_byte == 't' && status == 0 && is_changed, "it reads from the start, and writes after that");
 }
 
 /**
@@ -430,6 +430,9 @@ static int check_closed_folder(void) {
 int run_streams_unit_tests(void) {
   int prepare_status = file_create_folder(EMPTY_FOLDER);
   prepare_status += file_prepare(STREAM_FILE, FIRST_TEXT);
+  // An earlier run that was stopped can have left these.
+  prepare_status += file_prepare(NEW_FILE, NULL);
+  prepare_status += file_prepare(MISSING_FILE, NULL);
   int failure_count = unit_test_report("the files for the tests", prepare_status == 0, "they are there");
   failure_count += check_refused_paths(refused_paths, sizeof(refused_paths) / sizeof(refused_paths[0]));
   failure_count += check_unchanged_files();

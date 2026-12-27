@@ -4,17 +4,29 @@
  */
 
 /**
- * Asks the system's headers for POSIX, for stat().
+ * Asks the system's headers for POSIX, for stat(), setrlimit() and sigaction().
  */
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
+#include <signal.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <test.h>
 #include "test_files.h"
+
+/**
+ * How long a file could become before limit_file_size().
+ */
+static struct rlimit earlier_limit;
+
+/**
+ * How many files the program could open before forbid_new_files().
+ */
+static struct rlimit earlier_file_count;
 
 /** {@inheritdoc} */
 int file_exists(const char *path) {
@@ -69,7 +81,38 @@ int file_permissions(const char *path) {
   if (stat(path, &information) != 0) {
     return -1;
   }
-  return (int)(information.st_mode & (S_IRWXU | S_IRWXG | S_IRWXO));
+  return (int)(information.st_mode & (S_ISUID | S_IRWXU | S_IRWXG | S_IRWXO));
+}
+
+/** {@inheritdoc} */
+int limit_file_size(size_t size) {
+  // Without this, the first byte too many ends the program.
+  struct sigaction ignored = {.sa_handler = SIG_IGN};
+  if (sigaction(SIGXFSZ, &ignored, NULL) != 0 || getrlimit(RLIMIT_FSIZE, &earlier_limit) != 0) {
+    return 1;
+  }
+  struct rlimit limit = {.rlim_cur = (rlim_t)size, .rlim_max = earlier_limit.rlim_max};
+  return (setrlimit(RLIMIT_FSIZE, &limit) == 0) ? 0 : 1;
+}
+
+/** {@inheritdoc} */
+int lift_file_limit(void) {
+  return (setrlimit(RLIMIT_FSIZE, &earlier_limit) == 0) ? 0 : 1;
+}
+
+/** {@inheritdoc} */
+int forbid_new_files(void) {
+  if (getrlimit(RLIMIT_NOFILE, &earlier_file_count) != 0) {
+    return 1;
+  }
+  // The standard input is the one. With 0, the system calls the question itself wrong.
+  struct rlimit limit = {.rlim_cur = 1, .rlim_max = earlier_file_count.rlim_max};
+  return (setrlimit(RLIMIT_NOFILE, &limit) == 0) ? 0 : 1;
+}
+
+/** {@inheritdoc} */
+int allow_new_files(void) {
+  return (setrlimit(RLIMIT_NOFILE, &earlier_file_count) == 0) ? 0 : 1;
 }
 
 /** {@inheritdoc} */

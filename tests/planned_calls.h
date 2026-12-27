@@ -17,9 +17,14 @@
 enum system_call {
 
   /**
-   * dup(), which copies a descriptor.
+   * No call, for a test that plans none.
    */
-  CALL_DUP,
+  CALL_NONE,
+
+  /**
+   * close(), which closes a descriptor.
+   */
+  CALL_CLOSE,
 
   /**
    * fchmod(), which changes the permissions of a file.
@@ -37,7 +42,7 @@ enum system_call {
   CALL_FDOPEN,
 
   /**
-   * flock(), which locks a file.
+   * flock(), when it locks a file.
    */
   CALL_FLOCK,
 
@@ -62,7 +67,12 @@ enum system_call {
   CALL_FTRUNCATE,
 
   /**
-   * The number of these calls, and no call itself.
+   * rename(), which gives a file another name.
+   */
+  CALL_RENAME,
+
+  /**
+   * The number of these values, and no call itself.
    */
   CALL_COUNT
 };

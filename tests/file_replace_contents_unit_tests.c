@@ -3,18 +3,11 @@
  * @brief The tests of file_replace_contents().
  */
 
-/**
- * Asks the system's headers for POSIX, for symlink(): C has nothing that leads a file
- * somewhere else.
- */
-#define _POSIX_C_SOURCE 200809L
-
 #include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 #include <test.h>
 #include "../include/filehelper.h"
 #include "file_replace_contents_unit_tests.h"
@@ -40,9 +33,10 @@
 #define NEW_TEXT "the new text\n"
 
 /**
- * The device that is always full, and a text larger than a stream's buffer.
+ * How many bytes fit on a disk that is full, and the length of a text that is larger than
+ * a stream's buffer.
  */
-#define FULL_DEVICE "/dev/full"
+#define DISK_ROOM 2
 #define LARGE_LENGTH 1000000
 
 /**
@@ -55,9 +49,7 @@
  *   1 when both are true; otherwise 0. Nothing unfinished is there afterwards.
  */
 static int is_finished_with(const char *text) {
-  // Deleting asks for it: a link to a full device counts too.
-  int is_left = remove(REPLACE_UNFINISHED) == 0;
-  return is_left == 0 && file_holds(REPLACE_FILE, text);
+  return !file_exists(REPLACE_UNFINISHED) && file_holds(REPLACE_FILE, text);
 }
 
 /**
@@ -124,6 +116,23 @@ static int check_refused_path(const char *path, int expected_error, const char *
 }
 
 /**
+ * Leave out the text. What a killed program has left has to stay, so no draft
+ * may be started.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_missing_text(void) {
+  int prepare_status = file_prepare(REPLACE_UNFINISHED, "half of");
+  errno = 0;
+  int status = file_replace_contents(REPLACE_FILE, NULL, FILE_SYNCED);
+  int is_refused = has_failed_with(status == 1, EINVAL);
+  int is_unchanged = file_holds(REPLACE_FILE, EARLIER_TEXT) && file_holds(REPLACE_UNFINISHED, "half of");
+  int delete_status = file_delete_draft(REPLACE_FILE);
+  return unit_test_report(REPLACE, prepare_status + delete_status == 0 && is_refused && is_unchanged, "without a text");
+}
+
+/**
  * Leave out what the call needs, or give something wrong.
  *
  * @return int
@@ -133,9 +142,30 @@ static int check_refused_calls(void) {
   int failure_count = check_refused_path(NULL, EINVAL, "without a path");
   failure_count += check_refused_path("", ENOENT, "with an empty path");
   failure_count += check_refused_path(REPLACE_FOLDER "/missing/file.txt", ENOENT, "in a folder that isn't there");
-  failure_count += check_failure(NULL, FILE_SYNCED, EINVAL, "without a text");
+  failure_count += check_missing_text();
   failure_count += check_failure(NEW_TEXT, (enum file_sync)2, EINVAL, "with a sync that is no value of the enum");
   return failure_count + check_failure(NEW_TEXT, (enum file_sync)-1, EINVAL, "with a sync below the enum");
+}
+
+/**
+ * Write a text on a disk that is full.
+ *
+ * @param const char *text
+ *   The text.
+ * @param const char *name
+ *   The name of the check.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_full_disk(const char *text, const char *name) {
+  int limit_status = limit_file_size(DISK_ROOM);
+  errno = 0;
+  int status = file_replace_contents(REPLACE_FILE, text, FILE_SYNCED);
+  int error = errno;
+  limit_status += lift_file_limit();
+  int is_right = status == 1 && error == EFBIG && is_finished_with(EARLIER_TEXT);
+  return unit_test_report(REPLACE, limit_status == 0 && is_right, name);
 }
 
 /**
@@ -150,14 +180,8 @@ static int check_failing_disks(void) {
   memset(large_text, 'x', LARGE_LENGTH);
   fail_call(CALL_FCLOSE, 1, EIO);
   int failure_count = check_failure(large_text, FILE_SYNCED, EIO, "when the file can't be closed");
-  if (file_exists(FULL_DEVICE) == 0) {
-    return failure_count + unit_test_report(REPLACE, 1, "a check is skipped, because there is no " FULL_DEVICE);
-  }
-  int link_status = symlink(FULL_DEVICE, REPLACE_UNFINISHED);
-  failure_count += check_failure(NEW_TEXT, FILE_SYNCED, ENOSPC, "a short text on a full disk");
-  link_status += symlink(FULL_DEVICE, REPLACE_UNFINISHED);
-  failure_count += check_failure(large_text, FILE_SYNCED, ENOSPC, "a long text on a full disk");
-  return failure_count + unit_test_report("symlink()", link_status == 0, "the disk was full for both");
+  failure_count += check_full_disk(NEW_TEXT, "a short text on a full disk");
+  return failure_count + check_full_disk(large_text, "a long text on a full disk");
 }
 
 /**
@@ -178,16 +202,15 @@ static int check_sync(void) {
 }
 
 /**
- * Write where a folder is. The whole text stays under the unfinished name.
+ * Write where a folder is.
  *
  * @return int
  *   The number of failures.
  */
 static int check_folder_in_the_way(void) {
   int failure_count = check_refused_path(REPLACE_FOLDER, EISDIR, "a folder in the file's place");
-  int is_kept = file_holds(REPLACE_FOLDER ".unfinished", NEW_TEXT);
-  int status = file_delete_draft(REPLACE_FOLDER);
-  return failure_count + unit_test_report(REPLACE, is_kept && status == 0, "the unfinished file has the whole text, and can be deleted");
+  int is_left = file_exists(REPLACE_FOLDER ".unfinished");
+  return failure_count + unit_test_report(REPLACE, is_left == 0, "nothing is left beside the folder");
 }
 
 /** {@inheritdoc} */

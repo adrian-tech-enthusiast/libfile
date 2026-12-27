@@ -65,4 +65,14 @@ enum file_place file_descriptor_place(int descriptor, const char *path);
  */
 void file_descriptor_close_quietly(int descriptor);
 
+/**
+ * Unlock a file, and close it. errno stays as it was.
+ *
+ * A child of fork() shares the lock, and would keep it when the file was only closed.
+ *
+ * @param int descriptor
+ *   The descriptor, or NO_DESCRIPTOR. The file doesn't need to have a lock.
+ */
+void file_descriptor_unlock_and_close(int descriptor);
+
 #endif // DESCRIPTOR_H

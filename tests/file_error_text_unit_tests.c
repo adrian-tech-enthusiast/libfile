@@ -95,6 +95,8 @@ static const struct reason_case reason_cases[] = {
   {EISDIR, "a\xc3\xa9", 20, 0, "Is a directory: a\xc3\xa9"},
   {EISDIR, "a\xc3\xa9", 19, 1, "Is a directory: a"},
   {EISDIR, "a\xc3\xbf", 19, 1, "Is a directory: a"},
+  {EISDIR, "\xe2\x82\xac", 19, 1, "Is a directory: "},
+  {EISDIR, "\xc3\xa9" "ab", 20, 1, "Is a directory: \xc3\xa9" "a"},
   {EISDIR, "a\xf0\x9f\x98\x80", 22, 0, "Is a directory: a\xf0\x9f\x98\x80"},
   {EISDIR, "a\xf0\x9f\x98\x80", 21, 1, "Is a directory: a"},
   {EISDIR, "a\xf0\x9f\x98\x80", 20, 1, "Is a directory: a"},
