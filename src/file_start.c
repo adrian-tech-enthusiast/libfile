@@ -1,3 +1,8 @@
+/**
+ * @file file_start.c
+ * @brief Write a file under another name, and give it its own name when it is complete.
+ */
+
 #ifdef __linux__
 /**
  * Asks the system's headers for POSIX: fsync(), fileno() and unlink() aren't
@@ -9,125 +14,44 @@
 #endif
 
 #include <errno.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
 #include <allocator.h>
 #include "../include/filehelper.h"
+#include "buffer.h"
+#include "quiet.h"
 
 /**
- * The ending of the name a file is written under until it is complete.
+ * The ending of the name that a file has until it is complete.
  */
 #define UNFINISHED_SUFFIX ".unfinished"
 
 /**
- * Builds the unfinished name of a path in a new block.
+ * Give the unfinished name of a path.
  *
  * @param const char *path
- *   The path, without the ending.
+ *   The path.
  *
  * @return char*
- *   The unfinished name, which the caller frees with allocator_free(). NULL
- *   when the path is NULL or empty (EINVAL), or the memory is missing (ENOMEM).
+ *   The unfinished name, which the caller frees. NULL when the path is NULL or empty
+ *   (EINVAL), or the memory is missing (ENOMEM).
  */
 static char *unfinished_path(const char *path) {
   if (path == NULL || path[0] == '\0') {
     errno = EINVAL;
     return NULL;
   }
-  const size_t suffix_length = strlen(UNFINISHED_SUFFIX);
-  const size_t path_length = strlen(path);
-  char *unfinished = allocator_allocate(path_length + suffix_length + 1, sizeof(char));
+  size_t path_length = strlen(path);
+  size_t suffix_size = sizeof(UNFINISHED_SUFFIX);
+  char *unfinished = file_allocate_bytes(path_length + suffix_size);
   if (unfinished == NULL) {
-    errno = ENOMEM;
     return NULL;
   }
   memcpy(unfinished, path, path_length);
-  memcpy(unfinished + path_length, UNFINISHED_SUFFIX, suffix_length + 1);
+  memcpy(&unfinished[path_length], UNFINISHED_SUFFIX, suffix_size);
   return unfinished;
-}
-
-/**
- * Deletes a file by its unfinished name, and frees the name.
- *
- * @param char *unfinished
- *   The unfinished name, which is freed. The reason is left in errno as
- *   unlink() left it, past the free.
- *
- * @return int
- *   0 when the file is gone, otherwise 1.
- */
-static int remove_unfinished(char *unfinished) {
-  const int status = (unlink(unfinished) == 0) ? 0 : 1;
-  const int error = errno;
-  allocator_free(unfinished);
-  errno = error;
-  return status;
-}
-
-/**
- * Closes a stream, deletes its unfinished file, and leaves the first reason.
- *
- * @param FILE *stream
- *   The stream to close.
- * @param char *unfinished
- *   Its unfinished name, which is freed.
- * @param int first_error
- *   The reason of a failure before this, or 0 when there is none.
- *
- * @return int
- *   Always 1, with errno set to the first failure, to a failure here, or to
- *   EIO when the file was simply not finished.
- */
-static int close_and_discard(FILE *stream, char *unfinished, int first_error) {
-  const int close_status = fclose(stream);
-  const int close_error = errno;
-  const int delete_status = remove_unfinished(unfinished);
-  int error = first_error;
-  if (error == 0 && close_status != 0) {
-    error = close_error;
-  }
-  if (error == 0 && delete_status != 0) {
-    error = errno;
-  }
-  if (error == 0) {
-    error = EIO;
-  }
-  errno = error;
-  return 1;
-}
-
-/**
- * Flushes a stream, and syncs it with fsync() when sync asks for it.
- *
- * @param FILE *stream
- *   The stream.
- * @param int sync
- *   Any non-zero value to fsync() after the flush.
- * @param int *error_out
- *   Receives the reason when a call fails.
- *
- * @return int
- *   0 when the text is in the file, otherwise 1.
- */
-static int flush_and_sync(FILE *stream, int sync, int *error_out) {
-  if (fflush(stream) != 0) {
-    *error_out = errno;
-    return 1;
-  }
-  if (sync == 0) {
-    return 0;
-  }
-  const int descriptor = fileno(stream);
-  if (descriptor == -1) {
-    *error_out = errno;
-    return 1;
-  }
-  if (fsync(descriptor) != 0) {
-    *error_out = errno;
-    return 1;
-  }
-  return 0;
 }
 
 /** {@inheritdoc} */
@@ -136,15 +60,115 @@ FILE *file_start(const char *path) {
   if (unfinished == NULL) {
     return NULL;
   }
-  // "wb" empties an unfinished file that is already there.
+  // This empties an unfinished file that is already there.
   FILE *stream = fopen(unfinished, "wb");
-  const int error = errno;
+  // Freeing the name may change errno.
+  int reason = errno;
   allocator_free(unfinished);
-  if (stream == NULL) {
-    errno = error;
-    return NULL;
-  }
+  errno = reason;
   return stream;
+}
+
+/**
+ * Give the reason of a write that failed earlier.
+ *
+ * It is what errno holds, so no call may stand between the write and this one.
+ *
+ * @param FILE *stream
+ *   The stream.
+ *
+ * @return int
+ *   The reason, or EIO when errno has none. 0 when no write failed.
+ */
+static int earlier_write_error(FILE *stream) {
+  int reason = errno;
+  if (ferror(stream) == 0) {
+    return 0;
+  }
+  return (reason != 0) ? reason : EIO;
+}
+
+/**
+ * Close a stream, and delete its unfinished file.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param const char *unfinished
+ *   The unfinished name.
+ * @param int first_error
+ *   The reason of a failure before this, or 0 when there was none.
+ *
+ * @return int
+ *   Always 1, with the first reason in errno: that of before, that of the closing, that
+ *   of the deleting, or EIO when the file was only not complete.
+ */
+static int close_and_delete(FILE *stream, const char *unfinished, int first_error) {
+  int close_error = (fclose(stream) == 0) ? 0 : errno;
+  int delete_error = (unlink(unfinished) == 0) ? 0 : errno;
+  int reason = first_error;
+  if (reason == 0) {
+    reason = close_error;
+  }
+  if (reason == 0) {
+    reason = delete_error;
+  }
+  errno = (reason != 0) ? reason : EIO;
+  return 1;
+}
+
+/**
+ * Write out what a stream still holds, and sync its file when that is asked for.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param int sync
+ *   Any non-zero value to sync the file.
+ *
+ * @return int
+ *   0 when the text is in the file. 1 with the reason in errno.
+ */
+static int flush_and_sync(FILE *stream, int sync) {
+  if (fflush(stream) != 0) {
+    return 1;
+  }
+  if (sync == 0) {
+    return 0;
+  }
+  int descriptor = fileno(stream);
+  if (descriptor == -1) {
+    return 1;
+  }
+  return (fsync(descriptor) == 0) ? 0 : 1;
+}
+
+/**
+ * Close a complete file, and give it its name.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param const char *unfinished
+ *   The unfinished name.
+ * @param const char *path
+ *   The name that the file gets.
+ * @param int sync
+ *   Any non-zero value to sync the file before.
+ *
+ * @return int
+ *   0 when the file has its name. 1 with the reason in errno; the unfinished file is
+ *   deleted then, but for a rename that failed.
+ */
+static int close_and_rename(FILE *stream, const char *unfinished, const char *path, int sync) {
+  if (flush_and_sync(stream, sync) != 0) {
+    return close_and_delete(stream, unfinished, errno);
+  }
+  if (fclose(stream) != 0) {
+    int reason = errno;
+    (void)unlink(unfinished); // The reason of the closing is the one that counts.
+    errno = reason;
+    return 1;
+  }
+  // When only the name can't be given, the file stays: the caller can still use it.
+  return (rename(unfinished, path) == 0) ? 0 : 1;
 }
 
 /** {@inheritdoc} */
@@ -153,49 +177,23 @@ int file_finish(FILE *stream, const char *path, int is_complete, int sync) {
     errno = EINVAL;
     return 1;
   }
-  if (path == NULL || path[0] == '\0') {
-    // The stream is closed in every case, but the unfinished name cannot be
-    // built, so nothing is deleted.
-    (void)fclose(stream);
-    errno = EINVAL;
-    return 1;
-  }
-  // Save a failed write's reason before building the unfinished name:
-  // the allocation below can change errno, and the close would lose it.
-  const int write_failed = ferror(stream);
-  const int write_error = errno;
+  int write_error = earlier_write_error(stream);
   char *unfinished = unfinished_path(path);
   if (unfinished == NULL) {
-    const int error = errno;
-    (void)fclose(stream);
-    errno = error;
+    file_close_quietly(stream);
     return 1;
   }
-  if (write_failed != 0) {
-    return close_and_discard(stream, unfinished, (write_error != 0) ? write_error : EIO);
+  int status = 1;
+  if (write_error != 0 || is_complete == 0) {
+    status = close_and_delete(stream, unfinished, write_error);
+  } else {
+    status = close_and_rename(stream, unfinished, path, sync);
   }
-  if (is_complete == 0) {
-    return close_and_discard(stream, unfinished, 0);
-  }
-  int error = 0;
-  if (flush_and_sync(stream, sync, &error) != 0) {
-    return close_and_discard(stream, unfinished, error);
-  }
-  if (fclose(stream) != 0) {
-    error = errno;
-    (void)remove_unfinished(unfinished);
-    errno = error;
-    return 1;
-  }
-  if (rename(unfinished, path) != 0) {
-    // The unfinished file is complete, so it stays: the caller can still use it.
-    error = errno;
-    allocator_free(unfinished);
-    errno = error;
-    return 1;
-  }
+  // Freeing the name may change errno.
+  int reason = errno;
   allocator_free(unfinished);
-  return 0;
+  errno = reason;
+  return status;
 }
 
 /** {@inheritdoc} */
@@ -204,5 +202,10 @@ int file_discard(const char *path) {
   if (unfinished == NULL) {
     return 1;
   }
-  return remove_unfinished(unfinished);
+  int status = file_delete(unfinished);
+  // Freeing the name may change errno.
+  int reason = errno;
+  allocator_free(unfinished);
+  errno = reason;
+  return status;
 }

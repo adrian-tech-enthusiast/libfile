@@ -1,3 +1,8 @@
+/**
+ * @file streams.c
+ * @brief Open, lock, cut, close and delete a file.
+ */
+
 #ifdef __linux__
 /**
  * Asks the system's headers for POSIX: fileno(), fstat(), ftruncate(), stat() and unlink()
@@ -9,6 +14,7 @@
 #endif
 
 #include <errno.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <sys/file.h>
 #include <sys/stat.h>
@@ -16,7 +22,7 @@
 #include "../include/filehelper.h"
 
 /**
- * Opens a file.
+ * Open a file.
  *
  * @param const char *path
  *   The path of the file, or NULL, which is refused.
@@ -62,7 +68,7 @@ int file_close(FILE *stream) {
     return 1;
   }
   // fclose() says nothing about a call that failed earlier.
-  const int earlier_failure = ferror(stream);
+  int earlier_failure = ferror(stream);
   if (fclose(stream) != 0) {
     return 1;
   }
@@ -73,39 +79,49 @@ int file_close(FILE *stream) {
   return 0;
 }
 
+/**
+ * Shorten the file behind a descriptor.
+ *
+ * @param int descriptor
+ *   The descriptor. -1 is refused by the system.
+ * @param size_t length
+ *   The number of bytes that the file must have.
+ *
+ * @return int
+ *   0 on success. 1 with the reason in errno, such as EINVAL for a length that is longer
+ *   than the file.
+ */
+static int cut_descriptor(int descriptor, size_t length) {
+  struct stat information;
+  if (fstat(descriptor, &information) != 0) {
+    return 1;
+  }
+  // A length that is too large for off_t becomes negative here, and ftruncate() refuses
+  // that with EINVAL.
+  off_t new_size = (off_t)length;
+  if (new_size > information.st_size) {
+    errno = EINVAL;
+    return 1;
+  }
+  return (ftruncate(descriptor, new_size) == 0) ? 0 : 1;
+}
+
 /** {@inheritdoc} */
 int file_cut(FILE *stream, size_t length) {
   if (stream == NULL) {
     errno = EINVAL;
     return 1;
   }
-  // Write out what the stream still holds, so the size below counts it.
+  // What the stream still holds belongs to the file too.
   if (fflush(stream) != 0) {
     return 1;
   }
-  const int descriptor = fileno(stream);
-  if (descriptor == -1) {
+  int descriptor = fileno(stream);
+  if (cut_descriptor(descriptor, length) != 0) {
     return 1;
   }
-  struct stat file_info;
-  if (fstat(descriptor, &file_info) != 0) {
-    return 1;
-  }
-  // A length past off_t casts to a negative value, which ftruncate() refuses
-  // with EINVAL, so the cast below can't shorten the file by accident.
-  if ((off_t)length > file_info.st_size) {
-    errno = EINVAL;
-    return 1;
-  }
-  if (ftruncate(descriptor, (off_t)length) != 0) {
-    return 1;
-  }
-  // Go to the new end, whatever its size: from the end needs no cast of the
-  // length, and it clears the end-of-file indicator.
-  if (fseek(stream, 0, SEEK_END) != 0) {
-    return 1;
-  }
-  return 0;
+  // From the end, the new place needs no cast of the length.
+  return (fseek(stream, 0, SEEK_END) == 0) ? 0 : 1;
 }
 
 /** {@inheritdoc} */
@@ -118,7 +134,28 @@ int file_delete(const char *path) {
 }
 
 /**
- * Says whether an error of flock() means that the file system has no locks.
+ * Lock the file behind a descriptor, without waiting.
+ *
+ * fcntl() has a lock too, and it is part of POSIX. But that one belongs to the whole
+ * program: a second stream of the program isn't refused, and closing any stream of the
+ * file drops the lock.
+ *
+ * @param int descriptor
+ *   The descriptor. -1 is refused by the system.
+ *
+ * @return int
+ *   0 on success. 1 with the reason in errno.
+ */
+static int lock_descriptor(int descriptor) {
+  int status = flock(descriptor, LOCK_EX | LOCK_NB);
+  while (status != 0 && errno == EINTR) {
+    status = flock(descriptor, LOCK_EX | LOCK_NB);
+  }
+  return (status == 0) ? 0 : 1;
+}
+
+/**
+ * Tell whether an error of flock() means that the file system has no locks.
  *
  * @param int error
  *   The error.
@@ -128,7 +165,7 @@ int file_delete(const char *path) {
  */
 static int is_without_locks(int error) {
   // On some systems, the first two are the same number.
-  const int errors[] = {ENOTSUP, EOPNOTSUPP, ENOLCK};
+  static const int errors[] = {ENOTSUP, EOPNOTSUPP, ENOLCK};
   for (size_t i = 0; i < sizeof(errors) / sizeof(errors[0]); i++) {
     if (error == errors[i]) {
       return 1;
@@ -143,21 +180,27 @@ int file_lock(FILE *stream) {
     errno = EINVAL;
     return 1;
   }
-  // It is -1 for a stream without a file, and flock() refuses that.
-  const int descriptor = fileno(stream);
-
-  // fcntl() has a lock too, and it is part of POSIX. But that one belongs to the whole
-  // program: a second stream of the program isn't refused, and closing any stream of
-  // the file drops the lock.
-  const int operation = LOCK_EX | LOCK_NB;
-  int status = flock(descriptor, operation);
-  while (status != 0 && errno == EINTR) {
-    status = flock(descriptor, operation);
-  }
-  if (status == 0) {
+  int descriptor = fileno(stream);
+  if (lock_descriptor(descriptor) == 0) {
     return 0;
   }
-  return (is_without_locks(errno) == 1) ? 0 : 1;
+  return is_without_locks(errno) ? 0 : 1;
+}
+
+/**
+ * Tell whether two answers of the system are about the same file: the same drive and the
+ * same number on it.
+ *
+ * @param const struct stat *first
+ *   One answer.
+ * @param const struct stat *second
+ *   The other one.
+ *
+ * @return int
+ *   1 when they are, otherwise 0.
+ */
+static int is_same_file(const struct stat *first, const struct stat *second) {
+  return first->st_dev == second->st_dev && first->st_ino == second->st_ino;
 }
 
 /** {@inheritdoc} */
@@ -166,17 +209,14 @@ int file_is_at(FILE *stream, const char *path) {
     errno = EINVAL;
     return 0;
   }
-  // The file behind the stream, by its descriptor, so its position is untouched.
-  const int descriptor = fileno(stream);
-  struct stat stream_info;
-  if (fstat(descriptor, &stream_info) != 0) {
+  int descriptor = fileno(stream);
+  struct stat stream_information;
+  if (fstat(descriptor, &stream_information) != 0) {
     return 0;
   }
-  // The file behind the path, following links as the opening functions do.
-  struct stat path_info;
-  if (stat(path, &path_info) != 0) {
+  struct stat path_information;
+  if (stat(path, &path_information) != 0) {
     return 0;
   }
-  // Only the drive and the file number identify one file.
-  return (stream_info.st_dev == path_info.st_dev && stream_info.st_ino == path_info.st_ino) ? 1 : 0;
+  return is_same_file(&stream_information, &path_information);
 }

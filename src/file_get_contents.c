@@ -1,9 +1,16 @@
+/**
+ * @file file_get_contents.c
+ * @brief Read a whole file.
+ */
+
 #include <errno.h>
 #include <limits.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <allocator.h>
 #include "../include/filehelper.h"
 #include "buffer.h"
+#include "quiet.h"
 
 /**
  * What the library assumes about the machine. A compiler that has it otherwise
@@ -12,87 +19,82 @@
 _Static_assert(CHAR_BIT == 8, "libfile needs bytes of 8 bits: a file's length is counted in char");
 
 /**
- * The size of the chunks the file is read in, in bytes. 4096 is the size
- * of one memory page, the conventional size of an I/O buffer.
+ * The room for the first bytes of a file: one page of memory on most machines.
  */
-static const size_t read_chunk_size = 4096;
+#define FIRST_CAPACITY 4096
 
 /**
- * Frees the contents after a failure, and says why in errno.
+ * Read as many bytes as a buffer has room for.
  *
- * @param char *buffer
- *   The contents read up to then, or NULL.
- * @param int error
- *   What errno has to hold afterwards: freeing the memory may change it.
+ * @param FILE *stream
+ *   The stream.
+ * @param struct file_buffer *contents
+ *   The buffer, which isn't full.
  *
- * @return char*
- *   NULL, for the caller to return.
+ * @return int
+ *   1 when the buffer is full now, so more bytes may follow. 0 at the end of the file,
+ *   and after a failure.
  */
-static char *discard_contents(char *buffer, int error) {
-  allocator_free(buffer);
-  errno = error;
-  return NULL;
+static int fill_contents(FILE *stream, struct file_buffer *contents) {
+  size_t room = contents->capacity - contents->length;
+  size_t byte_count = fread(&contents->bytes[contents->length], sizeof(char), room, stream);
+  contents->length += byte_count;
+  return byte_count == room;
 }
 
 /**
- * Reads the whole open stream into a new string.
+ * Read a stream up to its end.
  *
- * Reads the stream chunk by chunk with fread, doubling the buffer as the
- * chunks fill it, until the stream reaches its end, and then terminates
- * the string. The stream is never moved: a stream that can't seek, such
- * as a pipe, reads like any file. Where fopen opens a directory, the
- * first read fails with a stream error, and the function fails. The
- * stream stays open: the caller closes it.
+ * The size of the file isn't asked for, so a stream that has none, such as a pipe, reads
+ * like any other one.
  *
  * @param FILE *stream
- *   The open file stream to read.
+ *   The stream.
+ * @param struct file_buffer *contents
+ *   The buffer. Afterwards it has room for one more byte at least.
+ *
+ * @return int
+ *   0 on success. 1 when a read failed, such as that of a folder, or when the memory is
+ *   missing, with the reason in errno.
+ */
+static int read_to_end(FILE *stream, struct file_buffer *contents) {
+  while (fill_contents(stream, contents)) {
+    if (file_buffer_grow(contents) != 0) {
+      return 1;
+    }
+  }
+  return (ferror(stream) == 0) ? 0 : 1;
+}
+
+/**
+ * Read a stream up to its end into a new string.
+ *
+ * @param FILE *stream
+ *   The stream, which stays open.
  * @param size_t *length_out
- *   Receives the number of bytes read, on success only.
+ *   Receives the number of bytes, on success only.
  *
  * @return char*
- *   A dynamically allocated string containing the read data, or NULL on failure, with the reason in errno.
+ *   The string, which the caller frees. NULL on a failure, with the reason in errno.
  */
-static char *read_file_contents(FILE *stream, size_t *length_out) {
-  // The buffer starts with one chunk of room for the file contents.
-  size_t capacity = read_chunk_size;
-  char *buffer = allocator_allocate(capacity, sizeof(char));
-  if (buffer == NULL) {
-    return discard_contents(NULL, ENOMEM);
+static char *read_stream(FILE *stream, size_t *length_out) {
+  struct file_buffer contents;
+  if (file_buffer_start(&contents, FIRST_CAPACITY) != 0) {
+    return NULL;
   }
-  // Read chunk after chunk until the stream reaches its end.
-  size_t contents_length = 0;
-  for (;;) {
-    // A full buffer has no room left: grow it before the next read.
-    if (contents_length == capacity) {
-      if (file_grow_buffer(&buffer, &capacity) != 0) {
-        return discard_contents(buffer, ENOMEM);
-      }
-    }
-    // Read what the room left in the buffer can hold.
-    size_t room_left = capacity - contents_length;
-    size_t bytes_read = fread(buffer + contents_length, sizeof(char), room_left, stream);
-    contents_length += bytes_read;
-    // A stream error fails the read: a directory fails here, where the
-    // first read of it errors.
-    if (ferror(stream) != 0) {
-      return discard_contents(buffer, errno);
-    }
-    // A short read means the stream reached its end.
-    if (bytes_read < room_left) {
-      break;
-    }
+  if (read_to_end(stream, &contents) != 0) {
+    int reason = errno; // Freeing the buffer may change it.
+    allocator_free(contents.bytes);
+    errno = reason;
+    return NULL;
   }
-  // Terminate the string right after the contents: the loop ends on a
-  // short read, so the buffer holds room for the terminator.
-  buffer[contents_length] = '\0';
-  *length_out = contents_length;
-  return buffer;
+  contents.bytes[contents.length] = '\0';
+  *length_out = contents.length;
+  return contents.bytes;
 }
 
 /** {@inheritdoc} */
 char *file_read(const char *path, size_t *length_out) {
-  // Check the pointers at entry, before opening anything: a NULL path would
-  // reach fopen, which is undefined behavior.
   if (path == NULL || length_out == NULL) {
     errno = EINVAL;
     return NULL;
@@ -101,11 +103,8 @@ char *file_read(const char *path, size_t *length_out) {
   if (stream == NULL) {
     return NULL;
   }
-  char *contents = read_file_contents(stream, length_out);
-  // Closing a file that was only read loses nothing, but it may change errno.
-  const int read_error = errno;
-  (void)fclose(stream);
-  errno = read_error;
+  char *contents = read_stream(stream, length_out);
+  file_close_quietly(stream);
   return contents;
 }
 
