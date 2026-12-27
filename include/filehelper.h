@@ -187,6 +187,8 @@ int file_create_folder(const char *path);
  * the middle destroys it. For a file that must not get lost, there is
  * file_replace_contents().
  *
+ * A pipe at the path gets the text, and the call waits until a program reads it.
+ *
  * @param const char *path
  *   The path of the file. Its folder has to be there.
  * @param const char *text
@@ -251,6 +253,8 @@ FILE *file_create(const char *path);
 /**
  * Open a file to write it anew. A file that is there loses its contents, and one
  * that isn't there is created.
+ *
+ * A pipe can be opened too, and the call waits until a program reads it.
  *
  * @param const char *path
  *   The path of the file. Its folder has to be there.
@@ -466,8 +470,9 @@ int file_cut(FILE *stream, size_t length);
  *   write it: the rights of its folder count. And a second name of it, as link() gives one,
  *   keeps the earlier contents.
  * - **Only a file can be replaced.** For a path that leads to a folder, a pipe or a device,
- *   no draft is started, and nothing is created. file_overwrite() writes to a pipe or a
- *   device directly.
+ *   no draft is started, and nothing is created. The same holds when one of them stands at
+ *   the unfinished name: it stays as it is, and nobody waits for a program that reads the
+ *   pipe. file_overwrite() writes to a pipe or a device directly.
  * - **A program that this one starts** doesn't get the unfinished file and its lock. A child
  *   of fork() shares them: when this program is killed, the path is free after the child has
  *   ended too.
@@ -479,8 +484,9 @@ int file_cut(FILE *stream, size_t length);
  *
  * @return struct file_draft*
  *   The draft. NULL with the reason in errno: EWOULDBLOCK while another draft has this
- *   path, EISDIR for a folder, EINVAL for a pipe or a device, or what the system said, such
- *   as ENAMETOOLONG for a name that is too long with the ending. EACCES can mean that
+ *   path, EISDIR for a folder and EINVAL for a pipe or a device, at the path or at the
+ *   unfinished name, or what the system said, such as ENAMETOOLONG for a name that is too
+ *   long with the ending. EACCES can mean that
  *   a killed program has left an unfinished file which may only be read, as the earlier
  *   file, and ELOOP that the unfinished name is a symbolic link, which isn't followed;
  *   file_delete_draft() takes both away.

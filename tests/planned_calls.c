@@ -65,6 +65,11 @@ static struct call_plan plans[CALL_COUNT];
 static int is_next_file_moved;
 
 /**
+ * 1 when the next answer of fstat() says that the file is a device, otherwise 0.
+ */
+static int is_next_file_device;
+
+/**
  * The next answer of strerror_r(), or NULL for the system's own.
  */
 static const char *next_error_text;
@@ -72,6 +77,11 @@ static const char *next_error_text;
 /** {@inheritdoc} */
 void move_next_file(void) {
   is_next_file_moved = 1;
+}
+
+/** {@inheritdoc} */
+void turn_next_file_into_device(void) {
+  is_next_file_device = 1;
 }
 
 /** {@inheritdoc} */
@@ -353,6 +363,10 @@ int __wrap_fstat(int descriptor, struct stat *information) {
   if (is_next_file_moved) {
     is_next_file_moved = 0;
     information->st_dev++;
+  }
+  if (is_next_file_device) {
+    is_next_file_device = 0;
+    information->st_mode = S_IFCHR | S_IRUSR | S_IWUSR;
   }
   return status;
 }
