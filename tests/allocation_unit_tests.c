@@ -14,7 +14,6 @@
 #include "../include/filehelper.h"
 #include "allocation_unit_tests.h"
 #include "test_files.h"
-#include "test_memory.h"
 
 /**
  * The file and the folder that the jobs write.
@@ -52,9 +51,9 @@ struct memory_case {
   /**
    * The job. Its context is the number of letters.
    *
-   * @var allocator_job job.
+   * @var allocator_job_function job.
    */
-  allocator_job job;
+  allocator_job_function job;
 
   /**
    * How many letters the file has, for a job that reads one.
@@ -276,7 +275,7 @@ static const struct memory_case memory_cases[] = {
  *   The number of failures.
  */
 static int check_memory(const struct memory_case *test) {
-  struct allocator_counter *counter = test_memory_counter();
+  struct allocator_counter *counter = allocator_counter_of_program();
   size_t letter_count = test->letter_count;
   const struct allocator_counter_report report = allocator_counter_fail_each(counter, test->job, &letter_count, MOST_ROUNDS);
   char name[NAME_SIZE];
@@ -292,7 +291,7 @@ static int check_memory(const struct memory_case *test) {
  *   The number of failures.
  */
 static int check_writing(void) {
-  struct allocator_counter *counter = test_memory_counter();
+  struct allocator_counter *counter = allocator_counter_of_program();
   allocator_counter_fail_from(counter, 1);
   enum allocator_job_result result = put_file(NULL);
   allocator_counter_fail_none(counter);

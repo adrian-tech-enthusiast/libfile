@@ -5,6 +5,7 @@
 
 #include <stddef.h>
 #include <stdlib.h>
+#include <allocator_counter.h>
 #include <test.h>
 #include "allocation_unit_tests.h"
 #include "draft_finish_open_unit_tests.h"
@@ -14,11 +15,11 @@
 #include "open_unit_tests.h"
 #include "paths_unit_tests.h"
 #include "read_line_unit_tests.h"
+#include "spoiled_errno.h"
 #include "stream_close_unit_tests.h"
 #include "stream_cut_unit_tests.h"
 #include "stream_is_at_unit_tests.h"
 #include "stream_lock_unit_tests.h"
-#include "test_memory.h"
 #include "whole_file_replace_unit_tests.h"
 #include "whole_file_unit_tests.h"
 
@@ -30,7 +31,7 @@
  *   EXIT_SUCCESS when every check passed, otherwise EXIT_FAILURE.
  */
 int main(void) {
-  if (test_memory_start() != 0) {
+  if (spoiled_errno_start() != 0) {
     (void)unit_test_report("the counter", 0, "it stands before malloc()");
     return EXIT_FAILURE;
   }
@@ -55,8 +56,8 @@ int main(void) {
     return EXIT_FAILURE;
   }
   size_t group_count = sizeof(groups) / sizeof(groups[0]);
-  const struct allocator_counter *counter = test_memory_counter();
-  int status = unit_test_run_groups(groups, group_count, test_memory_blocks, counter);
+  const struct allocator_counter *counter = allocator_counter_of_program();
+  int status = unit_test_run_groups(groups, group_count, allocator_counter_blocks_of_context, counter);
   int folder_status = unit_test_leave_folder();
   return (status == EXIT_SUCCESS && folder_status == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
