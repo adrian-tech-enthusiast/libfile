@@ -1,10 +1,13 @@
 /**
  * @file descriptor.h
- * @brief Lock, compare and close a file by the number that the system has for it.
+ * @brief Lock, compare and close a file by the number that the system has for it, and refuse
+ *   what is no file.
  */
 
 #ifndef DESCRIPTOR_H
 #define DESCRIPTOR_H
+
+#include <sys/types.h>
 
 /**
  * What stands for "no descriptor", also in the answers of the system.
@@ -56,6 +59,18 @@ int file_descriptor_lock(int descriptor);
  *   The answer.
  */
 enum file_place file_descriptor_place(int descriptor, const char *path);
+
+/**
+ * Refuse what is no file: a new file can't take the place of a folder, and must not take
+ * that of a pipe or a device. And neither of them has a last line.
+ *
+ * @param mode_t mode
+ *   What the system says about the kind of it.
+ *
+ * @return int
+ *   0 for a file. 1 with the reason in errno: EISDIR for a folder, otherwise EINVAL.
+ */
+int file_refuse_other_kinds(mode_t mode);
 
 /**
  * Close a descriptor that has nothing left to write, and leave errno as it was.

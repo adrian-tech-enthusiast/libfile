@@ -166,7 +166,9 @@ static void print_openings(void) {
   int overwrite_status = write_text(stream, "written anew");
   stream = file_update(ANALYZER_FILE);
   int update_status = write_text(stream, "WR");
-  printf("create %d, create again %d, overwrite %d, update %d\n", create_status, second_create_status, overwrite_status, update_status);
+  stream = file_extend(ANALYZER_FILE);
+  int extend_status = write_text(stream, " at its end");
+  printf("create %d, create again %d, overwrite %d, update %d, extend %d\n", create_status, second_create_status, overwrite_status, update_status, extend_status);
 }
 
 /**

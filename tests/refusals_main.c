@@ -350,6 +350,17 @@ static int update_missing_file(void) {
 }
 
 /**
+ * Add lines to a device.
+ *
+ * @return int
+ *   1 when it is refused, otherwise 0.
+ */
+static int extend_device(void) {
+  FILE *stream = file_extend(FULL_DEVICE);
+  return is_not_opened(stream);
+}
+
+/**
  * Lock a file that another stream has locked.
  *
  * @return int
@@ -688,6 +699,7 @@ static const struct refused_call calls[] = {
   {"file_create() of a file that is there", create_present_file, EEXIST, 0},
   {"file_overwrite() of a folder", overwrite_folder, EISDIR, 0},
   {"file_update() of a missing file", update_missing_file, ENOENT, 0},
+  {"file_extend() of a device", extend_device, EINVAL, 0},
   {"file_lock() of a file that is in use", lock_file_in_use, EWOULDBLOCK, 0},
   {"file_lock() without a stream", lock_without_stream, EINVAL, 0},
   {"file_close() without a stream", close_without_stream, EINVAL, 0},

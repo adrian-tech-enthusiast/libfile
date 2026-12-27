@@ -183,24 +183,6 @@ static mode_t permissions_of(const struct stat *information) {
 }
 
 /**
- * Refuse what is no file: a new file can't take the place of a folder, and must not take
- * that of a pipe or a device.
- *
- * @param mode_t mode
- *   What the system says about the kind of it.
- *
- * @return int
- *   0 for a file. 1 with the reason in errno: EISDIR for a folder, otherwise EINVAL.
- */
-static int refuse_other_kinds(mode_t mode) {
-  if (S_ISREG(mode)) {
-    return 0;
-  }
-  errno = S_ISDIR(mode) ? EISDIR : EINVAL;
-  return 1;
-}
-
-/**
  * Look for a file that a draft will replace.
  *
  * @param const char *path
@@ -219,7 +201,7 @@ static int find_earlier_file(const char *path, struct earlier_file *earlier) {
   if (stat(path, &information) != 0) {
     return (errno == ENOENT) ? 0 : 1;
   }
-  if (refuse_other_kinds(information.st_mode) != 0) {
+  if (file_refuse_other_kinds(information.st_mode) != 0) {
     return 1;
   }
   earlier->is_there = 1;

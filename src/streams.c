@@ -4,9 +4,9 @@
  */
 
 /**
- * Asks the system's headers for POSIX: fileno(), fstat(), ftruncate() and unlink() aren't
- * part of C, which has no way to shorten an open file, or to say its size without moving
- * the stream.
+ * Asks the system's headers for POSIX: fileno(), fstat(), ftruncate(), pread(), unlink() and
+ * write() aren't part of C, which has no way to shorten an open file, or to look at its size
+ * or its last byte without moving the stream.
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -17,6 +17,7 @@
 #include <unistd.h>
 #include "../include/filehelper.h"
 #include "descriptor.h"
+#include "quiet.h"
 
 /**
  * Open a file.
@@ -56,6 +57,55 @@ FILE *file_overwrite(const char *path) {
 /** {@inheritdoc} */
 FILE *file_update(const char *path) {
   return open_stream(path, "r+b");
+}
+
+/**
+ * Give the last line of a file its line break, when it has none.
+ *
+ * @param int descriptor
+ *   The descriptor of the file, which is open to read it and to add to it. Nothing went
+ *   through its stream yet.
+ *
+ * @return int
+ *   0 when a new line can follow. 1 with the reason in errno, such as EINVAL for a pipe or
+ *   a device.
+ */
+static int complete_last_line(int descriptor) {
+  struct stat information;
+  if (fstat(descriptor, &information) != 0) {
+    return 1;
+  }
+  if (file_refuse_other_kinds(information.st_mode) != 0) {
+    return 1;
+  }
+  if (information.st_size == 0) {
+    return 0;
+  }
+
+  // It stays as it is when another program has just emptied the file: no line is there then.
+  char last_byte = '\n';
+  if (pread(descriptor, &last_byte, 1, information.st_size - 1) == -1) {
+    return 1;
+  }
+  if (last_byte == '\n') {
+    return 0;
+  }
+  return (write(descriptor, "\n", 1) == 1) ? 0 : 1;
+}
+
+/** {@inheritdoc} */
+FILE *file_extend(const char *path) {
+  // It has to read too, to see the last byte.
+  FILE *stream = open_stream(path, "a+b");
+  if (stream == NULL) {
+    return NULL;
+  }
+  int descriptor = fileno(stream);
+  if (complete_last_line(descriptor) != 0) {
+    file_close_quietly(stream);
+    return NULL;
+  }
+  return stream;
 }
 
 /** {@inheritdoc} */

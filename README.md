@@ -18,6 +18,9 @@ with paths and folders.
   can't take all the memory.
 - **Nothing is overwritten by accident:** `file_create()` refuses a file that is there, and
   `file_overwrite()` is the one that empties it.
+- **A new line is a line of its own:** `file_extend()` opens a text file to add lines at its end. When
+  the last line has no line break, because a program was stopped or an editor left it out, it gets
+  one first. With `fopen(path, "a")`, `34` behind `12` makes `1234`.
 - **Two programs don't spoil one file:** `file_lock()` locks an open file, and says at once when
   another program has it. The lock ends with the program, also when it is killed.
 - **A lock that still names its file:** `file_is_at()` says whether a path still leads to the
@@ -376,6 +379,60 @@ It prints `The report holds: The report is complete.`
 To write at an earlier place, such as a number of rows in the first line, go back with `fseek()`.
 `rewind()` makes the stream forget a write that failed, and half a report would get the name.
 
+### Example 7: add lines to a file
+
+The last line of `numbers.txt` has no line break. The new line still becomes a line of its own:
+
+```c
+#include <allocator.h>
+#include <filehelper.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+/**
+ * Say why the last call failed.
+ */
+static void print_reason(const char *path) {
+  char reason[200];
+  (void)file_error_text(path, reason, sizeof(reason));
+  printf("It didn't work: %s.\n", reason);
+}
+
+int main(void) {
+  const char *path = "numbers.txt";
+  if (file_put_contents(path, "12") != 0) {
+    print_reason(path);
+    return EXIT_FAILURE;
+  }
+  FILE *stream = file_extend(path);
+  if (stream == NULL) {
+    print_reason(path);
+    return EXIT_FAILURE;
+  }
+  // A write that fails here shows when the file is closed.
+  (void)fputs("34\n", stream);
+  if (file_close(stream) != 0) {
+    print_reason(path);
+    return EXIT_FAILURE;
+  }
+  char *contents = file_get_contents(path);
+  if (contents == NULL) {
+    print_reason(path);
+    return EXIT_FAILURE;
+  }
+  printf("%s", contents);
+  allocator_free(contents);
+  return EXIT_SUCCESS;
+}
+```
+
+It prints:
+
+```
+12
+34
+```
+
 ### Compiling
 
 Save an example as `my_program.c`, and link it with both libraries:
@@ -414,6 +471,7 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 | `FILE *file_create(const char *path)` | the same for a new file to write; NULL when the file is there already |
 | `FILE *file_overwrite(const char *path)` | the same, and a file that is there loses its contents |
 | `FILE *file_update(const char *path)` | opens a file that is there, to read it and to change a part of it; the rest stays as it is |
+| `FILE *file_extend(const char *path)` | opens a text file to add lines at its end, or creates it; a last line without a line break gets one first |
 | `int file_lock(FILE *stream)` | locks the open file for this stream until it is closed, without waiting; returns 0, or 1 with `EWOULDBLOCK` in `errno` when another stream or program has it, and with `ENOLCK` on a drive that has no locks |
 | `int file_is_at(FILE *stream, const char *path)` | returns 1 when the path still leads to the stream's file, otherwise 0; ask after `file_lock()`, before writing |
 | `int file_cut(FILE *stream, size_t length)` | shortens an open file to its first `length` bytes and goes to the new end; returns 0, or 1 with `errno` set |

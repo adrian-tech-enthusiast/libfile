@@ -67,6 +67,11 @@ enum system_call {
   CALL_FTRUNCATE,
 
   /**
+   * pread(), which reads at a place of a file.
+   */
+  CALL_PREAD,
+
+  /**
    * rename(), which gives a file another name.
    */
   CALL_RENAME,
