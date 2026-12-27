@@ -8,5 +8,4 @@ close 0
 lock 0, at its path 1, cut 0
 a stream to write: a failure, 0 byte, nothing
 after a failure: lock 1, at its path 0
-start and finish: complete 0, incomplete 1
-discard 0
+drafts: finish 0, abandon 0, none without memory and without a folder, 0 blocks left

@@ -15,6 +15,7 @@
 #include <test.h>
 #include "../include/filehelper.h"
 #include "file_lock_unit_tests.h"
+#include "planned_calls.h"
 
 /**
  * The file that the tests lock.
@@ -26,6 +27,7 @@
  * system's own.
  */
 struct flock_plan {
+
   /**
    * How many calls a signal ends, before the others.
    *
@@ -49,11 +51,6 @@ struct flock_plan {
 };
 
 /**
- * The plan for the next calls.
- */
-static struct flock_plan plan;
-
-/**
  * An answer of the system, and what file_lock() must make of it.
  */
 struct system_answer {
@@ -72,63 +69,36 @@ struct system_answer {
   size_t signal_count;
 
   /**
-   * The error after them, or 0 for a lock.
+   * The error of the system after them, or 0 for a lock.
    *
    * @var int error.
    */
   int error;
 
   /**
-   * What file_lock() must return.
+   * The error that file_lock() must give, or 0 when it must succeed.
    *
-   * @var int expected_status.
+   * @var int expected_error.
    */
-  int expected_status;
+  int expected_error;
 };
 
 /**
- * The system's own flock(), under the name that the linker gives it.
+ * Let the next call of flock() fail when the plan wants it.
  *
- * @param int descriptor
- *   The open file.
- * @param int operation
- *   What to do with its lock.
- *
- * @return int
- *   0 on success, otherwise -1 with the reason in errno.
+ * @param void *context
+ *   The plan, a struct flock_plan.
  */
-int __real_flock(int descriptor, int operation);
-
-/**
- * Takes the place of flock(): it follows the plan.
- *
- * @param int descriptor
- *   The open file.
- * @param int operation
- *   What to do with its lock.
- *
- * @return int
- *   0 on success, otherwise -1 with the reason in errno.
- */
-int __wrap_flock(int descriptor, int operation);
-
-/** {@inheritdoc} */
-int __wrap_flock(int descriptor, int operation) {
-  plan.call_count++;
-  if (plan.call_count <= plan.signal_count) {
-    errno = EINTR;
-    return -1;
+static void plan_answer(void *context) {
+  struct flock_plan *plan = context;
+  plan->call_count++;
+  if (plan->call_count <= plan->signal_count) {
+    fail_call(CALL_FLOCK, 1, EINTR);
+  } else if (plan->error != 0) {
+    fail_call(CALL_FLOCK, 1, plan->error);
+  } else {
+    // The system answers.
   }
-  if (plan.error != 0) {
-    errno = plan.error;
-    return -1;
-  }
-  // A call that waits for a lock would never come back to these tests.
-  if ((operation & LOCK_NB) == 0) {
-    errno = EDEADLK;
-    return -1;
-  }
-  return __real_flock(descriptor, operation);
 }
 
 /**
@@ -168,7 +138,7 @@ static int check_streams(void) {
   is_refused = is_in_use(second);
   failure_count += unit_test_report("file_lock()", third_status == 0 && is_refused == 1, "closing another stream of the file leaves the lock");
   const int write_status = file_put_contents(LOCKED_FILE, "written without a lock");
-  failure_count += unit_test_report("file_lock()", write_status == WRITE_SUCCESS, "a program that doesn't ask can still write");
+  failure_count += unit_test_report("file_lock()", write_status == 0, "a program that doesn't ask can still write");
 
   const int first_status = file_close(first);
   status = file_lock(second);
@@ -341,24 +311,25 @@ static int check_system_answers(void) {
   const struct system_answer answers[] = {
     {"a signal comes in between", 1, 0, 0},
     {"many signals come in between", 100, 0, 0},
-    {"a signal comes, and the file is in use", 1, EWOULDBLOCK, 1},
-    {"the file system has no locks (ENOLCK)", 0, ENOLCK, 0},
-    {"the file system has no locks (ENOTSUP)", 0, ENOTSUP, 0},
-    {"the file system has no locks (EOPNOTSUPP)", 0, EOPNOTSUPP, 0},
-    {"a network drive wants a stream that can write", 0, EBADF, 1},
-    {"an error that means something else", 0, EIO, 1}
+    {"a signal comes, and the file is in use", 1, EWOULDBLOCK, EWOULDBLOCK},
+    {"the file system has no locks (ENOLCK)", 0, ENOLCK, ENOLCK},
+    {"the file system has no locks (ENOTSUP)", 0, ENOTSUP, ENOLCK},
+    {"the file system has no locks (EOPNOTSUPP)", 0, EOPNOTSUPP, ENOLCK},
+    {"a network drive wants a stream that can write", 0, EBADF, EBADF},
+    {"an error that means something else", 0, EIO, EIO}
   };
   int failure_count = 0;
   for (size_t i = 0; i < sizeof(answers) / sizeof(answers[0]); i++) {
     FILE *stream = file_update(LOCKED_FILE);
-    plan = (struct flock_plan){.signal_count = answers[i].signal_count, .error = answers[i].error};
+    struct flock_plan plan = {.signal_count = answers[i].signal_count, .error = answers[i].error, .call_count = 0};
+    run_before_call(CALL_FLOCK, plan_answer, &plan);
     errno = 0;
     const int status = file_lock(stream);
-    const int error = errno;
-    const size_t call_count = plan.call_count;
-    plan = (struct flock_plan){.signal_count = 0};
-    const int is_reason_right = (status == 0 || error == answers[i].error);
-    const int is_right = (status == answers[i].expected_status && is_reason_right == 1 && call_count == answers[i].signal_count + 1);
+    // After a success, errno means nothing.
+    const int error = (status != 0) ? errno : 0;
+    run_before_call(CALL_FLOCK, NULL, NULL);
+    const int expected_status = (answers[i].expected_error == 0) ? 0 : 1;
+    const int is_right = (status == expected_status && error == answers[i].expected_error && plan.call_count == answers[i].signal_count + 1);
     failure_count += unit_test_report("file_lock()", is_right, answers[i].name);
     (void)file_close(stream);
   }
@@ -368,7 +339,7 @@ static int check_system_answers(void) {
 /** {@inheritdoc} */
 int run_file_lock_unit_tests(void) {
   const int file_status = file_put_contents(LOCKED_FILE, "text");
-  int failure_count = unit_test_report("file_lock()", file_status == WRITE_SUCCESS, "the file for the tests is there");
+  int failure_count = unit_test_report("file_lock()", file_status == 0, "the file for the tests is there");
   failure_count += check_streams();
   failure_count += check_new_file();
   failure_count += check_killed_program();

@@ -1,0 +1,123 @@
+/**
+ * @file planned_calls.h
+ * @brief Let a call of the system fail when a test wants it, or do something before it.
+ *
+ * The test program is linked with --wrap for each of these calls: a call of the library, and
+ * one of a test, goes through __wrap_<name>() first.
+ */
+
+#ifndef PLANNED_CALLS_H
+#define PLANNED_CALLS_H
+
+#include <stddef.h>
+
+/**
+ * The calls that a test can plan.
+ */
+enum system_call {
+
+  /**
+   * dup(), which copies a descriptor.
+   */
+  CALL_DUP,
+
+  /**
+   * fchmod(), which changes the permissions of a file.
+   */
+  CALL_FCHMOD,
+
+  /**
+   * fclose().
+   */
+  CALL_FCLOSE,
+
+  /**
+   * fdopen(), which opens a stream on a descriptor.
+   */
+  CALL_FDOPEN,
+
+  /**
+   * flock(), which locks a file.
+   */
+  CALL_FLOCK,
+
+  /**
+   * fseek().
+   */
+  CALL_FSEEK,
+
+  /**
+   * fstat(), which asks about an open file.
+   */
+  CALL_FSTAT,
+
+  /**
+   * fsync(), which waits for the disk.
+   */
+  CALL_FSYNC,
+
+  /**
+   * ftruncate(), which changes the length of a file.
+   */
+  CALL_FTRUNCATE,
+
+  /**
+   * The number of these calls, and no call itself.
+   */
+  CALL_COUNT
+};
+
+/**
+ * Let one of the next calls fail. All others work.
+ *
+ * @param enum system_call call
+ *   The call.
+ * @param size_t number
+ *   Which one fails, from 1 for the next one. 0 for none.
+ * @param int error
+ *   What it leaves in errno.
+ */
+void fail_call(enum system_call call, size_t number, int error);
+
+/**
+ * Tell whether a failure is still to come.
+ *
+ * @param enum system_call call
+ *   The call.
+ *
+ * @return int
+ *   1 when it is, and 0 when it has come or when none was planned.
+ */
+int is_failure_left(enum system_call call);
+
+/**
+ * Do something before each of the next calls.
+ *
+ * @param enum system_call call
+ *   The call.
+ * @param void (*function)(void *context)
+ *   What to do, or NULL to do nothing any more. A call that it makes itself does nothing
+ *   before.
+ * @param void *context
+ *   What the function gets.
+ */
+void run_before_call(enum system_call call, void (*function)(void *context), void *context);
+
+/**
+ * Do what is planned for a call. Each __wrap_<name>() begins with it.
+ *
+ * @param enum system_call call
+ *   The call.
+ *
+ * @return int
+ *   1 when it has to fail, with the error in errno; otherwise 0.
+ */
+int has_to_fail(enum system_call call);
+
+/**
+ * Let the next answer of fstat() name another drive, as for a file with the same number
+ * there.
+ */
+void move_next_file(void);
+
+#endif // PLANNED_CALLS_H

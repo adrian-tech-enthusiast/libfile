@@ -45,7 +45,7 @@ static int add_byte(struct file_buffer *line, size_t max_length, char byte) {
   if (line->length < line->capacity) {
     return 0;
   }
-  return file_buffer_grow(line);
+  return file_buffer_make_room(line);
 }
 
 /**
@@ -144,16 +144,21 @@ static enum file_line_status read_line(FILE *stream, size_t max_length, struct f
 
 /** {@inheritdoc} */
 enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out) {
-  if (stream == NULL || line_out == NULL || length_out == NULL) {
+  if (line_out == NULL || length_out == NULL) {
+    errno = EINVAL;
+    return FILE_FAILURE;
+  }
+  // The caller has freed the line before, and must not find it here again.
+  *line_out = NULL;
+  *length_out = 0;
+  if (stream == NULL) {
     errno = EINVAL;
     return FILE_FAILURE;
   }
   struct file_buffer line;
   enum file_line_status status = read_line(stream, max_length, &line);
   if (status != FILE_LINE) {
-    int reason = errno; // Freeing the buffer may change it.
     allocator_free(line.bytes);
-    errno = reason;
     return status;
   }
   line.bytes[line.length] = '\0';

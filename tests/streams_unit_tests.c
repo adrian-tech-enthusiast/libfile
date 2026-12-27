@@ -14,7 +14,7 @@
 #include <allocator.h>
 #include <test.h>
 #include "../include/filehelper.h"
-#include "cut_wrap.h"
+#include "planned_calls.h"
 #include "streams_unit_tests.h"
 
 /**
@@ -341,7 +341,7 @@ static int check_permissions(void) {
   }
   const char *path = EMPTY_FOLDER "/file.txt";
   const int write_status = file_put_contents(path, "text");
-  if (write_status != WRITE_SUCCESS || chmod(path, 0) != 0 || chmod(EMPTY_FOLDER, S_IRUSR | S_IXUSR) != 0) {
+  if (write_status != 0 || chmod(path, 0) != 0 || chmod(EMPTY_FOLDER, S_IRUSR | S_IXUSR) != 0) {
     return unit_test_report("the functions of a stream", 0, "the closed file for the test could be made");
   }
   const struct refused_path paths[] = {
@@ -367,71 +367,6 @@ static int check_permissions(void) {
   (void)chmod(EMPTY_FOLDER, S_IRWXU);
   (void)remove(path);
   return failure_count;
-}
-
-/**
- * Whether the next fstat() call, through the wrap below, fails.
- */
-static int fail_next_fstat;
-
-/**
- * Whether the next fstat() call, through the wrap below, tells of another drive.
- */
-static int move_next_fstat;
-
-/**
- * Whether the next fseek() call, through the wrap below, fails.
- */
-static int fail_next_fseek;
-
-/**
- * fstat(), failing once when a test has armed it, as only a test can make it
- * fail on a descriptor that fileno() has just returned. Or telling of another drive
- * once, where a file can have the same number as one here.
- *
- * @param int descriptor
- *   The file descriptor.
- * @param struct stat *information
- *   Receives the information about the file.
- *
- * @return int
- *   0 on success, otherwise -1 with errno set.
- */
-int __wrap_fstat(int descriptor, struct stat *information) {
-  if (fail_next_fstat != 0) {
-    fail_next_fstat = 0;
-    errno = EIO;
-    return -1;
-  }
-  const int status = __real_fstat(descriptor, information);
-  if (move_next_fstat != 0) {
-    move_next_fstat = 0;
-    information->st_dev++;
-  }
-  return status;
-}
-
-/**
- * fseek(), failing once when a test has armed it, as only a test can make it
- * fail after a cut on a file that ftruncate() has just shortened.
- *
- * @param FILE *stream
- *   The stream.
- * @param long offset
- *   The place, counted from the origin.
- * @param int origin
- *   One of SEEK_SET, SEEK_CUR and SEEK_END.
- *
- * @return int
- *   0 on success, otherwise EOF with errno set.
- */
-int __wrap_fseek(FILE *stream, long offset, int origin) {
-  if (fail_next_fseek != 0) {
-    fail_next_fseek = 0;
-    errno = EIO;
-    return EOF;
-  }
-  return __real_fseek(stream, offset, origin);
 }
 
 /**
@@ -473,7 +408,7 @@ static int check_cut_middle(void) {
   const int write_status = file_put_contents(CUT_FILE, "abcdefghij");
   int error = 0;
   const int cut_status = cut_open_file(CUT_FILE, 5, &error);
-  int failure_count = unit_test_report("file_cut()", write_status == WRITE_SUCCESS, "the file for the cut is there");
+  int failure_count = unit_test_report("file_cut()", write_status == 0, "the file for the cut is there");
   failure_count += unit_test_report("file_cut()", cut_status == 0, "in the middle");
   const int is_right = file_holds(CUT_FILE, "abcde");
   failure_count += unit_test_report("file_cut()", is_right, "in the middle leaves the first bytes");
@@ -490,7 +425,7 @@ static int check_cut_to_nothing(void) {
   const int write_status = file_put_contents(CUT_FILE, "abcdefghij");
   int error = 0;
   const int cut_status = cut_open_file(CUT_FILE, 0, &error);
-  int failure_count = unit_test_report("file_cut()", write_status == WRITE_SUCCESS, "the file for the cut is there");
+  int failure_count = unit_test_report("file_cut()", write_status == 0, "the file for the cut is there");
   failure_count += unit_test_report("file_cut()", cut_status == 0, "to nothing");
   const int is_right = file_holds(CUT_FILE, "");
   failure_count += unit_test_report("file_cut()", is_right, "to nothing leaves an empty file");
@@ -507,7 +442,7 @@ static int check_cut_at_present_length(void) {
   const int write_status = file_put_contents(CUT_FILE, "hello");
   int error = 0;
   const int cut_status = cut_open_file(CUT_FILE, 5, &error);
-  int failure_count = unit_test_report("file_cut()", write_status == WRITE_SUCCESS, "the file for the cut is there");
+  int failure_count = unit_test_report("file_cut()", write_status == 0, "the file for the cut is there");
   failure_count += unit_test_report("file_cut()", cut_status == 0, "at the present length");
   const int is_right = file_holds(CUT_FILE, "hello");
   failure_count += unit_test_report("file_cut()", is_right, "at the present length leaves the file as it was");
@@ -525,7 +460,7 @@ static int check_cut_too_long(void) {
   int error = 0;
   errno = 0;
   const int cut_status = cut_open_file(CUT_FILE, 4, &error);
-  int failure_count = unit_test_report("file_cut()", write_status == WRITE_SUCCESS, "the file for the cut is there");
+  int failure_count = unit_test_report("file_cut()", write_status == 0, "the file for the cut is there");
   failure_count += unit_test_report("file_cut()", cut_status == 1 && error == EINVAL, "a length that is too long");
   const int is_right = file_holds(CUT_FILE, "abc");
   failure_count += unit_test_report("file_cut()", is_right, "a length that is too long leaves the file as it was");
@@ -543,7 +478,7 @@ static int check_cut_past_off_t(void) {
   int error = 0;
   errno = 0;
   const int cut_status = cut_open_file(CUT_FILE, SIZE_MAX, &error);
-  int failure_count = unit_test_report("file_cut()", write_status == WRITE_SUCCESS, "the file for the cut is there");
+  int failure_count = unit_test_report("file_cut()", write_status == 0, "the file for the cut is there");
   failure_count += unit_test_report("file_cut()", cut_status == 1 && error == EINVAL, "a length past off_t");
   const int is_right = file_holds(CUT_FILE, "abcdefghij");
   failure_count += unit_test_report("file_cut()", is_right, "a length past off_t leaves the file as it was");
@@ -576,7 +511,7 @@ static int check_cut_read_only(void) {
   const int cut_status = (stream != NULL) ? file_cut(stream, 2) : 1;
   const int error = errno;
   const int close_status = file_close(stream);
-  int failure_count = unit_test_report("file_cut()", write_status == WRITE_SUCCESS, "the file for the cut is there");
+  int failure_count = unit_test_report("file_cut()", write_status == 0, "the file for the cut is there");
   failure_count += unit_test_report("file_cut()", cut_status == 1 && (error == EBADF || error == EINVAL), "a stream that only reads");
   failure_count += unit_test_report("file_cut()", close_status == 0, "a stream that only reads closes");
   const int is_right = file_holds(CUT_FILE, "abcdef");
@@ -645,7 +580,7 @@ static int check_cut_write_after(void) {
   const int cut_status = (stream != NULL) ? file_cut(stream, 3) : 1;
   const int next_status = (stream != NULL) ? fputs("XYZ", stream) : EOF;
   const int close_status = file_close(stream);
-  int failure_count = unit_test_report("file_cut()", write_status == WRITE_SUCCESS, "the file for the cut is there");
+  int failure_count = unit_test_report("file_cut()", write_status == 0, "the file for the cut is there");
   failure_count += unit_test_report("file_cut()", cut_status == 0, "a cut before the write");
   failure_count += unit_test_report("file_cut()", next_status != EOF && close_status == 0, "a write after the cut stands at the new end");
   const int is_right = file_holds(CUT_FILE, "abcXYZ");
@@ -674,7 +609,7 @@ static int check_cut_after_read(void) {
   const int cut_status = (stream != NULL) ? file_cut(stream, 6) : 1;
   const int next_status = (stream != NULL) ? fputs("next\n", stream) : EOF;
   const int close_status = file_close(stream);
-  int failure_count = unit_test_report("file_cut()", write_status == WRITE_SUCCESS, "the file for the cut is there");
+  int failure_count = unit_test_report("file_cut()", write_status == 0, "the file for the cut is there");
   failure_count += unit_test_report("file_cut()", first == 'f', "one byte is read, before the new end");
   failure_count += unit_test_report("file_cut()", cut_status == 0, "a cut right after a read");
   failure_count += unit_test_report("file_cut()", next_status != EOF && close_status == 0, "the write after the cut goes in");
@@ -731,11 +666,11 @@ static int check_cut_no_descriptor(void) {
 static int check_cut_size_failure(void) {
   const int write_status = file_put_contents(CUT_FILE, "abcdefghij");
   // Arm the wrap for the one fstat() call that file_cut() makes.
-  fail_next_fstat = 1;
+  fail_call(CALL_FSTAT, 1, EIO);
   int error = 0;
   errno = 0;
   const int cut_status = cut_open_file(CUT_FILE, 5, &error);
-  int failure_count = unit_test_report("file_cut()", write_status == WRITE_SUCCESS, "the file for the cut is there");
+  int failure_count = unit_test_report("file_cut()", write_status == 0, "the file for the cut is there");
   failure_count += unit_test_report("file_cut()", cut_status == 1 && error == EIO, "when the size can't be read");
   const int is_right = file_holds(CUT_FILE, "abcdefghij");
   failure_count += unit_test_report("file_cut()", is_right, "when the size can't be read the file is as it was");
@@ -752,11 +687,11 @@ static int check_cut_size_failure(void) {
 static int check_cut_seek_failure(void) {
   const int write_status = file_put_contents(CUT_FILE, "abcdefghij");
   // Arm the wrap for the one fseek() call that file_cut() makes.
-  fail_next_fseek = 1;
+  fail_call(CALL_FSEEK, 1, EIO);
   int error = 0;
   errno = 0;
   const int cut_status = cut_open_file(CUT_FILE, 5, &error);
-  int failure_count = unit_test_report("file_cut()", write_status == WRITE_SUCCESS, "the file for the cut is there");
+  int failure_count = unit_test_report("file_cut()", write_status == 0, "the file for the cut is there");
   failure_count += unit_test_report("file_cut()", cut_status == 1 && error == EIO, "when the seek to the new end fails");
   const int is_right = file_holds(CUT_FILE, "abcde");
   failure_count += unit_test_report("file_cut()", is_right, "when the seek fails the file is already shortened");
@@ -800,10 +735,10 @@ static int check_cut(void) {
 static int check_same_number_on_another_drive(void) {
   const int write_status = file_put_contents(CUT_FILE, "text");
   FILE *stream = file_update(CUT_FILE);
-  move_next_fstat = 1;
+  move_next_file();
   const int is_at = file_is_at(stream, CUT_FILE);
-  int failure_count = unit_test_report("file_is_at()", write_status == WRITE_SUCCESS && stream != NULL, "the file with a number is there");
-  failure_count += unit_test_report("file_is_at()", move_next_fstat == 0 && is_at == 0, "the same number on another drive");
+  int failure_count = unit_test_report("file_is_at()", write_status == 0 && stream != NULL, "the file with a number is there");
+  failure_count += unit_test_report("file_is_at()", is_at == 0, "the same number on another drive");
   const int close_status = file_close(stream);
   failure_count += unit_test_report("file_close()", close_status == 0, "the file with a number");
   (void)remove(CUT_FILE);
@@ -814,7 +749,7 @@ static int check_same_number_on_another_drive(void) {
 int run_streams_unit_tests(void) {
   const int folder_status = file_create_folder(EMPTY_FOLDER);
   const int file_status = file_put_contents(STREAM_FILE, FIRST_TEXT);
-  int failure_count = unit_test_report("the functions of a stream", folder_status == 0 && file_status == WRITE_SUCCESS, "the files for the tests are there");
+  int failure_count = unit_test_report("the functions of a stream", folder_status == 0 && file_status == 0, "the files for the tests are there");
   failure_count += check_refused_paths();
   failure_count += check_open_files();
   failure_count += check_update();

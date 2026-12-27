@@ -7,6 +7,7 @@
 #include <limits.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <string.h>
 #include <allocator.h>
 #include "../include/filehelper.h"
 #include "buffer.h"
@@ -59,7 +60,7 @@ static int fill_contents(FILE *stream, struct file_buffer *contents) {
  */
 static int read_to_end(FILE *stream, struct file_buffer *contents) {
   while (fill_contents(stream, contents)) {
-    if (file_buffer_grow(contents) != 0) {
+    if (file_buffer_make_room(contents) != 0) {
       return 1;
     }
   }
@@ -83,9 +84,7 @@ static char *read_stream(FILE *stream, size_t *length_out) {
     return NULL;
   }
   if (read_to_end(stream, &contents) != 0) {
-    int reason = errno; // Freeing the buffer may change it.
     allocator_free(contents.bytes);
-    errno = reason;
     return NULL;
   }
   contents.bytes[contents.length] = '\0';
@@ -109,8 +108,17 @@ char *file_read(const char *path, size_t *length_out) {
 }
 
 /** {@inheritdoc} */
-char *file_get_contents(const char *filepath) {
-  // The caller doesn't ask for the length.
+char *file_get_contents(const char *path) {
   size_t length = 0;
-  return file_read(filepath, &length);
+  char *text = file_read(path, &length);
+  if (text == NULL) {
+    return NULL;
+  }
+  // The caller doesn't get the length, and would miss what stands behind a zero byte.
+  if (memchr(text, '\0', length) != NULL) {
+    allocator_free(text);
+    errno = EILSEQ;
+    return NULL;
+  }
+  return text;
 }

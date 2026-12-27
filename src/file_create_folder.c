@@ -95,9 +95,6 @@ int file_create_folder(const char *path) {
   if (status == 0) {
     status = create_one_folder(path);
   }
-  // Freeing the copy may change errno.
-  int reason = errno;
   allocator_free(changeable_path);
-  errno = reason;
   return status;
 }

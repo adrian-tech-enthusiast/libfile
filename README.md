@@ -12,7 +12,7 @@ paths and folders.
 - **Any size:** the file is read piece by piece into a buffer that grows, so it also reads files
   whose size isn't known at the start, such as a pipe.
 - **Zero bytes aren't lost:** `file_read()` gives the length of the contents too, so a zero byte inside
-  a file doesn't hide the rest.
+  a file doesn't hide the rest. `file_get_contents()` refuses such a file.
 - **Large files line by line:** `file_read_line()` gives the next line with its length, and says whether
   it was a line, the end or an error. You set how long a line may be, so a damaged file can't take all
   the memory.
@@ -24,10 +24,12 @@ paths and folders.
   file a lock holds, after another program may have replaced the file.
 - **A full disk isn't missed:** `file_close()` fails when something that you wrote didn't arrive, also
   when it was an earlier write that nobody looked at.
-- **A name only when it is complete:** `file_start()` writes to `<path>.unfinished`, and
-  `file_finish()` gives the file its own name only when it is complete, or deletes the
-  unfinished one. A program that is killed in the middle leaves an earlier file as it was.
-  `file_replace_contents()` does it in one call for a text that is there as a whole.
+- **A name only when it is complete:** `file_draft_start()` starts a draft, which writes to
+  `<path>.unfinished`. `file_draft_finish()` gives the file its own name when every write went well,
+  and `file_draft_abandon()` deletes it. A program that is killed in the middle leaves an earlier
+  file as it was. `file_replace_contents()` does it in one call for a text that is there as a whole.
+- **A private file stays private:** the new file has the permissions of the earlier one, from before
+  its first byte.
 - **Files that name other files:** `file_resolve_path()` finds a file that is named relative to the
   folder of another one, such as a settings file.
 - **Folders for results:** `file_create_folder()` creates a folder with the ones above it, and
@@ -42,12 +44,13 @@ You need a C compiler, such as `gcc` or `clang`, and a POSIX system, such as Lin
 `file_create_folder()` uses its `mkdir()`, `file_delete()` its `unlink()`, `file_read_line()` its
 `getc_unlocked()`, `file_error_text()` its `strerror_r()`, and `file_cut()` its `ftruncate()`.
 `file_lock()` uses `flock()`, which isn't part of POSIX, but Linux, macOS and the BSDs have it.
-`file_is_at()` uses `stat()` and `fstat()`, and `file_finish()` uses `fsync()` and `fileno()`.
+`file_is_at()` uses `stat()` and `fstat()`, and a draft uses `open()`, `dup()`, `fdopen()`, `fchmod()`
+and `fsync()`.
 Everything else is plain C. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v1.0.0) or later | gives the memory, and lets your program replace where it comes from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [2.1.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v2.1.0) or later | gives the memory, and lets your program replace where it comes from |
 
 ## Installation
 
@@ -88,7 +91,7 @@ It writes a text to `example.txt` and reads it back:
 
 int main(void) {
   const char *path = "example.txt";
-  if (file_put_contents(path, "Hello, World!") != WRITE_SUCCESS) {
+  if (file_put_contents(path, "Hello, World!") != 0) {
     return EXIT_FAILURE;
   }
 
@@ -163,11 +166,11 @@ int main(void) {
     return EXIT_FAILURE;
   }
   int status = file_put_contents(path, "name,points\nAnna,12\n");
-  if (status == WRITE_SUCCESS && file_has_extension(path, ".csv") == 1) {
+  if (status == 0 && file_has_extension(path, ".csv")) {
     printf("The table is in %s.\n", path);
   }
   allocator_free(path);
-  return (status == WRITE_SUCCESS) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return (status == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 ```
 
@@ -242,7 +245,7 @@ that is locked, before writing into it:
 
 int main(void) {
   const char *path = "locked.txt";
-  if (file_put_contents(path, "text") != WRITE_SUCCESS) {
+  if (file_put_contents(path, "text") != 0) {
     return EXIT_FAILURE;
   }
   FILE *stream = file_update(path);
@@ -253,7 +256,7 @@ int main(void) {
     (void)file_close(stream);
     return EXIT_FAILURE;
   }
-  if (file_is_at(stream, path) != 1) {
+  if (!file_is_at(stream, path)) {
     printf("The path leads to another file.\n");
     (void)file_close(stream);
     return EXIT_FAILURE;
@@ -267,9 +270,8 @@ It prints `The path still leads to the file.`
 
 ### Example 6: write a file under another name, until it is complete
 
-It writes a report to `report.txt.unfinished`, and gives it its own name only when the
-writing is complete. A program that is killed in the middle leaves an earlier report as
-it was:
+It writes a report to `report.txt.unfinished`, and gives it its own name only when every write
+went well. A program that is killed in the middle leaves an earlier report as it was:
 
 ```c
 #include <allocator.h>
@@ -279,12 +281,19 @@ it was:
 
 int main(void) {
   const char *path = "report.txt";
-  FILE *stream = file_start(path);
-  if (stream == NULL) {
+  char reason[200];
+  struct file_draft *draft = file_draft_start(path);
+  if (draft == NULL) {
+    (void)file_error_text(path, reason, sizeof(reason));
+    printf("The report can't be started: %s.\n", reason);
     return EXIT_FAILURE;
   }
+  // A write that fails here shows when the draft is finished. The draft closes the stream.
+  FILE *stream = file_draft_stream(draft);
   (void)fputs("The report is complete.\n", stream);
-  if (file_finish(stream, path, 1, 1) != 0) {
+  if (file_draft_finish(draft, FILE_SYNCED) != 0) {
+    (void)file_error_text(path, reason, sizeof(reason));
+    printf("The report can't be saved: %s.\n", reason);
     return EXIT_FAILURE;
   }
   char *contents = file_get_contents(path);
@@ -311,11 +320,9 @@ gcc -o my_program my_program.c -lfile -lallocator
 
 `gcc -fanalyzer` knows `fopen()` and `fclose()` by their names, and says nothing about a file that stays
 open behind other functions, or about a line that is never freed. `filehelper_analyzer.h` shows it what
-`file_open()`, `file_create()`, `file_overwrite()`, `file_update()`, `file_lock()`, `file_is_at()`,
-`file_cut()`, `file_close()`, `file_read_line()`, `file_start()`, `file_finish()` and
-`file_discard()` do. For that check, and only there, let it take the place of `filehelper.h`, and the
-header of the same kind that liballocator has the place of `allocator.h`, with two files in a folder
-of their own:
+the functions that have a stream, a draft or a line do. For that check, and only there, let it take
+the place of `filehelper.h`, and the header of the same kind that liballocator has the place of
+`allocator.h`, with two files in a folder of their own:
 
 ```bash
 mkdir analyzer
@@ -333,27 +340,29 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 
 | Function | What it does |
 |---|---|
-| `char *file_get_contents(const char *filepath)` | returns the file's contents, which the caller frees with `allocator_free()`, or NULL |
+| `char *file_get_contents(const char *path)` | returns the text of a file, which the caller frees with `allocator_free()`, or NULL, also for a file with a zero byte |
 | `char *file_read(const char *path, size_t *length_out)` | returns the file's contents and writes their length, or returns NULL; the caller frees them with `allocator_free()` |
 | `FILE *file_open(const char *path)` | opens a file to read it; returns the stream, which the caller closes with `file_close()`, or NULL |
 | `FILE *file_create(const char *path)` | the same for a new file to write; NULL when the file is there already |
 | `FILE *file_overwrite(const char *path)` | the same, and a file that is there loses its contents |
 | `FILE *file_update(const char *path)` | opens a file that is there, to read it and to change a part of it; the rest stays as it is |
-| `int file_lock(FILE *stream)` | locks the open file for this stream until it is closed, without waiting; returns 0, or 1 with `EWOULDBLOCK` in `errno` when another stream or program has it |
+| `int file_lock(FILE *stream)` | locks the open file for this stream until it is closed, without waiting; returns 0, or 1 with `EWOULDBLOCK` in `errno` when another stream or program has it, and with `ENOLCK` on a drive that has no locks |
 | `int file_is_at(FILE *stream, const char *path)` | returns 1 when the path still leads to the stream's file, otherwise 0; ask after `file_lock()`, before writing |
 | `int file_cut(FILE *stream, size_t length)` | shortens an open file to its first `length` bytes and goes to the new end; returns 0, or 1 with `errno` set |
 | `enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out)` | reads the next line, which the caller frees with `allocator_free()`; returns `FILE_LINE`, `FILE_END` or `FILE_FAILURE` |
 | `int file_close(FILE *stream)` | closes the file; returns 0, or 1 when a read, a write or the closing failed |
-| `FILE *file_start(const char *path)` | opens `<path>.unfinished` for writing; returns the stream, which the caller closes with `file_finish()`, or NULL |
-| `int file_finish(FILE *stream, const char *path, int is_complete, int sync)` | closes the stream of `file_start()`, and renames a complete file onto `path`, or deletes the unfinished one; returns 0 only when the file has its name |
-| `int file_discard(const char *path)` | deletes `<path>.unfinished`, and never `path` itself; returns 0, or 1 with `errno` set |
+| `struct file_draft *file_draft_start(const char *path)` | starts a file that is written to `<path>.unfinished`; returns the draft, or NULL, with `EWOULDBLOCK` in `errno` while another draft has the path |
+| `FILE *file_draft_stream(struct file_draft *draft)` | returns the stream to write to, which the draft closes |
+| `int file_draft_finish(struct file_draft *draft, enum file_sync sync)` | gives the file its name when every write went well, and deletes it otherwise; returns 0 only when the file has its name |
+| `int file_draft_abandon(struct file_draft *draft)` | gives up the draft and deletes its file; returns 0, or 1 with `errno` set |
+| `int file_delete_draft(const char *path)` | deletes the `<path>.unfinished` that a killed program has left, and never `path` itself; returns 0, or 1 with `errno` set |
 | `int file_delete(const char *path)` | deletes a file, and never a folder; returns 0, or 1 with `errno` set |
 | `char *file_resolve_path(const char *base_file, const char *path)` | returns the path of a file that `base_file` names, which the caller frees with `allocator_free()`, or NULL |
 | `char *file_join_path(const char *folder, const char *name)` | returns the path of a file in a folder, which the caller frees with `allocator_free()`, or NULL |
 | `int file_has_extension(const char *path, const char *extension)` | returns 1 when the file's name ends in the extension, such as `.csv`, otherwise 0 |
 | `int file_create_folder(const char *path)` | creates a folder and the missing ones above it; returns 0, or 1 with `errno` set |
-| `int file_put_contents(const char *filepath, const char *data)` | replaces the file's contents in place, so a full disk destroys an earlier text; returns `WRITE_SUCCESS` or `WRITE_FAILURE` |
-| `int file_replace_contents(const char *path, const char *text, int sync)` | the same through `<path>.unfinished`: an earlier file stays as it was when anything fails; returns 0, or 1 with `errno` set |
+| `int file_put_contents(const char *path, const char *text)` | replaces the file's contents in place, so a full disk destroys an earlier text; returns 0, or 1 with `errno` set |
+| `int file_replace_contents(const char *path, const char *text, enum file_sync sync)` | the same through a draft: an earlier file stays as it was when anything fails; returns 0, or 1 with `errno` set |
 | `int file_error_text(const char *path, char *text, size_t size)` | writes why the last call failed, such as `No such file or directory: settings/main.ini`; returns 0, or 1 when the text was cut off |
 
 ## Contributing

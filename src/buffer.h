@@ -49,7 +49,7 @@ struct file_buffer {
 int file_buffer_start(struct file_buffer *buffer, size_t capacity);
 
 /**
- * Double the block of a buffer, so that reading can go on behind a full one.
+ * Make room for one more byte. A block that is full gets twice its size.
  *
  * @param struct file_buffer *buffer
  *   The buffer.
@@ -58,7 +58,7 @@ int file_buffer_start(struct file_buffer *buffer, size_t capacity);
  *   0 on success. 1 when the memory is missing, with ENOMEM in errno, and the buffer is
  *   as it was then.
  */
-int file_buffer_grow(struct file_buffer *buffer);
+int file_buffer_make_room(struct file_buffer *buffer);
 
 /**
  * Copy a text into a new block.

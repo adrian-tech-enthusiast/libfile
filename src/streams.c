@@ -3,23 +3,20 @@
  * @brief Open, lock, cut, close and delete a file.
  */
 
-#ifdef __linux__
 /**
- * Asks the system's headers for POSIX: fileno(), fstat(), ftruncate(), stat() and unlink()
- * aren't part of C, which has no way to shorten an open file, to say its size without
- * moving the stream, or to say whether a path and a stream lead to one file. macOS and
- * the BSDs show them without this, and with it, they would hide flock().
+ * Asks the system's headers for POSIX: fileno(), fstat(), ftruncate() and unlink() aren't
+ * part of C, which has no way to shorten an open file, or to say its size without moving
+ * the stream.
  */
 #define _POSIX_C_SOURCE 200809L
-#endif
 
 #include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include "../include/filehelper.h"
+#include "descriptor.h"
 
 /**
  * Open a file.
@@ -133,47 +130,6 @@ int file_delete(const char *path) {
   return (unlink(path) == 0) ? 0 : 1;
 }
 
-/**
- * Lock the file behind a descriptor, without waiting.
- *
- * fcntl() has a lock too, and it is part of POSIX. But that one belongs to the whole
- * program: a second stream of the program isn't refused, and closing any stream of the
- * file drops the lock.
- *
- * @param int descriptor
- *   The descriptor. -1 is refused by the system.
- *
- * @return int
- *   0 on success. 1 with the reason in errno.
- */
-static int lock_descriptor(int descriptor) {
-  int status = flock(descriptor, LOCK_EX | LOCK_NB);
-  while (status != 0 && errno == EINTR) {
-    status = flock(descriptor, LOCK_EX | LOCK_NB);
-  }
-  return (status == 0) ? 0 : 1;
-}
-
-/**
- * Tell whether an error of flock() means that the file system has no locks.
- *
- * @param int error
- *   The error.
- *
- * @return int
- *   1 when it does, otherwise 0.
- */
-static int is_without_locks(int error) {
-  // On some systems, the first two are the same number.
-  static const int errors[] = {ENOTSUP, EOPNOTSUPP, ENOLCK};
-  for (size_t i = 0; i < sizeof(errors) / sizeof(errors[0]); i++) {
-    if (error == errors[i]) {
-      return 1;
-    }
-  }
-  return 0;
-}
-
 /** {@inheritdoc} */
 int file_lock(FILE *stream) {
   if (stream == NULL) {
@@ -181,26 +137,7 @@ int file_lock(FILE *stream) {
     return 1;
   }
   int descriptor = fileno(stream);
-  if (lock_descriptor(descriptor) == 0) {
-    return 0;
-  }
-  return is_without_locks(errno) ? 0 : 1;
-}
-
-/**
- * Tell whether two answers of the system are about the same file: the same drive and the
- * same number on it.
- *
- * @param const struct stat *first
- *   One answer.
- * @param const struct stat *second
- *   The other one.
- *
- * @return int
- *   1 when they are, otherwise 0.
- */
-static int is_same_file(const struct stat *first, const struct stat *second) {
-  return first->st_dev == second->st_dev && first->st_ino == second->st_ino;
+  return file_descriptor_lock(descriptor);
 }
 
 /** {@inheritdoc} */
@@ -210,13 +147,6 @@ int file_is_at(FILE *stream, const char *path) {
     return 0;
   }
   int descriptor = fileno(stream);
-  struct stat stream_information;
-  if (fstat(descriptor, &stream_information) != 0) {
-    return 0;
-  }
-  struct stat path_information;
-  if (stat(path, &path_information) != 0) {
-    return 0;
-  }
-  return is_same_file(&stream_information, &path_information);
+  enum file_place place = file_descriptor_place(descriptor, path);
+  return place == FILE_AT_PATH;
 }

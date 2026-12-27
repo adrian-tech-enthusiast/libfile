@@ -8,6 +8,11 @@
 #include "../include/filehelper.h"
 
 /**
+ * A file that no call finishes.
+ */
+#define DRAFT_FILE "build/refusals_draft.txt"
+
+/**
  * A file that is there, one that isn't, a long one that the program writes, and
  * Linux's device that is always full.
  */
@@ -136,7 +141,7 @@ static int get_without_path(void) {
  *   1 when it is refused, otherwise 0.
  */
 static int put_without_path(void) {
-  return (file_put_contents(NULL, "text") == WRITE_FAILURE) ? 1 : 0;
+  return (file_put_contents(NULL, "text") == 1) ? 1 : 0;
 }
 
 /**
@@ -146,7 +151,7 @@ static int put_without_path(void) {
  *   1 when it is refused, otherwise 0.
  */
 static int put_without_text(void) {
-  return (file_put_contents(MISSING_FILE, NULL) == WRITE_FAILURE) ? 1 : 0;
+  return (file_put_contents(MISSING_FILE, NULL) == 1) ? 1 : 0;
 }
 
 /**
@@ -156,7 +161,7 @@ static int put_without_text(void) {
  *   1 when it is refused, otherwise 0.
  */
 static int replace_without_text(void) {
-  return file_replace_contents("build/refusals_replace.txt", NULL, 1);
+  return file_replace_contents("build/refusals_replace.txt", NULL, FILE_SYNCED);
 }
 
 /**
@@ -166,7 +171,7 @@ static int replace_without_text(void) {
  *   1 when it is refused, otherwise 0.
  */
 static int put_into_missing_folder(void) {
-  return (file_put_contents("./tests/missing-folder/file.txt", "text") == WRITE_FAILURE) ? 1 : 0;
+  return (file_put_contents("./tests/missing-folder/file.txt", "text") == 1) ? 1 : 0;
 }
 
 /**
@@ -176,7 +181,7 @@ static int put_into_missing_folder(void) {
  *   1 when it is refused, otherwise 0.
  */
 static int put_short_text_on_full_device(void) {
-  return (file_put_contents(FULL_DEVICE, "text") == WRITE_FAILURE) ? 1 : 0;
+  return (file_put_contents(FULL_DEVICE, "text") == 1) ? 1 : 0;
 }
 
 /**
@@ -188,7 +193,7 @@ static int put_short_text_on_full_device(void) {
 static int put_long_text_on_full_device(void) {
   static char text[LARGE_LENGTH + 1];
   memset(text, 'x', LARGE_LENGTH);
-  return (file_put_contents(FULL_DEVICE, text) == WRITE_FAILURE) ? 1 : 0;
+  return (file_put_contents(FULL_DEVICE, text) == 1) ? 1 : 0;
 }
 
 /**
@@ -550,45 +555,104 @@ static int create_present_folder(void) {
 }
 
 /**
- * Starts a file without memory for its unfinished name.
+ * Start a draft that has to be refused.
+ *
+ * @param const char *path
+ *   The path.
  *
  * @return int
- *   1 when it is refused, otherwise 0.
+ *   1 when it is refused; otherwise 0.
  */
-static int start_without_memory(void) {
-  FILE *stream = file_start("build/refusals_start.txt");
-  return is_not_opened(stream);
+static int is_draft_refused(const char *path) {
+  struct file_draft *draft = file_draft_start(path);
+  if (draft == NULL) {
+    return 1;
+  }
+  (void)file_draft_abandon(draft);
+  return 0;
 }
 
 /**
- * Finishes a file without memory for its unfinished name.
- *
- * The start is the first allocation, so the finish's name is the second. The
- * text waits in the stream, so the file holds it only when the stream is closed.
+ * Start a draft without memory.
  *
  * @return int
- *   1 when it is refused and the stream is closed, otherwise 0.
+ *   1 when it is refused; otherwise 0.
  */
-static int finish_without_memory(void) {
-  FILE *stream = file_start("build/refusals_finish.txt");
+static int start_without_memory(void) {
+  return is_draft_refused(DRAFT_FILE);
+}
+
+/**
+ * Start a draft without a path.
+ *
+ * @return int
+ *   1 when it is refused; otherwise 0.
+ */
+static int start_without_path(void) {
+  return is_draft_refused(NULL);
+}
+
+/**
+ * Start a second draft of one path.
+ *
+ * @return int
+ *   1 when it is refused; otherwise 0.
+ */
+static int start_twice(void) {
+  struct file_draft *first = file_draft_start(DRAFT_FILE);
+  int is_second_refused = is_draft_refused(DRAFT_FILE);
+  int error = errno;
+  int status = file_draft_abandon(first);
+  errno = error;
+  return status == 0 && is_second_refused;
+}
+
+/**
+ * Finish a draft after a call on its stream that failed.
+ *
+ * @return int
+ *   1 when it is refused; otherwise 0.
+ */
+static int finish_after_a_failure(void) {
+  struct file_draft *draft = file_draft_start(DRAFT_FILE);
+  FILE *stream = file_draft_stream(draft);
   if (stream == NULL) {
     return 0;
   }
+  // The stream only writes.
+  (void)fgetc(stream);
   (void)fputs("text", stream);
-  const int status = file_finish(stream, "build/refusals_finish.txt", 1, 1);
-  const int error = errno;
-  char text[8] = "";
-  size_t length = 0;
-  FILE *unfinished = fopen("build/refusals_finish.txt.unfinished", "rb");
-  if (unfinished != NULL) {
-    length = fread(text, 1, sizeof(text), unfinished);
-    (void)fclose(unfinished);
-  }
-  const int is_closed = (length == 4 && memcmp(text, "text", 4) == 0) ? 1 : 0;
-  (void)remove("build/refusals_finish.txt.unfinished");
-  (void)remove("build/refusals_finish.txt");
-  errno = error;
-  return (status != 0 && is_closed == 1) ? 1 : 0;
+  return file_draft_finish(draft, FILE_SYNCED);
+}
+
+/**
+ * Finish no draft.
+ *
+ * @return int
+ *   1 when it is refused; otherwise 0.
+ */
+static int finish_without_draft(void) {
+  return file_draft_finish(NULL, FILE_SYNCED);
+}
+
+/**
+ * Give up no draft.
+ *
+ * @return int
+ *   1 when it is refused; otherwise 0.
+ */
+static int abandon_without_draft(void) {
+  return file_draft_abandon(NULL);
+}
+
+/**
+ * Delete an unfinished file that isn't there.
+ *
+ * @return int
+ *   1 when it is refused; otherwise 0.
+ */
+static int delete_missing_draft(void) {
+  return file_delete_draft(DRAFT_FILE);
 }
 
 /**
@@ -634,8 +698,13 @@ static const struct refused_call calls[] = {
   {"file_read_line() without memory to go on", read_long_line, ENOMEM, 2},
   {"file_join_path() without memory", join_present_file, ENOMEM, 1},
   {"file_create_folder() without memory", create_present_folder, ENOMEM, 1},
-  {"file_start() without memory", start_without_memory, ENOMEM, 1},
-  {"file_finish() without memory", finish_without_memory, ENOMEM, 2}
+  {"file_draft_start() without memory", start_without_memory, ENOMEM, 1},
+  {"file_draft_start() without a path", start_without_path, EINVAL, 0},
+  {"file_draft_start() twice for one path", start_twice, EWOULDBLOCK, 0},
+  {"file_draft_finish() after a call that failed", finish_after_a_failure, EIO, 0},
+  {"file_draft_finish() without a draft", finish_without_draft, EINVAL, 0},
+  {"file_draft_abandon() without a draft", abandon_without_draft, EINVAL, 0},
+  {"file_delete_draft() of a file that isn't there", delete_missing_draft, ENOENT, 0}
 };
 
 /**
@@ -657,7 +726,7 @@ static int prepare(struct allocator_counter *counter) {
   }
   static char text[LARGE_LENGTH + 1];
   memset(text, 'x', LARGE_LENGTH);
-  return (file_put_contents(LONG_FILE, text) == WRITE_SUCCESS) ? 0 : 1;
+  return (file_put_contents(LONG_FILE, text) == 0) ? 0 : 1;
 }
 
 /**

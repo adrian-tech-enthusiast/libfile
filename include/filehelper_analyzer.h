@@ -1,13 +1,12 @@
 /**
  * @file filehelper_analyzer.h
- * @brief Shows gcc's static analyzer what the functions of filehelper.h that open,
- * lock, cut, close and finish a file, ask for its path and read its lines do.
+ * @brief Show gcc's static analyzer what the functions of filehelper.h that have a
+ * stream, a draft or a line do.
  *
  * gcc's analyzer knows fopen() and fclose() by their names, and says nothing about a
  * file that stays open behind other functions, or about a line that is never freed.
- * This header is only for that check,
- * where it takes the place of filehelper.h, as README.md shows. In a program it
- * would go around the library.
+ * This header is only for that check, where it takes the place of filehelper.h, as
+ * README.md shows. In a program it would go around the library.
  */
 #ifndef FILEHELPER_ANALYZER_H
 #define FILEHELPER_ANALYZER_H
@@ -17,13 +16,13 @@
 #include <allocator.h>
 
 /**
- * Tells filehelper.h that these twelve functions stand here.
+ * Tells filehelper.h that these functions stand here.
  */
 #define FILEHELPER_FOR_ANALYZER
 #include "filehelper.h"
 
 /**
- * Opens a file to read it, as filehelper.h says.
+ * Open a file to read it, as filehelper.h says.
  *
  * @param const char *path
  *   The path of the file.
@@ -36,7 +35,7 @@ static inline FILE *file_open(const char *path) {
 }
 
 /**
- * Creates a new file, as filehelper.h says.
+ * Create a new file, as filehelper.h says.
  *
  * @param const char *path
  *   The path of the file.
@@ -49,7 +48,7 @@ static inline FILE *file_create(const char *path) {
 }
 
 /**
- * Opens a file to write it anew, as filehelper.h says.
+ * Open a file to write it anew, as filehelper.h says.
  *
  * @param const char *path
  *   The path of the file.
@@ -62,7 +61,7 @@ static inline FILE *file_overwrite(const char *path) {
 }
 
 /**
- * Opens a file that is there, to read it and to change it, as filehelper.h says.
+ * Open a file that is there, to read it and to change it, as filehelper.h says.
  *
  * @param const char *path
  *   The path of the file.
@@ -75,7 +74,7 @@ static inline FILE *file_update(const char *path) {
 }
 
 /**
- * Closes a file, as filehelper.h says.
+ * Close a file, as filehelper.h says.
  *
  * @param FILE *stream
  *   The stream.
@@ -88,7 +87,7 @@ static inline int file_close(FILE *stream) {
 }
 
 /**
- * Looks at a stream and leaves it open, as file_lock() does. It locks nothing: the
+ * Look at a stream and leave it open, as file_lock() does. It locks nothing: the
  * analyzer only follows the stream.
  *
  * @param FILE *stream
@@ -102,7 +101,7 @@ static inline int file_lock(FILE *stream) {
 }
 
 /**
- * Looks at a stream and leaves it open, as file_is_at() does. It asks for no file: the
+ * Look at a stream and leave it open, as file_is_at() does. It asks for no file: the
  * analyzer only follows the stream.
  *
  * @param FILE *stream
@@ -119,7 +118,7 @@ static inline int file_is_at(FILE *stream, const char *path) {
 }
 
 /**
- * Goes to the end of a stream and leaves it open, as file_cut() does. It cuts nothing:
+ * Go to the end of a stream and leave it open, as file_cut() does. It cuts nothing:
  * the analyzer only follows the stream.
  *
  * @param FILE *stream
@@ -136,7 +135,7 @@ static inline int file_cut(FILE *stream, size_t length) {
 }
 
 /**
- * Reads from a stream and gives a new block, as file_read_line() does. The line has
+ * Read from a stream and give a new block, as file_read_line() does. The line has
  * one character: the analyzer only follows the stream and the block.
  *
  * @param FILE *stream
@@ -144,19 +143,21 @@ static inline int file_cut(FILE *stream, size_t length) {
  * @param size_t max_length
  *   The largest number of bytes that a line may have.
  * @param char **line_out
- *   Receives the line, for FILE_LINE only.
+ *   Receives the line, or NULL without one.
  * @param size_t *length_out
- *   Receives its length, for FILE_LINE only.
+ *   Receives its length, or 0 without a line.
  *
  * @return enum file_line_status
  *   FILE_LINE, FILE_END or FILE_FAILURE.
  */
 static inline enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out) {
+  *line_out = NULL;
+  *length_out = 0;
   char *line = allocator_allocate(2, sizeof(char));
   if (line == NULL) {
     return FILE_FAILURE;
   }
-  const int character = fgetc(stream);
+  int character = fgetc(stream);
   if (character == EOF && ferror(stream) == 0) {
     allocator_free(line);
     return FILE_END;
@@ -173,54 +174,85 @@ static inline enum file_line_status file_read_line(FILE *stream, size_t max_leng
 }
 
 /**
- * Opens a file under its unfinished name, as file_start() does. The analyzer
- * only follows the stream, so it opens the path itself.
+ * A draft that has a stream, and nothing else that the analyzer follows.
+ */
+struct file_draft {
+
+  /**
+   * The stream.
+   *
+   * @var FILE *stream.
+   */
+  FILE *stream;
+};
+
+/**
+ * Create a draft with an open file, as file_draft_start() does. It opens the path itself,
+ * because the analyzer only follows the draft and its stream.
  *
  * @param const char *path
  *   The path of the file.
+ *
+ * @return struct file_draft*
+ *   The draft, or NULL.
+ */
+static inline struct file_draft *file_draft_start(const char *path) {
+  struct file_draft *draft = allocator_allocate(1, sizeof(*draft));
+  if (draft == NULL) {
+    return NULL;
+  }
+  draft->stream = fopen(path, "wb");
+  if (draft->stream == NULL) {
+    allocator_free(draft);
+    return NULL;
+  }
+  return draft;
+}
+
+/**
+ * Give the stream of a draft, as filehelper.h says.
+ *
+ * @param struct file_draft *draft
+ *   The draft.
  *
  * @return FILE*
- *   The stream, or NULL.
- */
-static inline FILE *file_start(const char *path) {
-  return fopen(path, "wb");
-}
-
-/**
- * Closes a stream, as file_finish() does. It renames nothing: the analyzer
- * only follows the stream.
- *
- * @param FILE *stream
  *   The stream.
- * @param const char *path
- *   The path of the file.
- * @param int is_complete
- *   Whether the file is complete.
- * @param int sync
- *   Whether to fsync before the rename.
- *
- * @return int
- *   0 when the stream closes and the file is complete, otherwise 1.
  */
-static inline int file_finish(FILE *stream, const char *path, int is_complete, int sync) {
-  (void)path;
-  (void)sync;
-  const int close_status = file_close(stream);
-  return (is_complete != 0) ? close_status : 1;
+static inline FILE *file_draft_stream(struct file_draft *draft) {
+  return draft->stream;
 }
 
 /**
- * Deletes an unfinished file, as file_discard() does. The analyzer only
- * follows the result, so it deletes the path itself.
+ * Close and free a draft, as file_draft_finish() does. It renames nothing.
  *
- * @param const char *path
- *   The path of the file.
+ * @param struct file_draft *draft
+ *   The draft.
+ * @param enum file_sync sync
+ *   Whether to wait until the file is on the disk.
  *
  * @return int
  *   0 or 1.
  */
-static inline int file_discard(const char *path) {
-  return (remove(path) == 0) ? 0 : 1;
+static inline int file_draft_finish(struct file_draft *draft, enum file_sync sync) {
+  (void)sync;
+  int status = file_close(draft->stream);
+  allocator_free(draft);
+  return status;
+}
+
+/**
+ * Close and free a draft, as file_draft_abandon() does. It deletes nothing.
+ *
+ * @param struct file_draft *draft
+ *   The draft.
+ *
+ * @return int
+ *   0 or 1.
+ */
+static inline int file_draft_abandon(struct file_draft *draft) {
+  int status = file_close(draft->stream);
+  allocator_free(draft);
+  return status;
 }
 
 #endif // FILEHELPER_ANALYZER_H

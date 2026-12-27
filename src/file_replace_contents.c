@@ -8,18 +8,18 @@
 #include "../include/filehelper.h"
 
 /** {@inheritdoc} */
-int file_replace_contents(const char *path, const char *text, int sync) {
-  // file_start() refuses the path.
+int file_replace_contents(const char *path, const char *text, enum file_sync sync) {
+  // file_draft_start() refuses the path.
   if (text == NULL) {
     errno = EINVAL;
     return 1;
   }
-  FILE *stream = file_start(path);
-  if (stream == NULL) {
+  struct file_draft *draft = file_draft_start(path);
+  if (draft == NULL) {
     return 1;
   }
-  // Nothing stands between the write and file_finish(), which reads the reason of a
-  // write that failed from errno.
-  int is_written = fputs(text, stream) != EOF;
-  return file_finish(stream, path, is_written, sync);
+  // file_draft_finish() asks the stream whether this went well.
+  FILE *stream = file_draft_stream(draft);
+  (void)fputs(text, stream);
+  return file_draft_finish(draft, sync);
 }
