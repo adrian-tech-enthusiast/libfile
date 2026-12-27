@@ -141,6 +141,12 @@ int has_to_fail(enum system_call call);
 void move_next_file(void);
 
 /**
+ * Let the next answer of fstat() say that the file is a device. Only the administrator can
+ * create one.
+ */
+void turn_next_file_into_device(void);
+
+/**
  * Let the system describe the next error with a text of the test, as it does in another
  * language.
  *

@@ -4,7 +4,7 @@
  */
 
 /**
- * Asks the system's headers for POSIX, for chmod(), fcntl(), geteuid(), mkfifo() and
+ * Asks the system's headers for POSIX, for alarm(), chmod(), fcntl(), geteuid(), mkfifo() and
  * symlink(): C has nothing for permissions, or for what isn't a file.
  */
 #define _POSIX_C_SOURCE 200809L
@@ -52,6 +52,11 @@
  */
 #define DISK_ROOM 2
 #define LARGE_LENGTH 1000000
+
+/**
+ * After how many seconds a call that waits ends the tests.
+ */
+#define WAIT_LIMIT 10
 
 /**
  * How many open files of the program are looked at: more than the tests ever have.
@@ -476,20 +481,36 @@ static void count_call(void *context) {
 }
 
 /**
- * Start a draft when the system can't say whether its file is still there. The file is closed
+ * Start a draft when the system doesn't answer a question about its file. The file is closed
  * once: a second time, the number can belong to a file that another thread has just opened.
+ *
+ * @param size_t number
+ *   Which question it is, from 1.
+ * @param const char *name
+ *   The name of the check.
  *
  * @return int
  *   The number of failures.
  */
-static int check_unknown_place_at_the_start(void) {
+static int check_missing_answer(size_t number, const char *name) {
   int close_count = 0;
   run_before_call(CALL_CLOSE, count_call, &close_count);
-  fail_call(CALL_FSTAT, 1, EIO);
+  fail_call(CALL_FSTAT, number, EIO);
   int is_refused = is_start_refused(DRAFT_FILE, EIO);
   run_before_call(CALL_CLOSE, NULL, NULL);
   int delete_status = file_delete_draft(DRAFT_FILE);
-  return unit_test_report(START, is_refused && close_count == 1 && delete_status == 0, "when the system can't say where the path leads");
+  return unit_test_report(START, is_refused && close_count == 1 && delete_status == 0, name);
+}
+
+/**
+ * Start drafts when the system can't say what the file is, or whether it is still there.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_missing_answers(void) {
+  int failure_count = check_missing_answer(1, "when the system can't say whether it is a file");
+  return failure_count + check_missing_answer(2, "when the system can't say where the path leads");
 }
 
 /**
@@ -682,7 +703,7 @@ struct start_failure {
  * The calls that can fail once the file is open and locked.
  */
 static const struct start_failure start_failures[] = {
-  {"when nothing can be asked about the file", CALL_FSTAT, 2, EIO},
+  {"when nothing can be asked about the file", CALL_FSTAT, 3, EIO},
   {"when the file can't be emptied", CALL_FTRUNCATE, 1, EIO},
   {"when the permissions can't be changed", CALL_FCHMOD, 1, EPERM},
   {"when there is no memory for the stream", CALL_FDOPEN, 1, ENOMEM},
@@ -840,6 +861,54 @@ static int check_other_kinds(void) {
   failure_count += check_other_kind(status, EINVAL, "a pipe in the file's place");
   status = symlink("/dev/null", OTHER_KIND);
   return failure_count + check_other_kind(status, EINVAL, "a link to a device in the file's place");
+}
+
+/**
+ * Start a draft where something else than a file has the unfinished name. Both the earlier
+ * file and that have to stay.
+ *
+ * @param int prepare_status
+ *   0 when it is there.
+ * @param int expected_error
+ *   What errno has to be.
+ * @param const char *name
+ *   The name of the check.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_unfinished_kind(int prepare_status, int expected_error, const char *name) {
+  struct stat before = {.st_ino = 0};
+  struct stat after = {.st_ino = 0};
+  int status = prepare_status + file_prepare(DRAFT_FILE, "the earlier text\n") + lstat(DRAFT_UNFINISHED, &before);
+  (void)alarm(WAIT_LIMIT); // It ends the tests when the start waits.
+  int is_refused = is_start_refused(DRAFT_FILE, expected_error);
+  (void)alarm(0); // Nothing waits any more.
+  status += lstat(DRAFT_UNFINISHED, &after);
+  int is_left = before.st_ino == after.st_ino && before.st_mode == after.st_mode && before.st_size == after.st_size;
+  status += remove(DRAFT_UNFINISHED);
+  int is_right = is_left && is_as_before("the earlier text\n");
+  return unit_test_report(START, status == 0 && is_refused && is_right, name);
+}
+
+/**
+ * Start drafts whose unfinished name is a folder, a pipe or a device.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_unfinished_kinds(void) {
+  int status = file_create_folder(DRAFT_UNFINISHED);
+  int failure_count = check_unfinished_kind(status, EISDIR, "a folder with the unfinished name");
+  status = mkfifo(DRAFT_UNFINISHED, OWNER_ONLY);
+  failure_count += check_unfinished_kind(status, EINVAL, "a pipe with the unfinished name, which nobody reads");
+  status = mkfifo(DRAFT_UNFINISHED, OWNER_ONLY);
+  int reading_end = open(DRAFT_UNFINISHED, O_RDONLY | O_NONBLOCK);
+  failure_count += check_unfinished_kind(status, EINVAL, "a pipe with the unfinished name, which somebody reads");
+  status = close(reading_end);
+  status += file_prepare(DRAFT_UNFINISHED, "what the device has\n");
+  turn_next_file_into_device();
+  return failure_count + check_unfinished_kind(status, EINVAL, "a device with the unfinished name");
 }
 
 /**
@@ -1431,7 +1500,7 @@ static int (*const checks[])(void) = {
   check_file_that_never_stays,
   check_lock_until_the_name,
   check_no_locks,
-  check_unknown_place_at_the_start,
+  check_missing_answers,
   check_permissions,
   check_first_permissions,
   check_unknown_permissions,
@@ -1439,6 +1508,7 @@ static int (*const checks[])(void) = {
   check_too_many_files,
   check_refused_paths,
   check_other_kinds,
+  check_unfinished_kinds,
   check_unfinished_link,
   check_no_draft,
   check_delete,

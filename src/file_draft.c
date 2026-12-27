@@ -220,6 +220,36 @@ static int find_earlier_file(const char *path, struct earlier_file *earlier) {
 }
 
 /**
+ * Open an unfinished file to write to it, or create it. Its contents stay as they are.
+ *
+ * @param const char *unfinished
+ *   Its path.
+ * @param mode_t permissions
+ *   The permissions of the file when it is new.
+ *
+ * @return int
+ *   The descriptor. NO_DESCRIPTOR with the reason in errno, also when something else than a
+ *   file is there, which stays as it was.
+ */
+static int open_unfinished(const char *unfinished, mode_t permissions) {
+  // Behind a link, there can be a file that somebody still needs. A program that this one
+  // starts would keep the lock. And a pipe would wait for somebody who reads it.
+  int descriptor = open(unfinished, O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, permissions);
+  if (descriptor == NO_DESCRIPTOR) {
+    // "No such device or address" is what the system says for a pipe that nobody reads.
+    errno = (errno == ENXIO) ? EINVAL : errno;
+    return NO_DESCRIPTOR;
+  }
+  // A pipe that somebody reads opens at once.
+  struct stat information;
+  if (fstat(descriptor, &information) != 0 || file_refuse_other_kinds(information.st_mode) != 0) {
+    file_descriptor_close_quietly(descriptor);
+    return NO_DESCRIPTOR;
+  }
+  return descriptor;
+}
+
+/**
  * Open the unfinished file of a draft, and lock it. Its contents stay as they are: they can
  * be those of another draft, which has the lock.
  *
@@ -232,9 +262,7 @@ static int find_earlier_file(const char *path, struct earlier_file *earlier) {
  *   0 when it is open, also when the file system has no locks. 1 with the reason in errno.
  */
 static int draft_open_and_lock(struct file_draft *draft, mode_t permissions) {
-  // Behind a link, there can be a file that somebody still needs. And a program that this
-  // one starts would keep the lock.
-  draft->descriptor = open(draft->unfinished, O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC, permissions);
+  draft->descriptor = open_unfinished(draft->unfinished, permissions);
   if (draft->descriptor == NO_DESCRIPTOR) {
     return 1;
   }
