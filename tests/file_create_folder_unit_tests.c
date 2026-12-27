@@ -1,10 +1,16 @@
 /**
- * Asks the system's headers for POSIX, for stat(), chmod(), umask() and
- * geteuid(): C has nothing for folders and permissions.
+ * @file file_create_folder_unit_tests.c
+ * @brief The tests of file_create_folder().
+ */
+
+/**
+ * Asks the system's headers for POSIX, for stat(), chmod(), umask() and geteuid(): C has
+ * nothing for folders and permissions.
  */
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -13,48 +19,52 @@
 #include <test.h>
 #include "../include/filehelper.h"
 #include "file_create_folder_unit_tests.h"
+#include "test_files.h"
 
 /**
- * Room for the name of a check: its text, some paths, and some numbers.
+ * What the checks are about.
  */
-#define NAME_SIZE 256
+#define CREATE_FOLDER "file_create_folder()"
 
 /**
- * The folder that holds everything these tests create, and a file in it.
+ * The folder for the tests, and a file in it.
  */
-#define TEST_FOLDER "./tests/test-folders"
+#define TEST_FOLDER "build/file_create_folder_unit_tests"
 #define TEST_FILE TEST_FOLDER "/file"
 
 /**
- * The length of a name that is longer than file systems allow.
+ * More bytes than the name of a file may have.
  */
 #define TOO_LONG_NAME 300
 
 /**
- * One path, and what must happen.
+ * The most bytes of a path, and of the name of a check.
+ */
+#define PATH_SIZE 400
+#define NAME_SIZE 500
+
+/**
+ * A path, and what must come of it.
  */
 struct folder_case {
 
   /**
-   * The path of the folder.
+   * The path, or NULL.
    *
    * @var const char *path.
    */
   const char *path;
 
   /**
-   * The errno of the refused path, or 0 when the folder must be there.
+   * What errno has to be, or 0 when the folder must be there.
    *
-   * @var int expected_error.
+   * @var int error.
    */
-  int expected_error;
+  int error;
 };
 
 /**
- * The paths, in the order in which they are created: a new folder, the same one
- * again, three levels, a level where only the last folder is missing, slashes at
- * the end and in the middle, folders that are always there, and paths that are
- * refused.
+ * The paths, in the order in which they are created.
  */
 static const struct folder_case folder_cases[] = {
   {TEST_FOLDER "/one", 0},
@@ -70,11 +80,11 @@ static const struct folder_case folder_cases[] = {
   {NULL, EINVAL},
   {TEST_FILE, EEXIST},
   {TEST_FILE "/below", EEXIST},
-  {TEST_FILE "/below/it", EEXIST}
+  {TEST_FILE "/below/it", EEXIST},
 };
 
 /**
- * The folders that the tests create, each one before the folder above it.
+ * Everything that the tests create, with the contents of a folder before it.
  */
 static const char *const created_paths[] = {
   TEST_FOLDER "/closed",
@@ -91,150 +101,125 @@ static const char *const created_paths[] = {
   TEST_FOLDER "/first",
   TEST_FOLDER "/one",
   TEST_FILE,
-  TEST_FOLDER
+  TEST_FOLDER,
 };
 
 /**
- * Removes everything that the tests create.
+ * Remove everything that the tests create.
  */
 static void remove_test_folders(void) {
-  for (size_t i = 0; i < sizeof(created_paths) / sizeof(created_paths[0]); ++i) {
+  for (size_t i = 0; i < sizeof(created_paths) / sizeof(created_paths[0]); i++) {
     (void)remove(created_paths[i]);
   }
 }
 
 /**
- * Says whether a folder is at the path.
+ * Tell whether a path leads to a folder.
  *
  * @param const char *path
  *   The path.
  *
  * @return int
- *   1 when a folder is there, otherwise 0.
+ *   1 when it does; otherwise 0.
  */
 static int is_folder(const char *path) {
-  struct stat status;
-  if (stat(path, &status) != 0) {
+  struct stat information;
+  if (stat(path, &information) != 0) {
     return 0;
   }
-  return (S_ISDIR(status.st_mode) != 0) ? 1 : 0;
+  return S_ISDIR(information.st_mode) ? 1 : 0;
 }
 
 /**
- * Creates one folder, and checks the result.
+ * Create one folder.
  *
  * @param const char *path
- *   The path of the folder.
+ *   The path, or NULL.
  * @param int expected_error
- *   The errno of the refused path, or 0 when the folder must be there.
- * @param const char *description
- *   The path as the message shows it.
+ *   What errno has to be, or 0 when the folder must be there.
  *
  * @return int
- *   0 if the result is right, otherwise 1.
+ *   0 when this comes of it; otherwise 1.
  */
-static int check_created_folder(const char *path, int expected_error, const char *description) {
+static int check_folder(const char *path, int expected_error) {
   errno = 0;
-  const int status = file_create_folder(path);
-  const int error = errno;
-  int is_right = 0;
-  if (expected_error == 0) {
-    is_right = (status == 0 && is_folder(path) == 1);
-  } else {
-    is_right = (status == 1 && error == expected_error);
-  }
-  const char *expected_result = (expected_error == 0) ? "gives the folder" : "is refused";
+  int status = file_create_folder(path);
+  int is_right = (expected_error == 0) ? (status == 0 && is_folder(path)) : has_failed_with(status == 1, expected_error);
+  const char *shown_path = (path != NULL) ? path : "NULL";
+  const char *shown_result = (expected_error == 0) ? "is there" : "is refused";
   char name[NAME_SIZE];
-  snprintf(name, sizeof(name), "\"%s\" %s (%d, errno %d)", description, expected_result, status, error);
-  return unit_test_report("file_create_folder()", is_right, name);
+  (void)snprintf(name, sizeof(name), "\"%s\" %s", shown_path, shown_result);
+  return unit_test_report(CREATE_FOLDER, is_right, name);
 }
 
 /**
- * Checks a folder in one that nobody may write into, and one that is there
- * already.
+ * Create a folder in one that the program may not change, and that one itself.
  *
  * @return int
- *   0 if the first is refused and the second is not, otherwise 1.
+ *   The number of failures.
  */
 static int check_closed_folder(void) {
-  // The administrator may write everywhere.
-  const uid_t user = geteuid();
-  if (user == 0) {
-    return unit_test_report("file_create_folder()", 1, "a check is skipped, because no folder is closed for the administrator");
+  if (geteuid() == 0) {
+    return unit_test_report(CREATE_FOLDER, 1, "a check is skipped, because no folder is closed for the administrator");
   }
-  const char *closed_folder = TEST_FOLDER "/closed";
-  if (file_create_folder(closed_folder) != 0 || chmod(closed_folder, S_IRUSR | S_IXUSR) != 0) {
-    return unit_test_report("file_create_folder()", 0, "the closed folder for the test could not be made");
-  }
-  int failure_count = check_created_folder(TEST_FOLDER "/closed/inside", EACCES, "closed/inside");
-  failure_count += check_created_folder(closed_folder, 0, "closed");
-  return failure_count;
+  int failure_count = check_folder(TEST_FOLDER "/closed", 0);
+  int close_status = chmod(TEST_FOLDER "/closed", S_IRUSR | S_IXUSR);
+  failure_count += unit_test_report("chmod()", close_status == 0, "the folder is closed");
+  failure_count += check_folder(TEST_FOLDER "/closed/inside", EACCES);
+  return failure_count + check_folder(TEST_FOLDER "/closed", 0);
 }
 
 /**
- * Checks the permissions of a new folder: all of them, without those that the
- * program's umask takes away.
+ * Create a folder, and look at its permissions.
  *
  * @param mode_t mask
- *   The umask.
- * @param mode_t expected_permissions
- *   The permissions that the folder must have.
+ *   What the umask takes away.
  *
  * @return int
- *   0 if they are right, otherwise 1.
+ *   0 when the folder has all the others; otherwise 1.
  */
-static int check_permissions(mode_t mask, mode_t expected_permissions) {
+static int check_permissions(mode_t mask) {
   const char *folder = TEST_FOLDER "/permissions";
-  const mode_t earlier_mask = umask(mask);
-  const int create_status = file_create_folder(folder);
+  mode_t earlier_mask = umask(mask);
+  int status = file_create_folder(folder);
   (void)umask(earlier_mask);
-  struct stat status;
-  if (create_status != 0 || stat(folder, &status) != 0) {
-    return unit_test_report("file_create_folder()", 0, "the folder for the permissions could not be made");
-  }
+  int permissions = file_permissions(folder);
   (void)remove(folder);
-  const unsigned int permissions = (unsigned int)(status.st_mode & (S_IRWXU | S_IRWXG | S_IRWXO));
+  int expected = (int)((S_IRWXU | S_IRWXG | S_IRWXO) & ~mask);
   char name[NAME_SIZE];
-  snprintf(name, sizeof(name), "with the umask %03o a new folder has the permissions %03o (%03o)", (unsigned int)mask, (unsigned int)expected_permissions, permissions);
-  return unit_test_report("file_create_folder()", permissions == (unsigned int)expected_permissions, name);
+  (void)snprintf(name, sizeof(name), "with the umask %03o, a new folder has the permissions %03o (%03o)", (unsigned int)mask, (unsigned int)expected, (unsigned int)permissions);
+  return unit_test_report(CREATE_FOLDER, status == 0 && permissions == expected, name);
 }
 
 /**
- * Checks a name that is too long for the file system.
+ * Create a folder with a name that is too long for the file system.
  *
  * @return int
- *   0 if it is refused, otherwise 1.
+ *   The number of failures.
  */
 static int check_too_long_name(void) {
-  char path[sizeof(TEST_FOLDER "/") + TOO_LONG_NAME];
-  const size_t beginning = sizeof(TEST_FOLDER "/") - 1;
-  memcpy(path, TEST_FOLDER "/", beginning);
-  memset(path + beginning, 'a', TOO_LONG_NAME);
-  path[beginning + TOO_LONG_NAME] = '\0';
-  return check_created_folder(path, ENAMETOOLONG, "a name that is too long");
+  char path[PATH_SIZE];
+  (void)snprintf(path, sizeof(path), "%s/%0*d", TEST_FOLDER, TOO_LONG_NAME, 0);
+  return check_folder(path, ENAMETOOLONG);
 }
 
 /** {@inheritdoc} */
 int run_file_create_folder_unit_tests(void) {
   // An earlier run that was stopped can have left something.
   remove_test_folders();
-  // Run every check; one failed check does not hide the ones after it.
-  int failure_count = check_created_folder(TEST_FOLDER, 0, TEST_FOLDER);
-  if (file_put_contents(TEST_FILE, "in the way") != 0) {
-    failure_count += unit_test_report("file_put_contents()", 0, "the file for the test could not be written");
-  }
-  for (size_t i = 0; i < sizeof(folder_cases) / sizeof(folder_cases[0]); ++i) {
-    const char *path = folder_cases[i].path;
-    failure_count += check_created_folder(path, folder_cases[i].expected_error, (path != NULL) ? path : "NULL");
+  int failure_count = check_folder(TEST_FOLDER, 0);
+  int prepare_status = file_prepare(TEST_FILE, "in the way");
+  failure_count += unit_test_report("the file for the tests", prepare_status == 0, "it is there");
+  for (size_t i = 0; i < sizeof(folder_cases) / sizeof(folder_cases[0]); i++) {
+    failure_count += check_folder(folder_cases[i].path, folder_cases[i].error);
   }
   failure_count += check_closed_folder();
-  failure_count += check_permissions(0, S_IRWXU | S_IRWXG | S_IRWXO);
-  failure_count += check_permissions(S_IWGRP | S_IWOTH, S_IRWXU | S_IRGRP | S_IXGRP | S_IROTH | S_IXOTH);
-  failure_count += check_permissions(S_IRWXG | S_IRWXO, S_IRWXU);
+  failure_count += check_permissions(0);
+  failure_count += check_permissions(S_IWGRP | S_IWOTH);
+  failure_count += check_permissions(S_IRWXG | S_IRWXO);
   failure_count += check_too_long_name();
   remove_test_folders();
-  if (is_folder(TEST_FOLDER) == 1) {
-    failure_count += unit_test_report("remove()", 0, "the test folders could not be removed");
-  }
+  int is_left = is_folder(TEST_FOLDER);
+  failure_count += unit_test_report("the folders for the tests", is_left == 0, "nothing else was in them");
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

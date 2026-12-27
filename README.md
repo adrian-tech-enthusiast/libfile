@@ -4,26 +4,26 @@
 |---|---|
 | ![C11](.github/language.svg) | [![coverage](.github/coverage.svg)](https://github.com/adrian-tech-enthusiast/libfile/actions/workflows/unit-tests.yml) |
 
-A C library for files: it reads a file whole or line by line, writes a string to a file, and helps with
-paths and folders.
+A C library for files: it reads a file whole or line by line, writes a string to a file, and helps
+with paths and folders.
 
 ## Features
 
 - **Any size:** the file is read piece by piece into a buffer that grows, so it also reads files
   whose size isn't known at the start, such as a pipe.
-- **Zero bytes aren't lost:** `file_read()` gives the length of the contents too, so a zero byte inside
-  a file doesn't hide the rest. `file_get_contents()` refuses such a file.
-- **Large files line by line:** `file_read_line()` gives the next line with its length, and says whether
-  it was a line, the end or an error. You set how long a line may be, so a damaged file can't take all
-  the memory.
+- **Zero bytes aren't lost:** `file_read()` gives the length of the contents too, so a zero byte
+  inside a file doesn't hide the rest. `file_get_contents()` refuses such a file.
+- **Large files line by line:** `file_read_line()` gives the next line with its length, and says
+  whether it was a line, the end or an error. You set how long a line may be, so a damaged file
+  can't take all the memory.
 - **Nothing is overwritten by accident:** `file_create()` refuses a file that is there, and
   `file_overwrite()` is the one that empties it.
 - **Two programs don't spoil one file:** `file_lock()` locks an open file, and says at once when
   another program has it. The lock ends with the program, also when it is killed.
 - **A lock that still names its file:** `file_is_at()` says whether a path still leads to the
   file a lock holds, after another program may have replaced the file.
-- **A full disk isn't missed:** `file_close()` fails when something that you wrote didn't arrive, also
-  when it was an earlier write that nobody looked at.
+- **A full disk isn't missed:** `file_close()` fails when something that you wrote didn't arrive,
+  also when it was an earlier write that nobody looked at.
 - **A name only when it is complete:** `file_draft_start()` starts a draft, which writes to
   `<path>.unfinished`. `file_draft_finish()` gives the file its own name when every write went well,
   and `file_draft_abandon()` deletes it. A program that is killed in the middle leaves an earlier
@@ -40,13 +40,8 @@ paths and folders.
 
 ## Requirements
 
-You need a C compiler, such as `gcc` or `clang`, and a POSIX system, such as Linux or macOS:
-`file_create_folder()` uses its `mkdir()`, `file_delete()` its `unlink()`, `file_read_line()` its
-`getc_unlocked()`, `file_error_text()` its `strerror_r()`, and `file_cut()` its `ftruncate()`.
-`file_lock()` uses `flock()`, which isn't part of POSIX, but Linux, macOS and the BSDs have it.
-`file_is_at()` uses `stat()` and `fstat()`, and a draft uses `open()`, `dup()`, `fdopen()`, `fchmod()`
-and `fsync()`.
-Everything else is plain C. This library comes first:
+You need a C compiler, such as `gcc` or `clang`, and a POSIX system that has `flock()`, such as
+Linux, macOS or a BSD. This library comes first:
 
 | Library | Version | What it does here |
 |---|---|---|
@@ -73,9 +68,15 @@ version 2.6.0:
    ldconfig -p | grep libfile.so
    ```
 
-To put the library into your program instead, link `libfile.a` from the same release, and
-`liballocator.a` after it. To build both yourself, clone the repository, run `.github/build.sh`, and
-then `sudo .github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.
+To put the library into your program instead, download `libfile.a` from the same release, and
+`liballocator.a` from the one of liballocator, and link them in this order:
+
+```bash
+gcc -o my_program my_program.c libfile.a liballocator.a
+```
+
+To build both yourself, clone the repository, run `.github/build.sh`, and then
+`sudo .github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.
 
 ## Usage
 
@@ -318,11 +319,11 @@ gcc -o my_program my_program.c -lfile -lallocator
 
 ### gcc's static analyzer
 
-`gcc -fanalyzer` knows `fopen()` and `fclose()` by their names, and says nothing about a file that stays
-open behind other functions, or about a line that is never freed. `filehelper_analyzer.h` shows it what
-the functions that have a stream, a draft or a line do. For that check, and only there, let it take
-the place of `filehelper.h`, and the header of the same kind that liballocator has the place of
-`allocator.h`, with two files in a folder of their own:
+`gcc -fanalyzer` knows `fopen()` and `fclose()` by their names, and says nothing about a file that
+stays open behind other functions, or about a line that is never freed. `filehelper_analyzer.h`
+shows it what the functions that have a stream, a draft or a line do. For that check, and only
+there, let it take the place of `filehelper.h`, and the header of the same kind that liballocator
+has the place of `allocator.h`, with two files in a folder of their own:
 
 ```bash
 mkdir analyzer
@@ -364,6 +365,42 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 | `int file_put_contents(const char *path, const char *text)` | replaces the file's contents in place, so a full disk destroys an earlier text; returns 0, or 1 with `errno` set |
 | `int file_replace_contents(const char *path, const char *text, enum file_sync sync)` | the same through a draft: an earlier file stays as it was when anything fails; returns 0, or 1 with `errno` set |
 | `int file_error_text(const char *path, char *text, size_t size)` | writes why the last call failed, such as `No such file or directory: settings/main.ini`; returns 0, or 1 when the text was cut off |
+
+## From version 2 to version 3
+
+A file that gets its name only when it is complete is an object now, a draft. It knows its path, has
+a lock, and closes its stream itself. The compiler reports each use of a name that is gone.
+
+| Version 2 | Version 3 |
+|---|---|
+| `file_start(path)` returned a stream | `file_draft_start(path)` returns the draft, and `file_draft_stream(draft)` its stream |
+| `file_finish(stream, path, 1, sync)` | `file_draft_finish(draft, sync)` |
+| `file_finish(stream, path, 0, sync)` | `file_draft_abandon(draft)`, which returns 0 when the file is gone |
+| `file_discard(path)` | `file_delete_draft(path)` |
+| `WRITE_SUCCESS` and `READ_SUCCESS`, `WRITE_FAILURE` and `READ_FAILURE` | 0 and 1 |
+| `sync` was a number | It is `FILE_NOT_SYNCED` or `FILE_SYNCED`, which are 0 and 1, and every other value is refused |
+| Two programs that wrote one path spoiled each other's file | The second one is refused with `EWOULDBLOCK` |
+| The new file had the permissions of every new file | It has those of the earlier file |
+| `file_lock()` returned 0 on a drive that has no locks | It returns 1 with `ENOLCK` |
+| `file_get_contents()` returned a file with a zero byte, and the text ended there | It returns NULL with `EILSEQ`; `file_read()` gives every byte |
+| `file_read_line()` left the line and the length alone after a failure | They are NULL and 0 |
+| `file_has_extension(path, "csv")` could return 1 | It returns 0 for an extension without its point |
+| `file_replace_contents()` said `EINVAL` for an empty path | It says `ENOENT`, as every other function |
+
+A report before and after:
+
+```diff
+-FILE *stream = file_start("report.txt");
+-int is_complete = fputs("The report is complete.\n", stream) != EOF;
+-int status = file_finish(stream, "report.txt", is_complete, 1);
++struct file_draft *draft = file_draft_start("report.txt");
++FILE *stream = file_draft_stream(draft);
++(void)fputs("The report is complete.\n", stream);
++int status = file_draft_finish(draft, FILE_SYNCED);
+```
+
+A write that failed counts now, also when nobody looked at it: `file_draft_finish()` asks the
+stream.
 
 ## Contributing
 

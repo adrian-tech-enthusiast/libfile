@@ -120,4 +120,13 @@ int has_to_fail(enum system_call call);
  */
 void move_next_file(void);
 
+/**
+ * Let the system describe the next error with a text of the test, as it does in another
+ * language.
+ *
+ * @param const char *text
+ *   The text. It has to stay until then.
+ */
+void plan_error_text(const char *text);
+
 #endif // PLANNED_CALLS_H

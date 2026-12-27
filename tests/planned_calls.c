@@ -64,9 +64,19 @@ static struct call_plan plans[CALL_COUNT];
  */
 static int is_next_file_moved;
 
+/**
+ * The next answer of strerror_r(), or NULL for the system's own.
+ */
+static const char *next_error_text;
+
 /** {@inheritdoc} */
 void move_next_file(void) {
   is_next_file_moved = 1;
+}
+
+/** {@inheritdoc} */
+void plan_error_text(const char *text) {
+  next_error_text = text;
 }
 
 /** {@inheritdoc} */
@@ -107,7 +117,7 @@ int has_to_fail(enum system_call call) {
 }
 
 /**
- * The real dup(), which the linker finds under this name.
+ * Call the real dup(), which the linker finds under this name.
  *
  * @param int descriptor
  *   The descriptor.
@@ -134,7 +144,7 @@ int __wrap_dup(int descriptor) {
 }
 
 /**
- * The real fchmod().
+ * Call the real fchmod().
  *
  * @param int descriptor
  *   The descriptor.
@@ -165,7 +175,7 @@ int __wrap_fchmod(int descriptor, mode_t permissions) {
 }
 
 /**
- * The real fclose().
+ * Call the real fclose().
  *
  * @param FILE *stream
  *   The stream.
@@ -200,7 +210,7 @@ int __wrap_fclose(FILE *stream) {
 }
 
 /**
- * The real fdopen().
+ * Call the real fdopen().
  *
  * @param int descriptor
  *   The descriptor.
@@ -231,7 +241,7 @@ FILE *__wrap_fdopen(int descriptor, const char *mode) {
 }
 
 /**
- * The real flock().
+ * Call the real flock().
  *
  * @param int descriptor
  *   The descriptor.
@@ -270,7 +280,7 @@ int __wrap_flock(int descriptor, int operation) {
 }
 
 /**
- * The real fseek().
+ * Call the real fseek().
  *
  * @param FILE *stream
  *   The stream.
@@ -305,7 +315,7 @@ int __wrap_fseek(FILE *stream, long offset, int origin) {
 }
 
 /**
- * The real fstat().
+ * Call the real fstat().
  *
  * @param int descriptor
  *   The descriptor.
@@ -344,7 +354,7 @@ int __wrap_fstat(int descriptor, struct stat *information) {
 }
 
 /**
- * The real fsync().
+ * Call the real fsync().
  *
  * @param int descriptor
  *   The descriptor.
@@ -371,7 +381,48 @@ int __wrap_fsync(int descriptor) {
 }
 
 /**
- * The real ftruncate().
+ * Call the real strerror_r(). glibc has two functions of this name, and a program that asks for
+ * POSIX gets the one with this other name.
+ *
+ * @param int error
+ *   The error.
+ * @param char *text
+ *   Receives its text.
+ * @param size_t size
+ *   The size of the text.
+ *
+ * @return int
+ *   0, or the number of an error.
+ */
+int __real___xpg_strerror_r(int error, char *text, size_t size);
+
+/**
+ * Describe an error, with the planned text when there is one.
+ *
+ * @param int error
+ *   The error.
+ * @param char *text
+ *   Receives its text.
+ * @param size_t size
+ *   The size of the text.
+ *
+ * @return int
+ *   0, or the number of an error.
+ */
+int __wrap___xpg_strerror_r(int error, char *text, size_t size);
+
+/** {@inheritdoc} */
+int __wrap___xpg_strerror_r(int error, char *text, size_t size) {
+  if (next_error_text == NULL) {
+    return __real___xpg_strerror_r(error, text, size);
+  }
+  (void)snprintf(text, size, "%s", next_error_text);
+  next_error_text = NULL;
+  return 0;
+}
+
+/**
+ * Call the real ftruncate().
  *
  * @param int descriptor
  *   The descriptor.

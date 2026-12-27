@@ -1,31 +1,43 @@
 /**
+ * @file file_replace_contents_unit_tests.c
+ * @brief The tests of file_replace_contents().
+ */
+
+/**
  * Asks the system's headers for POSIX, for symlink(): C has nothing that leads a file
- * to a disk that is full.
+ * somewhere else.
  */
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-#include <allocator.h>
 #include <test.h>
 #include "../include/filehelper.h"
 #include "file_replace_contents_unit_tests.h"
 #include "planned_calls.h"
+#include "test_files.h"
 
 /**
- * A folder for the tests, the file in it, and its unfinished name.
+ * What the checks are about.
+ */
+#define REPLACE "file_replace_contents()"
+
+/**
+ * A folder for the tests, a file in it, and its unfinished name.
  */
 #define REPLACE_FOLDER "build/file_replace_contents_unit_tests"
 #define REPLACE_FILE REPLACE_FOLDER "/file.txt"
 #define REPLACE_UNFINISHED REPLACE_FILE ".unfinished"
 
 /**
- * What the file holds before each call that fails.
+ * What the file holds before a call that fails, and what it would hold after it.
  */
 #define EARLIER_TEXT "the earlier text\n"
+#define NEW_TEXT "the new text\n"
 
 /**
  * The device that is always full, and a text larger than a stream's buffer.
@@ -34,59 +46,45 @@
 #define LARGE_LENGTH 1000000
 
 /**
- * Checks what a file holds.
+ * Tell whether the file holds a text, and nothing unfinished is left.
  *
- * @param const char *expected
- *   The text that has to be in REPLACE_FILE.
- * @param const char *name
- *   Which check it is.
+ * @param const char *text
+ *   The text.
  *
  * @return int
- *   0 when it holds this text and no unfinished file is left, otherwise the number of
- *   failures.
+ *   1 when both are true; otherwise 0. Nothing unfinished is there afterwards.
  */
-static int check_file(const char *expected, const char *name) {
-  size_t length = 0;
-  char *contents = file_read(REPLACE_FILE, &length);
-  const size_t expected_length = strlen(expected);
-  const int is_same = (contents != NULL && length == expected_length && memcmp(contents, expected, length) == 0);
-  allocator_free(contents);
-  int failure_count = unit_test_report("the text in the file", is_same, name);
-
-  // Deleting asks for it: a link to a full device counts too, and nothing stays for the
-  // next check.
-  errno = 0;
-  const int delete_status = file_delete(REPLACE_UNFINISHED);
-  const int error = errno;
-  failure_count += unit_test_report("no unfinished file is left", delete_status == 1 && error == ENOENT, name);
-  return failure_count;
+static int is_finished_with(const char *text) {
+  // Deleting asks for it: a link to a full device counts too.
+  int is_left = remove(REPLACE_UNFINISHED) == 0;
+  return is_left == 0 && file_holds(REPLACE_FILE, text);
 }
 
 /**
- * Checks a call that has to fail over an earlier file, which stays as it was.
+ * Write a text that has to fail.
  *
  * @param const char *text
- *   The text for the call, or NULL.
+ *   The text, or NULL.
  * @param enum file_sync sync
- *   Whether to sync the file.
+ *   Whether to wait for the disk.
  * @param int expected_error
- *   The reason that errno has to hold.
+ *   What errno has to be.
  * @param const char *name
- *   Which check it is.
+ *   The name of the check.
  *
  * @return int
- *   The number of failures.
+ *   0 when it fails with this reason, and the earlier file is as it was; otherwise 1.
  */
 static int check_failure(const char *text, enum file_sync sync, int expected_error, const char *name) {
   errno = 0;
-  const int status = file_replace_contents(REPLACE_FILE, text, sync);
-  const int error = errno;
-  const int failure_count = unit_test_report("file_replace_contents()", status == 1 && error == expected_error, name);
-  return failure_count + check_file(EARLIER_TEXT, name);
+  int status = file_replace_contents(REPLACE_FILE, text, sync);
+  int is_refused = has_failed_with(status == 1, expected_error);
+  int is_unchanged = is_finished_with(EARLIER_TEXT);
+  return unit_test_report(REPLACE, is_refused && is_unchanged, name);
 }
 
 /**
- * Writes texts where no file is, over a longer and a shorter one, and an empty one.
+ * Write texts one after the other: longer and shorter than the one before, and empty.
  *
  * @return int
  *   The number of failures.
@@ -95,93 +93,54 @@ static int check_texts(void) {
   static const char *const texts[] = {"the first text\n", "a longer text\nof two lines\n", "short", "", "after an empty one\n"};
   int failure_count = 0;
   for (size_t i = 0; i < sizeof(texts) / sizeof(texts[0]); i++) {
-    // The even ones wait for the disk, the others don't.
-    const enum file_sync sync = (i % 2 == 0) ? FILE_SYNCED : FILE_NOT_SYNCED;
-    const int status = file_replace_contents(REPLACE_FILE, texts[i], sync);
-    const size_t length = strlen(texts[i]);
+    enum file_sync sync = (i % 2 == 0) ? FILE_SYNCED : FILE_NOT_SYNCED;
+    int status = file_replace_contents(REPLACE_FILE, texts[i], sync);
+    int is_right = is_finished_with(texts[i]);
     char name[80];
-    snprintf(name, sizeof(name), "text %zu, of %zu bytes", i + 1, length);
-    failure_count += unit_test_report("file_replace_contents()", status == 0, name);
-    failure_count += check_file(texts[i], name);
+    (void)snprintf(name, sizeof(name), "text %zu of 5", i + 1);
+    failure_count += unit_test_report(REPLACE, status == 0 && is_right, name);
   }
   return failure_count;
 }
 
 /**
- * A call without a file that it could replace.
+ * Write to a path that is refused.
+ *
+ * @param const char *path
+ *   The path.
+ * @param int expected_error
+ *   What errno has to be.
+ * @param const char *name
+ *   The name of the check.
+ *
+ * @return int
+ *   0 when it is refused with this reason; otherwise 1.
  */
-struct refused_path {
-  /**
-   * The path of the call, or NULL.
-   *
-   * @var const char *path.
-   */
-  const char *path;
-
-  /**
-   * The reason that errno has to hold.
-   *
-   * @var int expected_error.
-   */
-  int expected_error;
-
-  /**
-   * What the call is.
-   *
-   * @var const char *name.
-   */
-  const char *name;
-};
+static int check_refused_path(const char *path, int expected_error, const char *name) {
+  errno = 0;
+  int status = file_replace_contents(path, NEW_TEXT, FILE_SYNCED);
+  int is_refused = has_failed_with(status == 1, expected_error);
+  return unit_test_report(REPLACE, is_refused, name);
+}
 
 /**
- * Refuses a path or a text that is NULL, an empty path, and a missing folder.
+ * Leave out what the call needs, or give something wrong.
  *
  * @return int
  *   The number of failures.
  */
 static int check_refused_calls(void) {
-  static const struct refused_path calls[] = {
-    {NULL, EINVAL, "without a path"},
-    {"", ENOENT, "with an empty path"},
-    {REPLACE_FOLDER "/missing/file.txt", ENOENT, "in a folder that is not there"}
-  };
-  int failure_count = check_failure(NULL, FILE_SYNCED, EINVAL, "without a text");
-  for (size_t i = 0; i < sizeof(calls) / sizeof(calls[0]); i++) {
-    errno = 0;
-    const int status = file_replace_contents(calls[i].path, "text", FILE_SYNCED);
-    const int error = errno;
-    failure_count += unit_test_report("file_replace_contents()", status == 1 && error == calls[i].expected_error, calls[i].name);
-  }
-  return failure_count;
+  int failure_count = check_refused_path(NULL, EINVAL, "without a path");
+  failure_count += check_refused_path("", ENOENT, "with an empty path");
+  failure_count += check_refused_path(REPLACE_FOLDER "/missing/file.txt", ENOENT, "in a folder that isn't there");
+  failure_count += check_failure(NULL, FILE_SYNCED, EINVAL, "without a text");
+  failure_count += check_failure(NEW_TEXT, (enum file_sync)2, EINVAL, "with a sync that is no value of the enum");
+  return failure_count + check_failure(NEW_TEXT, (enum file_sync)-1, EINVAL, "with a sync below the enum");
 }
 
 /**
- * Writes over an earlier file while the disk is full from the first byte on.
- *
- * The unfinished name is a link to the device that is always full.
- *
- * @param const char *large_text
- *   A text that is larger than a stream's buffer.
- *
- * @return int
- *   The number of failures.
- */
-static int check_full_disk(const char *large_text) {
-  FILE *stream = file_overwrite(FULL_DEVICE);
-  if (stream == NULL) {
-    return unit_test_report("file_replace_contents()", 1, "a check is skipped, because /dev/full could not be opened for writing");
-  }
-  (void)file_close(stream);
-  int link_status = symlink(FULL_DEVICE, REPLACE_UNFINISHED);
-  int failure_count = unit_test_report("symlink()", link_status == 0, "the disk is full for a short text");
-  failure_count += check_failure("the new text\n", FILE_SYNCED, ENOSPC, "a short text, which fails when it is flushed");
-  link_status = symlink(FULL_DEVICE, REPLACE_UNFINISHED);
-  failure_count += unit_test_report("symlink()", link_status == 0, "the disk is full for a long text");
-  return failure_count + check_failure(large_text, FILE_SYNCED, ENOSPC, "a long text, which fails while it is written");
-}
-
-/**
- * Checks both ways in which a disk fails: from the first byte on, and at the end.
+ * Write on a disk that is full, which shows at the end for a short text, and in the middle
+ * for a long one. And let the closing fail, when everything is written.
  *
  * @return int
  *   The number of failures.
@@ -189,62 +148,56 @@ static int check_full_disk(const char *large_text) {
 static int check_failing_disks(void) {
   static char large_text[LARGE_LENGTH + 1];
   memset(large_text, 'x', LARGE_LENGTH);
-  int failure_count = check_full_disk(large_text);
-
-  // Everything is written by then, and the unfinished file must go all the same.
   fail_call(CALL_FCLOSE, 1, EIO);
-  failure_count += check_failure(large_text, FILE_SYNCED, EIO, "a long text, which fails when the file is closed");
-  return failure_count;
+  int failure_count = check_failure(large_text, FILE_SYNCED, EIO, "when the file can't be closed");
+  if (file_exists(FULL_DEVICE) == 0) {
+    return failure_count + unit_test_report(REPLACE, 1, "a check is skipped, because there is no " FULL_DEVICE);
+  }
+  int link_status = symlink(FULL_DEVICE, REPLACE_UNFINISHED);
+  failure_count += check_failure(NEW_TEXT, FILE_SYNCED, ENOSPC, "a short text on a full disk");
+  link_status += symlink(FULL_DEVICE, REPLACE_UNFINISHED);
+  failure_count += check_failure(large_text, FILE_SYNCED, ENOSPC, "a long text on a full disk");
+  return failure_count + unit_test_report("symlink()", link_status == 0, "the disk was full for both");
 }
 
 /**
- * Waits for the disk only when the call asks for it, and fails when the disk does.
+ * Let the waiting for the disk fail, and write a text that doesn't wait for it.
  *
  * @return int
  *   The number of failures.
  */
 static int check_sync(void) {
   fail_call(CALL_FSYNC, 1, EIO);
-  int failure_count = check_failure("the new text\n", FILE_SYNCED, EIO, "when the file can't be synced");
-  int is_left = is_failure_left(CALL_FSYNC);
-  failure_count += unit_test_report("file_replace_contents()", is_left == 0, "it syncs the file with FILE_SYNCED");
-  failure_count += check_failure("the new text\n", (enum file_sync)2, EINVAL, "with a sync that is no value of the enum");
-  failure_count += check_failure("the new text\n", (enum file_sync)-1, EINVAL, "with a sync below the enum");
+  int failure_count = check_failure(NEW_TEXT, FILE_SYNCED, EIO, "when the file can't be synced");
   fail_call(CALL_FSYNC, 1, EIO);
-  const int status = file_replace_contents(REPLACE_FILE, "the new text\n", FILE_NOT_SYNCED);
-  is_left = is_failure_left(CALL_FSYNC);
+  int status = file_replace_contents(REPLACE_FILE, NEW_TEXT, FILE_NOT_SYNCED);
+  int is_left = is_failure_left(CALL_FSYNC);
   fail_call(CALL_FSYNC, 0, 0);
-  failure_count += unit_test_report("file_replace_contents()", status == 0 && is_left, "it doesn't sync the file with FILE_NOT_SYNCED");
-  return failure_count + check_file("the new text\n", "without a sync");
+  int is_right = is_finished_with(NEW_TEXT);
+  return failure_count + unit_test_report(REPLACE, status == 0 && is_left && is_right, "with FILE_NOT_SYNCED, nobody waits for the disk");
 }
 
 /**
- * Fails when a folder has the name, and leaves the complete text under the unfinished one.
+ * Write where a folder is. The whole text stays under the unfinished name.
  *
  * @return int
  *   The number of failures.
  */
 static int check_folder_in_the_way(void) {
-  errno = 0;
-  const int status = file_replace_contents(REPLACE_FOLDER, "the new text\n", FILE_SYNCED);
-  const int error = errno;
-  char *contents = file_get_contents(REPLACE_FOLDER ".unfinished");
-  const int is_complete = (contents != NULL && strcmp(contents, "the new text\n") == 0);
-  allocator_free(contents);
-  const int delete_status = file_delete_draft(REPLACE_FOLDER);
-  int failure_count = unit_test_report("file_replace_contents()", status == 1 && error == EISDIR, "a folder in the file's place");
-  return failure_count + unit_test_report("file_replace_contents()", is_complete == 1 && delete_status == 0, "the unfinished file has the whole text, and can be deleted");
+  int failure_count = check_refused_path(REPLACE_FOLDER, EISDIR, "a folder in the file's place");
+  int is_kept = file_holds(REPLACE_FOLDER ".unfinished", NEW_TEXT);
+  int status = file_delete_draft(REPLACE_FOLDER);
+  return failure_count + unit_test_report(REPLACE, is_kept && status == 0, "the unfinished file has the whole text, and can be deleted");
 }
 
 /** {@inheritdoc} */
 int run_file_replace_contents_unit_tests(void) {
-  const int folder_status = file_create_folder(REPLACE_FOLDER);
-  (void)remove(REPLACE_FILE);
-  (void)remove(REPLACE_UNFINISHED);
-  int failure_count = unit_test_report("file_create_folder()", folder_status == 0, "the folder for the tests is there");
-  failure_count += check_texts();
-  const int earlier_status = file_put_contents(REPLACE_FILE, EARLIER_TEXT);
-  failure_count += unit_test_report("file_put_contents()", earlier_status == 0, "the earlier file is there");
+  int prepare_status = file_create_folder(REPLACE_FOLDER);
+  prepare_status += file_prepare(REPLACE_FILE, NULL);
+  prepare_status += file_prepare(REPLACE_UNFINISHED, NULL);
+  int failure_count = check_texts();
+  prepare_status += file_prepare(REPLACE_FILE, EARLIER_TEXT);
+  failure_count += unit_test_report("the files for the tests", prepare_status == 0, "they are there");
   failure_count += check_refused_calls();
   failure_count += check_failing_disks();
   failure_count += check_sync();

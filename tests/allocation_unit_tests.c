@@ -1,350 +1,311 @@
+/**
+ * @file allocation_unit_tests.c
+ * @brief The tests of what happens without memory.
+ */
+
 #include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <allocator.h>
+#include <allocator_counter.h>
 #include <test.h>
 #include "../include/filehelper.h"
 #include "allocation_unit_tests.h"
+#include "test_files.h"
+#include "test_memory.h"
 
 /**
- * Room for the name of a check: its text, some paths, and some numbers.
+ * The file and the folder that the jobs write.
  */
-#define NAME_SIZE 256
+#define JOB_FILE "build/allocation_unit_tests.txt"
+#define JOB_FOLDER "build/allocation_unit_tests"
 
 /**
- * The file and the folder that the jobs create.
+ * The most bytes of a file that a job reads.
  */
-#define JOB_FILE "./tests/test-allocation-file.txt"
-#define JOB_FOLDER "./tests/test-allocation-folder"
+#define MOST_LETTERS 9000
 
 /**
- * The lengths of the texts in the file: the first fits into one chunk of the
- * reader, and for the second its block has to grow two times.
+ * More rounds than any job needs.
  */
-#define SMALL_LENGTH 5
-#define LARGE_LENGTH 9000
+#define MOST_ROUNDS 20
 
 /**
- * The longest line that fits into the first block of file_read_line(), and one for
- * which the block grows three times.
+ * The most bytes of a check's name.
  */
-#define SHORT_LINE_LENGTH 127
-#define LONG_LINE_LENGTH 1000
+#define NAME_SIZE 160
 
 /**
- * How a job can end.
+ * A job, and how often it asks for memory.
  */
-enum job_result {
-  JOB_DONE,
-  JOB_REFUSED,
-  JOB_WRONG
-};
+struct memory_case {
 
-/**
- * One job that allocates.
- */
-struct allocating_job {
   /**
-   * What the job is, for the lines of its checks.
+   * The name of the check.
    *
    * @var const char *name.
    */
   const char *name;
 
   /**
-   * Does the job, and frees everything. JOB_REFUSED says that memory was missing
-   * and that the library reported it as its header says.
+   * The job. Its context is the number of letters.
    *
-   * @var enum job_result (*run)(void).
+   * @var allocator_job job.
    */
-  enum job_result (*run)(void);
+  allocator_job job;
+
+  /**
+   * How many letters the file has, for a job that reads one.
+   *
+   * @var size_t letter_count.
+   */
+  size_t letter_count;
 
   /**
    * How often the job asks for memory.
    *
-   * @var size_t call_count.
+   * @var size_t request_count.
    */
-  size_t call_count;
+  size_t request_count;
 };
 
 /**
- * Says whether a call that failed gave the right reason. It is called straight
- * after it.
+ * Say how a job ended.
  *
- * @return enum job_result
- *   JOB_REFUSED when errno says that the memory is missing, otherwise JOB_WRONG.
+ * @param int has_failed
+ *   Whether the function failed. errno must say ENOMEM then.
+ * @param int is_right
+ *   Whether what it gave is right.
+ *
+ * @return enum allocator_job_result
+ *   The result of the job.
  */
-static enum job_result check_refusal(void) {
-  return (errno == ENOMEM) ? JOB_REFUSED : JOB_WRONG;
+static enum allocator_job_result job_result(int has_failed, int is_right) {
+  if (has_failed != 0) {
+    return (errno == ENOMEM) ? ALLOCATOR_JOB_FAILED : ALLOCATOR_JOB_WRONG;
+  }
+  return (is_right != 0) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
 }
 
 /**
- * Compares a path that a function returned with the right one, and frees it.
+ * Say how a job ended that makes a text, and free the text.
  *
- * @param char *path
- *   The path, or NULL.
+ * @param char *text
+ *   The text, or NULL.
  * @param const char *expected
- *   The right path.
+ *   What it must be.
  *
- * @return enum job_result
- *   How the job ended.
+ * @return enum allocator_job_result
+ *   The result of the job.
  */
-static enum job_result check_path(char *path, const char *expected) {
-  if (path == NULL) {
-    return check_refusal();
-  }
-  const int difference = strcmp(path, expected);
-  allocator_free(path);
-  return (difference == 0) ? JOB_DONE : JOB_WRONG;
-}
-
-/**
- * Joins a folder and a name.
- *
- * @return enum job_result
- *   How the job ended.
- */
-static enum job_result join_path(void) {
-  char *path = file_join_path("results", "table.csv");
-  return check_path(path, "results/table.csv");
-}
-
-/**
- * Finds a file that another one names.
- *
- * @return enum job_result
- *   How the job ended.
- */
-static enum job_result resolve_path(void) {
-  char *path = file_resolve_path("settings/main.ini", "names.txt");
-  return check_path(path, "settings/names.txt");
-}
-
-/**
- * Creates a folder that is not there.
- *
- * @return enum job_result
- *   How the job ended.
- */
-static enum job_result create_folder(void) {
-  const int status = file_create_folder(JOB_FOLDER);
-  if (status != 0) {
-    return check_refusal();
-  }
-  return (remove(JOB_FOLDER) == 0) ? JOB_DONE : JOB_WRONG;
-}
-
-/**
- * Reads a file with a number of letters.
- *
- * @param size_t length
- *   The number of letters.
- *
- * @return enum job_result
- *   How the job ended.
- */
-static enum job_result read_letters(size_t length) {
-  // The text is no block, so that it doesn't count as one.
-  static char text[LARGE_LENGTH + 1];
-  memset(text, 'x', length);
-  text[length] = '\0';
-  if (file_put_contents(JOB_FILE, text) != 0) {
-    return JOB_WRONG;
-  }
-  size_t read_length = 0;
-  char *contents = file_read(JOB_FILE, &read_length);
-  enum job_result result = JOB_WRONG;
-  if (contents == NULL) {
-    result = (read_length == 0) ? check_refusal() : JOB_WRONG;
-  } else if (read_length == length) {
-    result = (memcmp(contents, text, length + 1) == 0) ? JOB_DONE : JOB_WRONG;
-  } else {
-    // The contents have another length: the job stays wrong.
-  }
-  allocator_free(contents);
-  (void)remove(JOB_FILE);
+static enum allocator_job_result text_job_result(char *text, const char *expected) {
+  int is_right = text != NULL && strcmp(text, expected) == 0;
+  enum allocator_job_result result = job_result(text == NULL, is_right);
+  allocator_free(text);
   return result;
 }
 
 /**
- * Reads a file that fits into one chunk.
- *
- * @return enum job_result
- *   How the job ended.
- */
-static enum job_result read_small_file(void) {
-  return read_letters(SMALL_LENGTH);
-}
-
-/**
- * Reads a file that is larger than two chunks.
- *
- * @return enum job_result
- *   How the job ended.
- */
-static enum job_result read_large_file(void) {
-  return read_letters(LARGE_LENGTH);
-}
-
-/**
- * Reads a line with a number of letters. It has no line break.
+ * Write a file of one line, without a line break, for a job that reads it.
  *
  * @param size_t letter_count
- *   The number of letters.
+ *   Its length.
  *
- * @return enum job_result
- *   How the job ended.
+ * @return const char*
+ *   What the file holds. An empty text when it could not be written.
  */
-static enum job_result read_line(size_t letter_count) {
-  static char text[LARGE_LENGTH + 1];
-  memset(text, 'x', letter_count);
-  text[letter_count] = '\0';
-  const int write_status = file_put_contents(JOB_FILE, text);
-  FILE *stream = file_open(JOB_FILE);
-  if (write_status != 0 || stream == NULL) {
-    return JOB_WRONG;
+static const char *prepare_letters(size_t letter_count) {
+  static char letters[MOST_LETTERS + 1];
+  memset(letters, 'x', letter_count);
+  letters[letter_count] = '\0';
+  return (file_prepare(JOB_FILE, letters) == 0) ? letters : "";
+}
+
+/**
+ * Join a folder and a name.
+ *
+ * @param void *context
+ *   Nothing for this job.
+ *
+ * @return enum allocator_job_result
+ *   The result of the job.
+ */
+static enum allocator_job_result join_path(void *context) {
+  (void)context;
+  char *path = file_join_path("results", "table.csv");
+  return text_job_result(path, "results/table.csv");
+}
+
+/**
+ * Find a file that another one names.
+ *
+ * @param void *context
+ *   Nothing for this job.
+ *
+ * @return enum allocator_job_result
+ *   The result of the job.
+ */
+static enum allocator_job_result resolve_path(void *context) {
+  (void)context;
+  char *path = file_resolve_path("settings/main.ini", "names.txt");
+  return text_job_result(path, "settings/names.txt");
+}
+
+/**
+ * Create a folder, and remove it.
+ *
+ * @param void *context
+ *   Nothing for this job.
+ *
+ * @return enum allocator_job_result
+ *   The result of the job.
+ */
+static enum allocator_job_result create_folder(void *context) {
+  (void)context;
+  int status = file_create_folder(JOB_FOLDER);
+  if (status != 0) {
+    return job_result(1, 0);
   }
+  int remove_status = remove(JOB_FOLDER);
+  return job_result(0, remove_status == 0);
+}
+
+/**
+ * Read a whole file.
+ *
+ * @param void *context
+ *   How many letters it has, a size_t.
+ *
+ * @return enum allocator_job_result
+ *   The result of the job.
+ */
+static enum allocator_job_result read_file(void *context) {
+  const size_t *letter_count = context;
+  const char *letters = prepare_letters(*letter_count);
+  size_t length = 0;
+  char *contents = file_read(JOB_FILE, &length);
+  size_t expected_length = (contents != NULL) ? *letter_count : 0;
+  enum allocator_job_result result = text_job_result(contents, letters);
+  return (length == expected_length) ? result : ALLOCATOR_JOB_WRONG;
+}
+
+/**
+ * Read a line.
+ *
+ * @param void *context
+ *   How many letters it has, a size_t.
+ *
+ * @return enum allocator_job_result
+ *   The result of the job.
+ */
+static enum allocator_job_result read_line(void *context) {
+  const size_t *letter_count = context;
+  const char *letters = prepare_letters(*letter_count);
+  FILE *stream = file_open(JOB_FILE);
   char *line = NULL;
   size_t length = 0;
-  const enum file_line_status status = file_read_line(stream, LARGE_LENGTH, &line, &length);
-  enum job_result result = JOB_WRONG;
-  if (status == FILE_FAILURE && line == NULL && length == 0) {
-    result = check_refusal();
-  } else if (status == FILE_LINE && length == letter_count) {
-    result = (memcmp(line, text, length + 1) == 0) ? JOB_DONE : JOB_WRONG;
-  } else {
-    // There was no line, or another one: the job stays wrong.
-  }
-  allocator_free(line);
+  enum file_line_status status = file_read_line(stream, MOST_LETTERS, &line, &length);
+  size_t expected_length = (status == FILE_LINE) ? *letter_count : 0;
+  enum allocator_job_result result = text_job_result(line, letters);
   (void)file_close(stream);
-  (void)remove(JOB_FILE);
-  return result;
+  return (length == expected_length) ? result : ALLOCATOR_JOB_WRONG;
 }
 
 /**
- * Reads a line that fits into the first block with its closing NUL.
+ * Write a text to a file.
  *
- * @return enum job_result
- *   How the job ended.
+ * @param void *context
+ *   Nothing for this job.
+ *
+ * @return enum allocator_job_result
+ *   The result of the job.
  */
-static enum job_result read_short_line(void) {
-  return read_line(SHORT_LINE_LENGTH);
+static enum allocator_job_result put_file(void *context) {
+  (void)context;
+  int status = file_put_contents(JOB_FILE, "text");
+  int is_right = file_holds(JOB_FILE, "text");
+  return job_result(status != 0, is_right);
 }
 
 /**
- * Reads a line that is one byte longer.
+ * Replace a file. The earlier one must stay when this fails, with nothing unfinished beside
+ * it.
  *
- * @return enum job_result
- *   How the job ended.
- */
-static enum job_result read_longer_line(void) {
-  return read_line(SHORT_LINE_LENGTH + 1);
-}
-
-/**
- * Reads a line for which the block grows several times.
+ * @param void *context
+ *   Nothing for this job.
  *
- * @return enum job_result
- *   How the job ended.
+ * @return enum allocator_job_result
+ *   The result of the job.
  */
-static enum job_result read_long_line(void) {
-  return read_line(LONG_LINE_LENGTH);
-}
-
-/**
- * Writes a file, which needs no memory.
- *
- * @return enum job_result
- *   How the job ended.
- */
-static enum job_result write_file(void) {
-  const int status = file_put_contents(JOB_FILE, "text");
-  (void)remove(JOB_FILE);
-  return (status == 0) ? JOB_DONE : JOB_WRONG;
-}
-
-/**
- * Replaces a file, and checks that the earlier one stays when the memory is missing.
- *
- * @return enum job_result
- *   How the job ended.
- */
-static enum job_result replace_file(void) {
-  // Everything but the call itself works without the allocator.
-  const int earlier_status = file_put_contents(JOB_FILE, "the earlier text");
-  errno = 0;
-  const int status = file_replace_contents(JOB_FILE, "the new text", FILE_NOT_SYNCED);
-  const int error = errno;
-  char text[NAME_SIZE] = "";
-  FILE *stream = fopen(JOB_FILE, "rb");
-  if (stream != NULL) {
-    const size_t length = fread(text, 1, sizeof(text) - 1, stream);
-    text[length] = '\0';
-    (void)fclose(stream);
+static enum allocator_job_result replace_file(void *context) {
+  (void)context;
+  if (file_prepare(JOB_FILE, "the earlier text") != 0) {
+    return ALLOCATOR_JOB_WRONG;
   }
-  (void)remove(JOB_FILE);
-  (void)remove(JOB_FILE ".unfinished");
-  if (earlier_status != 0) {
-    return JOB_WRONG;
-  }
-  if (status == 0) {
-    return (strcmp(text, "the new text") == 0) ? JOB_DONE : JOB_WRONG;
-  }
-  return (error == ENOMEM && strcmp(text, "the earlier text") == 0) ? JOB_REFUSED : JOB_WRONG;
+  int status = file_replace_contents(JOB_FILE, "the new text", FILE_NOT_SYNCED);
+  enum allocator_job_result result = job_result(status != 0, 1);
+  const char *expected = (status == 0) ? "the new text" : "the earlier text";
+  int is_right = file_holds(JOB_FILE, expected) && file_exists(JOB_FILE ".unfinished") == 0;
+  return is_right ? result : ALLOCATOR_JOB_WRONG;
 }
 
 /**
- * Does one job with enough memory, and then with each of its allocations failing:
- * first only that one, and then all from that one on.
+ * The jobs. The first block of a line has 128 bytes, and that of a whole file 4096.
+ */
+static const struct memory_case memory_cases[] = {
+  {"file_read(), a small file", read_file, 5, 1},
+  {"file_read(), a file for which the block grows twice", read_file, 9000, 3},
+  {"file_read_line(), the longest line for the first block", read_line, 127, 1},
+  {"file_read_line(), one byte more", read_line, 128, 2},
+  {"file_read_line(), a line for which the block grows three times", read_line, 1000, 4},
+  {"file_replace_contents()", replace_file, 0, 3},
+  {"file_resolve_path()", resolve_path, 0, 1},
+  {"file_join_path()", join_path, 0, 1},
+  {"file_create_folder()", create_folder, 0, 1},
+};
+
+/**
+ * Do a job again and again, and let another request fail each time.
  *
- * @param const struct allocating_job *job
+ * @param const struct memory_case *test
  *   The job.
- * @param struct allocator_counter *counter
- *   The counter behind the allocator. It has no block now.
  *
  * @return int
  *   The number of failures.
  */
-static int check_job(const struct allocating_job *job, struct allocator_counter *counter) {
-  const size_t earlier_call_count = allocator_counter_calls(counter);
-  const enum job_result result = job->run();
-  const size_t call_count = allocator_counter_calls(counter) - earlier_call_count;
+static int check_memory(const struct memory_case *test) {
+  struct allocator_counter *counter = test_memory_counter();
+  size_t letter_count = test->letter_count;
+  const struct allocator_counter_report report = allocator_counter_fail_each(counter, test->job, &letter_count, MOST_ROUNDS);
   char name[NAME_SIZE];
-  snprintf(name, sizeof(name), "it asks for memory %zu times (%zu), and gives its result (%d)", job->call_count, call_count, (int)result);
-  int failure_count = unit_test_report(job->name, result == JOB_DONE && call_count == job->call_count, name);
-  for (size_t i = 1; i <= call_count; i++) {
-    allocator_counter_fail_once(counter, i);
-    const enum job_result result_of_one = job->run();
-    allocator_counter_fail_from(counter, i);
-    const enum job_result result_of_all = job->run();
-    allocator_counter_fail_none(counter);
-    const size_t block_count = allocator_counter_blocks(counter);
-    const int is_reported = (result_of_one == JOB_REFUSED && result_of_all == JOB_REFUSED && block_count == 0);
-    snprintf(name, sizeof(name), "it reports that request %zu fails (%d and %d, %zu blocks left)", i, (int)result_of_one, (int)result_of_all, block_count);
-    failure_count += unit_test_report(job->name, is_reported, name);
-  }
-  return failure_count;
+  (void)snprintf(name, sizeof(name), "it asks for memory %zu times (%zu)", test->request_count, report.failed_count);
+  int failure_count = unit_test_report(test->name, report.failed_count == test->request_count, name);
+  return failure_count + unit_test_report(test->name, report.wrong_count == 0, "it reports each request that fails, and leaves no block");
+}
+
+/**
+ * Write a file without any memory.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_writing(void) {
+  struct allocator_counter *counter = test_memory_counter();
+  allocator_counter_fail_from(counter, 1);
+  enum allocator_job_result result = put_file(NULL);
+  allocator_counter_fail_none(counter);
+  return unit_test_report("file_put_contents()", result == ALLOCATOR_JOB_DONE, "it needs no memory");
 }
 
 /** {@inheritdoc} */
-int run_allocation_unit_tests(struct allocator_counter *counter) {
-  const struct allocating_job jobs[] = {
-    {"file_read(), a small file", read_small_file, 1},
-    {"file_read(), a large file", read_large_file, 3},
-    {"file_read_line(), a short line", read_short_line, 1},
-    {"file_read_line(), one byte more", read_longer_line, 2},
-    {"file_read_line(), a long line", read_long_line, 4},
-    {"file_put_contents()", write_file, 0},
-    {"file_replace_contents()", replace_file, 3},
-    {"file_resolve_path()", resolve_path, 1},
-    {"file_join_path()", join_path, 1},
-    {"file_create_folder()", create_folder, 1}
-  };
+int run_allocation_unit_tests(void) {
   int failure_count = 0;
-  for (size_t i = 0; i < sizeof(jobs) / sizeof(jobs[0]); i++) {
-    failure_count += check_job(&jobs[i], counter);
+  for (size_t i = 0; i < sizeof(memory_cases) / sizeof(memory_cases[0]); i++) {
+    failure_count += check_memory(&memory_cases[i]);
   }
+  failure_count += check_writing();
+  (void)remove(JOB_FILE);
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

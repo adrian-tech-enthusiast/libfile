@@ -1,3 +1,8 @@
+/**
+ * @file refusals_main.c
+ * @brief Print what the library refuses, to show that it prints nothing itself.
+ */
+
 #include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -30,6 +35,7 @@
  * One call that the library must refuse.
  */
 struct refused_call {
+
   /**
    * What the call is, for the line that is printed.
    *
@@ -60,7 +66,7 @@ struct refused_call {
 };
 
 /**
- * Says whether a function gave no text, and frees one that it gave.
+ * Tell whether a function gave no text, and free one that it gave.
  *
  * @param char *text
  *   The text, or NULL.
@@ -77,7 +83,7 @@ static int is_refused(char *text) {
 }
 
 /**
- * Reads a file that is not there.
+ * Read a file that is not there.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -89,7 +95,7 @@ static int read_missing_file(void) {
 }
 
 /**
- * Reads a folder.
+ * Read a folder.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -101,7 +107,7 @@ static int read_folder(void) {
 }
 
 /**
- * Reads without a path.
+ * Read without a path.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -113,7 +119,7 @@ static int read_without_path(void) {
 }
 
 /**
- * Reads without a place for the length.
+ * Read without a place for the length.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -124,7 +130,7 @@ static int read_without_length(void) {
 }
 
 /**
- * Reads a file as a text, without a path.
+ * Read a file as a text, without a path.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -135,27 +141,27 @@ static int get_without_path(void) {
 }
 
 /**
- * Writes without a path.
+ * Write without a path.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
  */
 static int put_without_path(void) {
-  return (file_put_contents(NULL, "text") == 1) ? 1 : 0;
+  return file_put_contents(NULL, "text") == 1;
 }
 
 /**
- * Writes without a text.
+ * Write without a text.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
  */
 static int put_without_text(void) {
-  return (file_put_contents(MISSING_FILE, NULL) == 1) ? 1 : 0;
+  return file_put_contents(MISSING_FILE, NULL) == 1;
 }
 
 /**
- * Replaces a file without a text.
+ * Replace a file without a text.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -165,27 +171,27 @@ static int replace_without_text(void) {
 }
 
 /**
- * Writes into a folder that is not there.
+ * Write into a folder that is not there.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
  */
 static int put_into_missing_folder(void) {
-  return (file_put_contents("./tests/missing-folder/file.txt", "text") == 1) ? 1 : 0;
+  return file_put_contents("./tests/missing-folder/file.txt", "text") == 1;
 }
 
 /**
- * Writes a short text to a full device. Only closing the file shows it.
+ * Write a short text to a full device. Only closing the file shows it.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
  */
 static int put_short_text_on_full_device(void) {
-  return (file_put_contents(FULL_DEVICE, "text") == 1) ? 1 : 0;
+  return file_put_contents(FULL_DEVICE, "text") == 1;
 }
 
 /**
- * Writes a long text to a full device. Writing it shows it already.
+ * Write a long text to a full device. Writing it shows it already.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -193,11 +199,11 @@ static int put_short_text_on_full_device(void) {
 static int put_long_text_on_full_device(void) {
   static char text[LARGE_LENGTH + 1];
   memset(text, 'x', LARGE_LENGTH);
-  return (file_put_contents(FULL_DEVICE, text) == 1) ? 1 : 0;
+  return file_put_contents(FULL_DEVICE, text) == 1;
 }
 
 /**
- * Joins a path without its folder.
+ * Join a path without its folder.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -208,7 +214,7 @@ static int join_without_folder(void) {
 }
 
 /**
- * Joins a path without its name.
+ * Join a path without its name.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -219,7 +225,7 @@ static int join_without_name(void) {
 }
 
 /**
- * Finds a file that no other one names.
+ * Find a file that no other one names.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -230,7 +236,7 @@ static int resolve_without_base_file(void) {
 }
 
 /**
- * Finds a file without its path.
+ * Find a file without its path.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -241,7 +247,7 @@ static int resolve_without_path(void) {
 }
 
 /**
- * Creates a folder where a file is.
+ * Create a folder where a file is.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -251,7 +257,7 @@ static int create_folder_on_file(void) {
 }
 
 /**
- * Creates a folder without a path.
+ * Create a folder without a path.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -261,7 +267,7 @@ static int create_folder_without_path(void) {
 }
 
 /**
- * Asks for the text of an error without a place for it. The error stays as it is.
+ * Ask for the text of an error without a place for it. The error stays as it is.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -272,7 +278,7 @@ static int describe_without_place(void) {
 }
 
 /**
- * Says whether a function gave no stream, and closes one that it gave.
+ * Tell whether a function gave no stream, and close one that it gave.
  *
  * @param FILE *stream
  *   The stream, or NULL.
@@ -289,7 +295,7 @@ static int is_not_opened(FILE *stream) {
 }
 
 /**
- * Opens a file that is not there.
+ * Open a file that is not there.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -300,7 +306,7 @@ static int open_missing_file(void) {
 }
 
 /**
- * Opens a file without a path.
+ * Open a file without a path.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -311,7 +317,7 @@ static int open_without_path(void) {
 }
 
 /**
- * Creates a file that is there.
+ * Create a file that is there.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -322,7 +328,7 @@ static int create_present_file(void) {
 }
 
 /**
- * Writes a folder anew.
+ * Write a folder anew.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -333,7 +339,7 @@ static int overwrite_folder(void) {
 }
 
 /**
- * Changes a file that is not there.
+ * Change a file that is not there.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -344,7 +350,7 @@ static int update_missing_file(void) {
 }
 
 /**
- * Locks a file that another stream has locked.
+ * Lock a file that another stream has locked.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -352,17 +358,17 @@ static int update_missing_file(void) {
 static int lock_file_in_use(void) {
   FILE *first = file_open(PRESENT_FILE);
   FILE *second = file_open(PRESENT_FILE);
-  const int first_status = file_lock(first);
-  const int second_status = file_lock(second);
-  const int error = errno;
+  int first_status = file_lock(first);
+  int second_status = file_lock(second);
+  int error = errno;
   (void)file_close(first);
   (void)file_close(second);
   errno = error;
-  return (first_status == 0 && second_status == 1);
+  return first_status == 0 && second_status == 1;
 }
 
 /**
- * Locks no stream.
+ * Lock no stream.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -372,7 +378,7 @@ static int lock_without_stream(void) {
 }
 
 /**
- * Closes no stream.
+ * Close no stream.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -382,7 +388,7 @@ static int close_without_stream(void) {
 }
 
 /**
- * Closes a stream after a read that failed.
+ * Close a stream after a read that failed.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -397,7 +403,7 @@ static int close_after_failed_read(void) {
 }
 
 /**
- * Reads the first line of a file.
+ * Read the first line of a file.
  *
  * @param const char *path
  *   The path of the file.
@@ -414,16 +420,16 @@ static int is_line_refused(const char *path, size_t max_length) {
   }
   char *line = NULL;
   size_t length = 0;
-  const enum file_line_status status = file_read_line(stream, max_length, &line, &length);
-  const int error = errno;
+  enum file_line_status status = file_read_line(stream, max_length, &line, &length);
+  int error = errno;
   allocator_free(line);
   (void)fclose(stream);
   errno = error;
-  return (status == FILE_FAILURE) ? 1 : 0;
+  return status == FILE_FAILURE;
 }
 
 /**
- * Reads a line that is longer than allowed.
+ * Read a line that is longer than allowed.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -433,7 +439,7 @@ static int read_too_long_line(void) {
 }
 
 /**
- * Reads a line of a folder.
+ * Read a line of a folder.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -443,7 +449,7 @@ static int read_line_of_folder(void) {
 }
 
 /**
- * Reads a line without a stream.
+ * Read a line without a stream.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -451,11 +457,11 @@ static int read_line_of_folder(void) {
 static int read_line_without_stream(void) {
   char *line = NULL;
   size_t length = 0;
-  return (file_read_line(NULL, LARGE_LENGTH, &line, &length) == FILE_FAILURE) ? 1 : 0;
+  return file_read_line(NULL, LARGE_LENGTH, &line, &length) == FILE_FAILURE;
 }
 
 /**
- * Deletes a file that is not there.
+ * Delete a file that is not there.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -465,7 +471,7 @@ static int delete_missing_file(void) {
 }
 
 /**
- * Deletes a file without a path.
+ * Delete a file without a path.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -475,7 +481,7 @@ static int delete_without_path(void) {
 }
 
 /**
- * Closes a file on a full device, after a short text.
+ * Close a file on a full device, after a short text.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -490,7 +496,7 @@ static int close_full_device(void) {
 }
 
 /**
- * Reads a file that is there.
+ * Read a file that is there.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -502,7 +508,7 @@ static int read_present_file(void) {
 }
 
 /**
- * Reads a long file, for which the block has to grow.
+ * Read a long file, for which the block has to grow.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -514,7 +520,7 @@ static int read_long_file(void) {
 }
 
 /**
- * Reads the first line of a file that is there.
+ * Read the first line of a file that is there.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -524,7 +530,7 @@ static int read_first_line(void) {
 }
 
 /**
- * Reads a long line, for which the block has to grow.
+ * Read a long line, for which the block has to grow.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -534,7 +540,7 @@ static int read_long_line(void) {
 }
 
 /**
- * Joins a folder and a name.
+ * Join a folder and a name.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -545,7 +551,7 @@ static int join_present_file(void) {
 }
 
 /**
- * Creates a folder that is there.
+ * Create a folder that is there.
  *
  * @return int
  *   1 when it is refused, otherwise 0.
@@ -704,11 +710,11 @@ static const struct refused_call calls[] = {
   {"file_draft_finish() after a call that failed", finish_after_a_failure, EIO, 0},
   {"file_draft_finish() without a draft", finish_without_draft, EINVAL, 0},
   {"file_draft_abandon() without a draft", abandon_without_draft, EINVAL, 0},
-  {"file_delete_draft() of a file that isn't there", delete_missing_draft, ENOENT, 0}
+  {"file_delete_draft() of a file that isn't there", delete_missing_draft, ENOENT, 0},
 };
 
 /**
- * Sets the allocator that can fail, and writes the long file: one line of letters.
+ * Set the allocator that can fail, and write the long file: one line of letters.
  *
  * @param struct allocator_counter *counter
  *   The counter to start.
@@ -726,19 +732,34 @@ static int prepare(struct allocator_counter *counter) {
   }
   static char text[LARGE_LENGTH + 1];
   memset(text, 'x', LARGE_LENGTH);
-  return (file_put_contents(LONG_FILE, text) == 0) ? 0 : 1;
+  return file_put_contents(LONG_FILE, text);
 }
 
 /**
- * Makes every call that the library must refuse, and prints whether it was
- * refused with the right reason in errno.
+ * Make one call, and print whether it was refused.
  *
- * What it prints is compared with tests/expected/refusals.txt. The standard error
- * goes the same way, and all lines of this program go there. On the standard output,
- * they would be written over what the library printed on the standard error.
+ * @param const struct refused_call *call
+ *   The call.
+ * @param struct allocator_counter *counter
+ *   The allocator that can fail.
+ */
+static void make_call(const struct refused_call *call, struct allocator_counter *counter) {
+  if (call->failing_allocation > 0) {
+    allocator_counter_fail_once(counter, call->failing_allocation);
+  }
+  errno = 0;
+  int is_call_refused = call->run();
+  int is_reason_right = errno == call->expected_error;
+  allocator_counter_fail_none(counter);
+  (void)fprintf(stderr, "%s: refused %d, with the right reason %d\n", call->name, is_call_refused, is_reason_right);
+}
+
+/**
+ * Make every call that the library must refuse. Whatever the library printed itself would
+ * stand between the lines of this program.
  *
  * @return int
- *   EXIT_SUCCESS, or EXIT_FAILURE when the test can't start.
+ *   EXIT_SUCCESS, or EXIT_FAILURE when the program can't prepare the calls.
  */
 int main(void) {
   static struct allocator_counter counter;
@@ -747,14 +768,7 @@ int main(void) {
     return EXIT_FAILURE;
   }
   for (size_t i = 0; i < sizeof(calls) / sizeof(calls[0]); i++) {
-    if (calls[i].failing_allocation > 0) {
-      allocator_counter_fail_once(&counter, calls[i].failing_allocation);
-    }
-    errno = 0;
-    const int is_call_refused = calls[i].run();
-    const int is_reason_right = (errno == calls[i].expected_error);
-    allocator_counter_fail_none(&counter);
-    (void)fprintf(stderr, "%s: refused %d, with the right reason %d\n", calls[i].name, is_call_refused, is_reason_right);
+    make_call(&calls[i], &counter);
   }
   (void)remove(LONG_FILE);
   return EXIT_SUCCESS;
