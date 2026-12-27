@@ -1,6 +1,6 @@
 /**
  * @file test_files.c
- * @brief Look at files without the library that is tested.
+ * @brief Prepare files, look at them, and look at errno, without the library that is tested.
  */
 
 /**
@@ -13,12 +13,8 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <test.h>
 #include "test_files.h"
-
-/**
- * One byte more than the longest text that is compared.
- */
-#define TEXT_SIZE 1001
 
 /** {@inheritdoc} */
 int file_exists(const char *path) {
@@ -31,15 +27,31 @@ int file_exists(const char *path) {
 }
 
 /** {@inheritdoc} */
-int file_holds(const char *path, const char *text) {
+int file_holds_bytes(const char *path, const char *bytes, size_t length) {
   FILE *stream = fopen(path, "rb");
   if (stream == NULL) {
     return 0;
   }
-  char contents[TEXT_SIZE];
-  size_t length = fread(contents, 1, sizeof(contents), stream);
+  int is_same = unit_test_stream_holds(stream, bytes, length);
   (void)fclose(stream);
-  return length == strlen(text) && memcmp(contents, text, length) == 0;
+  return is_same;
+}
+
+/** {@inheritdoc} */
+int file_holds(const char *path, const char *text) {
+  size_t length = strlen(text);
+  return file_holds_bytes(path, text, length);
+}
+
+/** {@inheritdoc} */
+int file_prepare_bytes(const char *path, const char *bytes, size_t length) {
+  FILE *stream = fopen(path, "wb");
+  if (stream == NULL) {
+    return 1;
+  }
+  size_t written_length = fwrite(bytes, 1, length, stream);
+  int close_status = fclose(stream);
+  return (written_length == length && close_status == 0) ? 0 : 1;
 }
 
 /** {@inheritdoc} */
@@ -47,12 +59,8 @@ int file_prepare(const char *path, const char *text) {
   if (text == NULL) {
     return (remove(path) == 0 || errno == ENOENT) ? 0 : 1;
   }
-  FILE *stream = fopen(path, "wb");
-  if (stream == NULL) {
-    return 1;
-  }
-  int is_written = fputs(text, stream) != EOF;
-  return (fclose(stream) == 0 && is_written) ? 0 : 1;
+  size_t length = strlen(text);
+  return file_prepare_bytes(path, text, length);
 }
 
 /** {@inheritdoc} */
@@ -62,4 +70,16 @@ int file_permissions(const char *path) {
     return -1;
   }
   return (int)(information.st_mode & (S_IRWXU | S_IRWXG | S_IRWXO));
+}
+
+/** {@inheritdoc} */
+int has_failed_with(int has_failed, int expected_error) {
+  int error = errno;
+  if (has_failed == 0) {
+    return 0;
+  }
+  if (error != expected_error) {
+    printf("  errno is %d, expected %d.\n", error, expected_error);
+  }
+  return error == expected_error;
 }

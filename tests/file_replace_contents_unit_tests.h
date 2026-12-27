@@ -1,8 +1,13 @@
+/**
+ * @file file_replace_contents_unit_tests.h
+ * @brief The tests of file_replace_contents().
+ */
+
 #ifndef FILE_REPLACE_CONTENTS_UNIT_TESTS_H
 #define FILE_REPLACE_CONTENTS_UNIT_TESTS_H
 
 /**
- * Runs the unit tests for file_replace_contents().
+ * Run the tests of file_replace_contents().
  *
  * @return int
  *   EXIT_SUCCESS if all tests pass, otherwise EXIT_FAILURE.

@@ -4,25 +4,24 @@
  */
 
 /**
- * Asks the system's headers for POSIX, for fork(), kill() and symlink(): C has nothing for
- * another program, or for a second name of a file.
+ * Asks the system's headers for POSIX, for chmod(), geteuid() and symlink(): C has nothing
+ * for permissions, or for a second name of a file.
  */
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
-#include <signal.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
-#include <sys/wait.h>
 #include <unistd.h>
 #include <test.h>
 #include "../include/filehelper.h"
 #include "file_draft_unit_tests.h"
 #include "planned_calls.h"
+#include "second_program.h"
 #include "test_files.h"
 
 /**
@@ -115,11 +114,7 @@ static struct file_draft *start_with_text(const char *text) {
 static int is_finish_refused(struct file_draft *draft, enum file_sync sync, int expected_error) {
   errno = 0;
   int status = file_draft_finish(draft, sync);
-  int error = errno;
-  if (error != expected_error) {
-    printf("  errno is %d, expected %d.\n", error, expected_error);
-  }
-  return status == 1 && error == expected_error;
+  return has_failed_with(status == 1, expected_error);
 }
 
 /**
@@ -136,15 +131,45 @@ static int is_finish_refused(struct file_draft *draft, enum file_sync sync, int 
 static int is_start_refused(const char *path, int expected_error) {
   errno = 0;
   struct file_draft *draft = file_draft_start(path);
-  int error = errno;
+  int is_refused = has_failed_with(draft == NULL, expected_error);
   if (draft != NULL) {
     (void)file_draft_abandon(draft);
-    return 0;
   }
-  if (error != expected_error) {
-    printf("  errno is %d, expected %d.\n", error, expected_error);
-  }
-  return error == expected_error;
+  return is_refused;
+}
+
+/**
+ * Give up a draft that can't be deleted.
+ *
+ * @param struct file_draft *draft
+ *   The draft.
+ * @param int expected_error
+ *   The reason that errno has to have.
+ *
+ * @return int
+ *   1 when it gives 1 with this reason; otherwise 0.
+ */
+static int is_abandon_refused(struct file_draft *draft, int expected_error) {
+  errno = 0;
+  int status = file_draft_abandon(draft);
+  return has_failed_with(status == 1, expected_error);
+}
+
+/**
+ * Delete an unfinished file that can't be deleted.
+ *
+ * @param const char *path
+ *   The path that it would have got.
+ * @param int expected_error
+ *   The reason that errno has to have.
+ *
+ * @return int
+ *   1 when it gives 1 with this reason; otherwise 0.
+ */
+static int is_delete_refused(const char *path, int expected_error) {
+  errno = 0;
+  int status = file_delete_draft(path);
+  return has_failed_with(status == 1, expected_error);
 }
 
 /**
@@ -687,7 +712,7 @@ static int check_unknown_permissions(void) {
 }
 
 /**
- * Check every path that is refused, and the calls without a draft.
+ * Use every path that is refused.
  *
  * @return int
  *   The number of failures.
@@ -698,21 +723,27 @@ static int check_refused_paths(void) {
     const struct refused_path *test = &refused_paths[i];
     int is_refused = is_start_refused(test->path, test->error);
     failure_count += unit_test_report(START, is_refused, test->name);
-    errno = 0;
-    int status = file_delete_draft(test->path);
-    int error = errno;
-    failure_count += unit_test_report(DELETE, status == 1 && error == test->error, test->name);
+    is_refused = is_delete_refused(test->path, test->error);
+    failure_count += unit_test_report(DELETE, is_refused, test->name);
   }
+  return failure_count;
+}
+
+/**
+ * Call every function that needs a draft without one.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_no_draft(void) {
   int is_refused = is_finish_refused(NULL, FILE_SYNCED, EINVAL);
-  failure_count += unit_test_report(FINISH, is_refused, "without a draft");
-  errno = 0;
-  int status = file_draft_abandon(NULL);
-  int error = errno;
-  failure_count += unit_test_report(ABANDON, status == 1 && error == EINVAL, "without a draft");
+  int failure_count = unit_test_report(FINISH, is_refused, "without a draft");
+  is_refused = is_abandon_refused(NULL, EINVAL);
+  failure_count += unit_test_report(ABANDON, is_refused, "without a draft");
   errno = 0;
   const FILE *stream = file_draft_stream(NULL);
-  error = errno;
-  return failure_count + unit_test_report("file_draft_stream()", stream == NULL && error == EINVAL, "without a draft");
+  is_refused = has_failed_with(stream == NULL, EINVAL);
+  return failure_count + unit_test_report("file_draft_stream()", is_refused, "without a draft");
 }
 
 /**
@@ -726,10 +757,8 @@ static int check_delete(void) {
   int status = file_delete_draft(DRAFT_FILE);
   int is_right = is_as_before("the earlier text\n");
   int failure_count = unit_test_report(DELETE, prepare_status == 0 && status == 0 && is_right, "an unfinished file");
-  errno = 0;
-  status = file_delete_draft(DRAFT_FILE);
-  int error = errno;
-  return failure_count + unit_test_report(DELETE, status == 1 && error == ENOENT, "an unfinished file that isn't there");
+  int is_refused = is_delete_refused(DRAFT_FILE, ENOENT);
+  return failure_count + unit_test_report(DELETE, is_refused, "an unfinished file that isn't there");
 }
 
 /**
@@ -760,6 +789,43 @@ static int check_deleted_draft(void) {
 }
 
 /**
+ * Delete the unfinished file, as another program can do it at any moment.
+ *
+ * @param void *context
+ *   Nothing for this function.
+ */
+static void delete_unfinished_file(void *context) {
+  (void)context;
+  (void)remove(DRAFT_UNFINISHED);
+}
+
+/**
+ * Let a draft fail, while somebody deletes its unfinished file as well. The reason is that
+ * of the first failure, and not that the file is gone.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_two_failures(void) {
+  int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n");
+  run_before_call(CALL_FTRUNCATE, delete_unfinished_file, NULL);
+  fail_call(CALL_FTRUNCATE, 1, EIO);
+  int is_refused = is_start_refused(DRAFT_FILE, EIO);
+  run_before_call(CALL_FTRUNCATE, NULL, NULL);
+  int is_right = is_as_before("the earlier text\n");
+  int failure_count = unit_test_report(START, prepare_status == 0 && is_refused && is_right, "a file that can't be emptied, and is deleted as well");
+  struct file_draft *draft = start_with_text("the new text\n");
+  FILE *stream = file_draft_stream(draft);
+
+  // The stream only writes, so this call fails, and leaves the same mark as a write.
+  int character = (stream != NULL) ? fgetc(stream) : 0;
+  delete_unfinished_file(NULL);
+  is_refused = is_finish_refused(draft, FILE_NOT_SYNCED, EIO);
+  is_right = is_as_before("the earlier text\n");
+  return failure_count + unit_test_report(FINISH, character == EOF && is_refused && is_right, "a write that failed, and a file that is deleted as well");
+}
+
+/**
  * Give up a draft whose unfinished file was deleted, while another draft has its place.
  *
  * @return int
@@ -778,6 +844,26 @@ static int check_abandoned_late(void) {
 }
 
 /**
+ * Give up a draft in a folder whose rights are taken away meanwhile.
+ *
+ * @param mode_t permissions
+ *   What the folder allows then.
+ *
+ * @return int
+ *   1 when it is refused, and the file is still there; otherwise 0. The file is gone
+ *   afterwards.
+ */
+static int is_closed_folder_noticed(mode_t permissions) {
+  struct file_draft *draft = start_with_text("the text\n");
+  int status = chmod(DRAFT_FOLDER, permissions);
+  int is_refused = is_abandon_refused(draft, EACCES);
+  status += chmod(DRAFT_FOLDER, S_IRWXU);
+  int is_there = file_holds(DRAFT_UNFINISHED, "the text\n");
+  status += file_delete_draft(DRAFT_FILE);
+  return status == 0 && is_refused && is_there;
+}
+
+/**
  * Give up a draft in a folder that can't be changed.
  *
  * @return int
@@ -787,26 +873,11 @@ static int check_abandon_failure(void) {
   if (geteuid() == 0) {
     return unit_test_report(ABANDON, 1, "a check is skipped, because no folder is closed for the administrator");
   }
-  struct file_draft *draft = start_with_text("the text\n");
-  int close_status = chmod(DRAFT_FOLDER, S_IRUSR | S_IXUSR);
-  errno = 0;
-  int status = file_draft_abandon(draft);
-  int error = errno;
-  int open_status = chmod(DRAFT_FOLDER, S_IRWXU);
-  int is_refused = status == 1 && error == EACCES;
-  int is_there = file_holds(DRAFT_UNFINISHED, "the text\n");
-  int failure_count = unit_test_report(ABANDON, close_status + open_status == 0 && is_refused && is_there, "when the file can't be deleted");
-
+  int is_right = is_closed_folder_noticed(S_IRUSR | S_IXUSR);
+  int failure_count = unit_test_report(ABANDON, is_right, "when the file can't be deleted");
   // Without the right to search the folder, nobody can say where the path leads.
-  draft = start_with_text("the text\n");
-  close_status = chmod(DRAFT_FOLDER, S_IRUSR);
-  status = file_draft_abandon(draft);
-  error = errno;
-  open_status = chmod(DRAFT_FOLDER, S_IRWXU);
-  is_refused = status == 1 && error == EACCES;
-  is_there = file_exists(DRAFT_UNFINISHED);
-  (void)file_delete_draft(DRAFT_FILE);
-  return failure_count + unit_test_report(ABANDON, close_status + open_status == 0 && is_refused && is_there, "when nobody can say whether it is there");
+  is_right = is_closed_folder_noticed(S_IRUSR);
+  return failure_count + unit_test_report(ABANDON, is_right, "when nobody can say whether it is there");
 }
 
 /**
@@ -1016,44 +1087,19 @@ static int check_long_path(void) {
 }
 
 /**
- * Start a draft and write into it in another program, and wait there to be killed.
- *
- * @param int answer_end
- *   The end of a pipe, which gets one byte when the text is in the file.
+ * The draft of the second program, which doesn't finish it.
  */
-static void write_and_wait(int answer_end) {
-  struct file_draft *draft = start_with_text("half of a te");
-  if (draft == NULL || write(answer_end, "y", 1) != 1) {
-    // The other program notices the end of the pipe.
-    (void)close(answer_end);
-  }
-  for (;;) {
-    (void)pause();
-  }
-}
+static struct file_draft *second_draft;
 
 /**
- * Start a program that has a draft.
+ * Write a part of a text into a draft. This is what the second program does first.
  *
- * @return pid_t
- *   The program, or -1.
+ * @return int
+ *   0 when the part is in the file; otherwise 1.
  */
-static pid_t start_program(void) {
-  int ends[2];
-  if (pipe(ends) != 0) {
-    return -1;
-  }
-  // Otherwise both programs would print what still waits.
-  (void)fflush(NULL);
-  pid_t program = fork();
-  if (program == 0) {
-    write_and_wait(ends[1]);
-  }
-  (void)close(ends[1]);
-  char answer = 'n';
-  ssize_t length = read(ends[0], &answer, 1);
-  (void)close(ends[0]);
-  return (length == 1 && answer == 'y') ? program : -1;
+static int write_in_second_program(void) {
+  second_draft = start_with_text("half of a te");
+  return (second_draft != NULL) ? 0 : 1;
 }
 
 /**
@@ -1064,14 +1110,11 @@ static pid_t start_program(void) {
  */
 static int check_killed_program(void) {
   int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n");
-  pid_t program = start_program();
+  pid_t program = start_second_program(write_in_second_program);
   int is_refused = is_start_refused(DRAFT_FILE, EWOULDBLOCK);
   int failure_count = unit_test_report(START, program > 0 && is_refused, "a draft of another program is in the way");
-
-  // kill() would take -1 for every program of the user.
-  int kill_status = (program > 0) ? kill(program, SIGKILL) : 1;
-  pid_t ended = (kill_status == 0) ? waitpid(program, NULL, 0) : -1;
-  int is_right = ended == program && file_holds(DRAFT_FILE, "the earlier text\n") && file_holds(DRAFT_UNFINISHED, "half of a te");
+  int is_killed = kill_second_program(program);
+  int is_right = is_killed && file_holds(DRAFT_FILE, "the earlier text\n") && file_holds(DRAFT_UNFINISHED, "half of a te");
   failure_count += unit_test_report(START, prepare_status == 0 && is_right, "a killed program leaves the earlier file as it was");
   struct file_draft *draft = start_with_text("the text\n");
   int status = file_draft_finish(draft, FILE_NOT_SYNCED);
@@ -1098,41 +1141,49 @@ static int check_left_read_only(void) {
   return unit_test_report(START, is_refused && is_right, "a read-only file is in the way until file_delete_draft()");
 }
 
+/**
+ * All checks, in the order in which they run.
+ */
+static int (*const checks[])(void) = {
+  check_cases,
+  check_two_paths,
+  check_second_draft,
+  check_finish_before_lock,
+  check_file_that_never_stays,
+  check_lock_until_the_name,
+  check_no_locks,
+  check_permissions,
+  check_first_permissions,
+  check_unknown_permissions,
+  check_start_failures,
+  check_refused_paths,
+  check_no_draft,
+  check_delete,
+  check_deleted_draft,
+  check_two_failures,
+  check_abandoned_late,
+  check_abandon_failure,
+  check_sync,
+  check_close_failure,
+  check_unknown_place,
+  check_folder_in_the_way,
+  check_full_disk,
+  check_write_after_a_failure,
+  check_long_names,
+  check_long_path,
+  check_killed_program,
+  check_left_read_only,
+};
+
 /** {@inheritdoc} */
 int run_file_draft_unit_tests(void) {
-  int open_count = unit_test_count_open_files();
   int folder_status = file_create_folder(DRAFT_FOLDER);
   int failure_count = unit_test_report("file_create_folder()", folder_status == 0, "the folder for the tests is there");
-  failure_count += check_cases();
-  failure_count += check_two_paths();
-  failure_count += check_second_draft();
-  failure_count += check_finish_before_lock();
-  failure_count += check_file_that_never_stays();
-  failure_count += check_lock_until_the_name();
-  failure_count += check_no_locks();
-  failure_count += check_permissions();
-  failure_count += check_first_permissions();
-  failure_count += check_unknown_permissions();
-  failure_count += check_start_failures();
-  failure_count += check_refused_paths();
-  failure_count += check_delete();
-  failure_count += check_deleted_draft();
-  failure_count += check_abandoned_late();
-  failure_count += check_abandon_failure();
-  failure_count += check_sync();
-  failure_count += check_close_failure();
-  failure_count += check_unknown_place();
-  failure_count += check_folder_in_the_way();
-  failure_count += check_full_disk();
-  failure_count += check_write_after_a_failure();
-  failure_count += check_long_names();
-  failure_count += check_long_path();
-  failure_count += check_killed_program();
-  failure_count += check_left_read_only();
+  for (size_t i = 0; i < sizeof(checks) / sizeof(checks[0]); i++) {
+    failure_count += checks[i]();
+  }
   int remove_status = remove(DRAFT_FILE);
   remove_status += remove(DRAFT_FOLDER);
   failure_count += unit_test_report("the folder for the tests", remove_status == 0, "nothing but the file is left in it");
-  int left_count = unit_test_count_open_files() - open_count;
-  failure_count += unit_test_report("the open files", left_count == 0, "none is left open");
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

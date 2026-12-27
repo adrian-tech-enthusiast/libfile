@@ -1,3 +1,8 @@
+/**
+ * @file threads_main.c
+ * @brief Read one stream with several threads, to show that every line comes whole.
+ */
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +27,7 @@
  * What one thread read.
  */
 struct reading {
+
   /**
    * The stream, which all threads share.
    *
@@ -45,7 +51,7 @@ struct reading {
 };
 
 /**
- * Says whether a line is one that write_lines() wrote.
+ * Tell whether a line is one that write_lines() wrote.
  *
  * @param const char *line
  *   The line.
@@ -60,11 +66,11 @@ static int is_whole(const char *line, size_t length) {
     return 0;
   }
   const char letter[] = {line[0], '\0'};
-  return (strspn(line, letter) == LETTER_COUNT);
+  return strspn(line, letter) == LETTER_COUNT;
 }
 
 /**
- * Reads lines until none is left.
+ * Read lines until none is left.
  *
  * @param void *argument
  *   The struct reading of this thread.
@@ -77,7 +83,7 @@ static int read_lines(void *argument) {
   char *line = NULL;
   size_t length = 0;
   while (file_read_line(reading->stream, LETTER_COUNT + 1, &line, &length) == FILE_LINE) {
-    if (is_whole(line, length) == 1) {
+    if (is_whole(line, length)) {
       reading->whole_count++;
     } else {
       reading->torn_count++;
@@ -88,7 +94,7 @@ static int read_lines(void *argument) {
 }
 
 /**
- * Writes the file for the threads.
+ * Write the file for the threads.
  *
  * @return int
  *   0 on success, otherwise 1.
@@ -110,20 +116,15 @@ static int write_lines(void) {
 }
 
 /**
- * Lets several threads read lines from one stream: each line comes whole, and to one
- * of them.
+ * Let the threads read the lines of one stream, and add up what they read.
  *
- * @return int
- *   EXIT_SUCCESS, or EXIT_FAILURE when the file or a thread is missing.
+ * @param FILE *stream
+ *   The stream.
+ *
+ * @return struct reading
+ *   The stream, and the lines of all threads together.
  */
-int main(void) {
-  if (write_lines() != 0) {
-    return EXIT_FAILURE;
-  }
-  FILE *stream = file_open(THREAD_FILE);
-  if (stream == NULL) {
-    return EXIT_FAILURE;
-  }
+static struct reading read_together(FILE *stream) {
   thrd_t threads[THREAD_COUNT];
   struct reading readings[THREAD_COUNT];
   int started_count = 0;
@@ -134,15 +135,34 @@ int main(void) {
     }
     started_count++;
   }
-  int whole_count = 0;
-  int torn_count = 0;
+  printf("%d threads started\n", started_count);
+  struct reading sum = {.stream = stream, .whole_count = 0, .torn_count = 0};
   for (int i = 0; i < started_count; i++) {
     (void)thrd_join(threads[i], NULL);
-    whole_count += readings[i].whole_count;
-    torn_count += readings[i].torn_count;
+    sum.whole_count += readings[i].whole_count;
+    sum.torn_count += readings[i].torn_count;
   }
-  const int close_status = file_close(stream);
+  return sum;
+}
+
+/**
+ * Let several threads read lines from one stream: each line comes whole, and to one of
+ * them.
+ *
+ * @return int
+ *   EXIT_SUCCESS, or EXIT_FAILURE when the file is missing.
+ */
+int main(void) {
+  if (write_lines() != 0) {
+    return EXIT_FAILURE;
+  }
+  FILE *stream = file_open(THREAD_FILE);
+  if (stream == NULL) {
+    return EXIT_FAILURE;
+  }
+  struct reading sum = read_together(stream);
+  int close_status = file_close(stream);
   (void)remove(THREAD_FILE);
-  printf("%d threads read %d whole lines and %d torn ones, close %d\n", started_count, whole_count, torn_count, close_status);
+  printf("%d whole lines and %d torn ones, close %d\n", sum.whole_count, sum.torn_count, close_status);
   return EXIT_SUCCESS;
 }

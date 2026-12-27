@@ -1,3 +1,8 @@
+/**
+ * @file file_error_text_unit_tests.c
+ * @brief The tests of file_error_text().
+ */
+
 #include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -6,56 +11,65 @@
 #include <test.h>
 #include "../include/filehelper.h"
 #include "file_error_text_unit_tests.h"
+#include "planned_calls.h"
+#include "test_files.h"
 
 /**
- * An error number that no system has.
+ * What the checks are about.
+ */
+#define ERROR_TEXT "file_error_text()"
+
+/**
+ * An error for which the system has no text.
  */
 #define UNKNOWN_ERROR 987654
 
 /**
- * What the place of a text holds before each call.
+ * What the place holds before each call.
  */
 #define UNTOUCHED "untouched"
 
 /**
- * Room for the name of a check: two texts of up to 100 bytes, and some numbers.
+ * The room for a text, and for the name of a check.
  */
+#define TEXT_SIZE 100
 #define NAME_SIZE 320
 
 /**
- * One reason, and what must be written.
+ * An error, a path, the room for the text, and what must come out.
  */
 struct reason_case {
+
   /**
-   * What errno holds before the call.
+   * What errno is.
    *
    * @var int error.
    */
   int error;
 
   /**
-   * The path, or NULL for the reason alone.
+   * The path, or NULL.
    *
    * @var const char *path.
    */
   const char *path;
 
   /**
-   * The size that the call gets.
+   * The room, at most TEXT_SIZE.
    *
    * @var size_t size.
    */
   size_t size;
 
   /**
-   * What the call must return.
+   * 0 when the whole text fits, otherwise 1.
    *
    * @var int expected_status.
    */
   int expected_status;
 
   /**
-   * What must be written.
+   * The text.
    *
    * @var const char *expected_text.
    */
@@ -63,9 +77,8 @@ struct reason_case {
 };
 
 /**
- * The cases: with a path and without one, an error that nobody knows, a text that
- * just fits, one that is a character too long, one that loses its path, room for
- * the closing NUL only, and no room at all.
+ * The cases. The ones with a letter of UTF-8 cut the text in front of the letter, and at
+ * each of its bytes.
  */
 static const struct reason_case reason_cases[] = {
   {ENOENT, "settings/main.ini", 100, 0, "No such file or directory: settings/main.ini"},
@@ -81,81 +94,88 @@ static const struct reason_case reason_cases[] = {
   {EISDIR, "ab", 0, 1, UNTOUCHED},
   {EISDIR, "a\xc3\xa9", 20, 0, "Is a directory: a\xc3\xa9"},
   {EISDIR, "a\xc3\xa9", 19, 1, "Is a directory: a"},
+  {EISDIR, "a\xc3\xbf", 19, 1, "Is a directory: a"},
   {EISDIR, "a\xf0\x9f\x98\x80", 22, 0, "Is a directory: a\xf0\x9f\x98\x80"},
   {EISDIR, "a\xf0\x9f\x98\x80", 21, 1, "Is a directory: a"},
   {EISDIR, "a\xf0\x9f\x98\x80", 20, 1, "Is a directory: a"},
   {EISDIR, "a\xf0\x9f\x98\x80", 19, 1, "Is a directory: a"},
-  {EISDIR, "\x80\x81\x82\x83\x84", 21, 1, "Is a directory: \x80\x81\x82\x83"}
+  {EISDIR, "\x80\x81\x82\x83\x84", 21, 1, "Is a directory: \x80\x81\x82\x83"},
 };
 
 /**
- * Checks one case: the text, the status, and that errno stays as it was.
+ * Describe the error of a case.
  *
- * @param const struct reason_case *test_case
+ * @param const struct reason_case *test
  *   The case.
  *
  * @return int
- *   The number of failures: 0 or 1.
+ *   0 when the text and the status are right, and errno stays; otherwise 1.
  */
-static int check_reason(const struct reason_case *test_case) {
-  char text[100] = UNTOUCHED;
-  errno = test_case->error;
-  const int status = file_error_text(test_case->path, text, test_case->size);
-  const int error = errno;
-  int is_right = (status == test_case->expected_status && error == test_case->error);
-  if (strcmp(text, test_case->expected_text) != 0) {
-    is_right = 0;
-  }
+static int check_reason(const struct reason_case *test) {
+  char text[TEXT_SIZE] = UNTOUCHED;
+  errno = test->error;
+  int status = file_error_text(test->path, text, test->size);
+  int is_kept = errno == test->error;
+  int is_same = strcmp(text, test->expected_text) == 0;
   char name[NAME_SIZE];
-  snprintf(name, sizeof(name), "errno %d and size %zu give %d and \"%s\" (%d and \"%s\", errno %d)", test_case->error, test_case->size, test_case->expected_status, test_case->expected_text, status, text, error);
-  return unit_test_report("file_error_text()", is_right, name);
-}
-
-/**
- * Checks the reason after a call that really failed, and a call without a place
- * for the text.
- *
- * @return int
- *   The number of failures.
- */
-static int check_failed_read(void) {
-  const char *path = "./tests/test-missing-file.txt";
-  char text[100] = UNTOUCHED;
-  size_t length = 0;
-  const char *contents = file_read(path, &length);
-  const int status = file_error_text(path, text, sizeof(text));
-  const int status_without_place = file_error_text(path, NULL, sizeof(text));
-  const int error = errno;
-  int is_right = (contents == NULL && status == 0 && status_without_place == 1);
-  if (error != ENOENT || strcmp(text, "No such file or directory: ./tests/test-missing-file.txt") != 0) {
-    is_right = 0;
-  }
-  char name[NAME_SIZE];
-  snprintf(name, sizeof(name), "it gives the reason for a file that is missing (\"%s\")", text);
-  return unit_test_report("file_error_text()", is_right, name);
+  (void)snprintf(name, sizeof(name), "errno %d and size %zu give %d and \"%s\" (%d and \"%s\")", test->error, test->size, test->expected_status, test->expected_text, status, text);
+  return unit_test_report(ERROR_TEXT, status == test->expected_status && is_kept && is_same, name);
 }
 
 /**
  * Describe an error in the place where the path stands.
  *
+ * @param size_t offset
+ *   Where the path begins in the text.
+ *
+ * @return int
+ *   0 when the text is right; otherwise 1.
+ */
+static int check_path_in_the_text(size_t offset) {
+  char text[TEXT_SIZE] = "";
+  char *path = &text[offset];
+  memcpy(path, "settings/main.ini", sizeof("settings/main.ini"));
+  errno = EISDIR;
+  int status = file_error_text(path, text, sizeof(text));
+  int is_same = strcmp(text, "Is a directory: settings/main.ini") == 0;
+  char name[NAME_SIZE];
+  (void)snprintf(name, sizeof(name), "a path at byte %zu of the text itself", offset);
+  return unit_test_report(ERROR_TEXT, status == 0 && is_same, name);
+}
+
+/**
+ * Describe an error in a language with letters of two bytes, and cut the reason inside such
+ * a letter. The byte that is free then gets nothing of the path.
+ *
+ * @return int
+ *   0 when the text ends in front of the letter; otherwise 1.
+ */
+static int check_cut_reason(void) {
+  char text[sizeof("Zugriff verw") + 1] = UNTOUCHED;
+  plan_error_text("Zugriff verw\xc3\xa4hrt");
+  errno = EACCES;
+  int status = file_error_text("settings.ini", text, sizeof(text));
+  int failure_count = unit_test_report(ERROR_TEXT, status == 1, "a reason that is cut inside a letter");
+  return failure_count + unit_test_text("file_error_text(): nothing follows it", text, "Zugriff verw");
+}
+
+/**
+ * Describe the error of a call that really failed, and leave out the place for a text.
+ *
  * @return int
  *   The number of failures.
  */
-static int check_path_in_the_text(void) {
-  static const size_t offsets[] = {0, 1, 15, 16, 17, 40};
-  int failure_count = 0;
-  for (size_t i = 0; i < sizeof(offsets) / sizeof(offsets[0]); i++) {
-    char text[100] = "";
-    char *path = &text[offsets[i]];
-    (void)snprintf(path, 20, "settings/main.ini");
-    errno = EISDIR;
-    int status = file_error_text(path, text, sizeof(text));
-    char name[NAME_SIZE];
-    (void)snprintf(name, sizeof(name), "a path at byte %zu of the text itself", offsets[i]);
-    int is_right = status == 0 && strcmp(text, "Is a directory: settings/main.ini") == 0;
-    failure_count += unit_test_report("file_error_text()", is_right, name);
-  }
-  return failure_count;
+static int check_failed_read(void) {
+  const char *path = "build/missing.txt";
+  size_t length = 0;
+  const char *contents = file_read(path, &length);
+  char text[TEXT_SIZE] = UNTOUCHED;
+  int status = file_error_text(path, text, sizeof(text));
+  int failure_count = unit_test_report("file_read()", contents == NULL && status == 0, "a file that isn't there");
+  failure_count += unit_test_text("file_error_text(): the reason", text, "No such file or directory: build/missing.txt");
+  status = file_error_text(path, NULL, sizeof(text));
+  int is_kept = has_failed_with(status == 1, ENOENT);
+  return failure_count + unit_test_report(ERROR_TEXT, is_kept, "without a place for the text, errno stays too");
 }
 
 /** {@inheritdoc} */
@@ -164,7 +184,12 @@ int run_file_error_text_unit_tests(void) {
   for (size_t i = 0; i < sizeof(reason_cases) / sizeof(reason_cases[0]); i++) {
     failure_count += check_reason(&reason_cases[i]);
   }
+  // The reason and what stands behind it have 16 bytes.
+  static const size_t offsets[] = {0, 1, 15, 16, 17, 40};
+  for (size_t i = 0; i < sizeof(offsets) / sizeof(offsets[0]); i++) {
+    failure_count += check_path_in_the_text(offsets[i]);
+  }
+  failure_count += check_cut_reason();
   failure_count += check_failed_read();
-  failure_count += check_path_in_the_text();
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

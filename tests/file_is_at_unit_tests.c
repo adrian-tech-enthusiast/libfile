@@ -1,265 +1,188 @@
 /**
- * Asks the system's headers for POSIX, for fmemopen(), link(), rename() and
- * symlink(): C has nothing for a stream without a file, a second name of a file
- * or a link to one.
+ * @file file_is_at_unit_tests.c
+ * @brief The tests of file_is_at().
+ */
+
+/**
+ * Asks the system's headers for POSIX, for link(), symlink() and fmemopen(): C has neither
+ * a second name of a file, nor a stream without one.
  */
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 #include <test.h>
 #include "../include/filehelper.h"
 #include "file_is_at_unit_tests.h"
+#include "planned_calls.h"
+#include "test_files.h"
 
 /**
- * The file that the tests open.
+ * What the checks are about.
  */
-#define IS_AT_FILE "build/file_is_at_unit_tests.txt"
+#define IS_AT "file_is_at()"
 
 /**
- * The second name, or the replacement, of the file that the tests open.
+ * A folder for the tests, the file of the stream with its other names, and another file.
  */
-#define IS_AT_SECOND_FILE "build/file_is_at_second.txt"
+#define PLACE_FOLDER "build/file_is_at_unit_tests"
+#define PLACE_FILE PLACE_FOLDER "/file.txt"
+#define SYMBOLIC_LINK PLACE_FOLDER "/symbolic.txt"
+#define SECOND_NAME PLACE_FOLDER "/second.txt"
+#define OTHER_FILE PLACE_FOLDER "/other.txt"
+#define MISSING_FILE PLACE_FOLDER "/missing.txt"
 
 /**
- * A symbolic link to the file that the tests open.
+ * An error that no call here gives. It must still be there when nothing went wrong.
  */
-#define IS_AT_LINK "build/file_is_at_link.txt"
+#define EARLIER_ERROR ENOTTY
 
 /**
- * The file on another drive: its st_dev differs from the test file's.
+ * A path, and the answer for the stream of PLACE_FILE.
  */
-#define OTHER_DRIVE_FILE "/dev/null"
+struct place_case {
+
+  /**
+   * The name of the check.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * The path.
+   *
+   * @var const char *path.
+   */
+  const char *path;
+
+  /**
+   * What the function must answer.
+   *
+   * @var int expected.
+   */
+  int expected;
+
+  /**
+   * What errno has to be after a 0.
+   *
+   * @var int error.
+   */
+  int error;
+};
 
 /**
- * A path with no file behind it.
+ * The paths.
  */
-#define MISSING_FILE "build/file_is_at_missing.txt"
+static const struct place_case place_cases[] = {
+  {"its own path", PLACE_FILE, 1, 0},
+  {"a symbolic link to it", SYMBOLIC_LINK, 1, 0},
+  {"its second name", SECOND_NAME, 1, 0},
+  {"another file", OTHER_FILE, 0, EARLIER_ERROR},
+  {"a file on another drive", "/dev/null", 0, EARLIER_ERROR},
+  {"no file", MISSING_FILE, 0, ENOENT},
+  {"without a path", NULL, 0, EINVAL},
+};
 
 /**
- * Opens the file, asks whether the path leads to it, and closes the stream.
+ * Ask about a path.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param const struct place_case *test
+ *   The path and the answer.
  *
  * @return int
- *   The number of failures.
+ *   0 when the answer is right; otherwise 1.
  */
-static int check_same_file(void) {
-  const int write_status = file_put_contents(IS_AT_FILE, "text");
-  FILE *stream = file_update(IS_AT_FILE);
-  const int lock_status = file_lock(stream);
-  const int is_at = file_is_at(stream, IS_AT_FILE);
-  int failure_count = unit_test_report("file_is_at()", write_status == 0 && stream != NULL, "the file for the tests is there");
-  failure_count += unit_test_report("file_is_at()", lock_status == 0 && is_at == 1, "the same file after file_lock()");
-  const int close_status = file_close(stream);
-  failure_count += unit_test_report("file_close()", close_status == 0, "the file that was asked about");
-  (void)remove(IS_AT_FILE);
-  return failure_count;
+static int check_place(FILE *stream, const struct place_case *test) {
+  errno = EARLIER_ERROR;
+  int answer = file_is_at(stream, test->path);
+  int is_right = (test->expected == 1) ? (answer == 1) : has_failed_with(answer == 0, test->error);
+  return unit_test_report(IS_AT, is_right, test->name);
 }
 
 /**
- * Deletes the file behind an open stream, and asks about its path.
+ * Ask about every path with one stream, which has the lock.
  *
  * @return int
  *   The number of failures.
  */
-static int check_deleted(void) {
-  const int write_status = file_put_contents(IS_AT_FILE, "text");
-  FILE *stream = file_update(IS_AT_FILE);
-  const int delete_status = file_delete(IS_AT_FILE);
-  errno = 0;
-  const int is_at = file_is_at(stream, IS_AT_FILE);
-  const int error = errno;
-  int failure_count = unit_test_report("file_is_at()", write_status == 0 && delete_status == 0, "the file is deleted while it is open");
-  failure_count += unit_test_report("file_is_at()", is_at == 0 && error == ENOENT, "a deleted file");
-  const int close_status = file_close(stream);
-  failure_count += unit_test_report("file_close()", close_status == 0, "the file that is no longer there");
-  return failure_count;
+static int check_places(void) {
+  FILE *stream = file_update(PLACE_FILE);
+  int lock_status = file_lock(stream);
+  int failure_count = unit_test_report("file_lock()", lock_status == 0, "the stream has the lock");
+  for (size_t i = 0; i < sizeof(place_cases) / sizeof(place_cases[0]); i++) {
+    failure_count += check_place(stream, &place_cases[i]);
+  }
+  static const struct place_case same_number = {"the same number on another drive", PLACE_FILE, 0, EARLIER_ERROR};
+  move_next_file();
+  failure_count += check_place(stream, &same_number);
+  static const struct place_case unknown_file = {"when the system can't answer", PLACE_FILE, 0, EIO};
+  fail_call(CALL_FSTAT, 1, EIO);
+  failure_count += check_place(stream, &unknown_file);
+  int status = file_close(stream);
+  return failure_count + unit_test_report("file_close()", status == 0, "the stream is still a good one");
 }
 
 /**
- * Puts a file that already exists at a second path over the first one.
+ * Ask with streams whose file has no path, and without a stream.
  *
  * @return int
  *   The number of failures.
  */
-static int check_replaced(void) {
-  const int first_status = file_put_contents(IS_AT_FILE, "text");
-  const int second_status = file_put_contents(IS_AT_SECOND_FILE, "replacement");
-  FILE *stream = file_update(IS_AT_FILE);
-  const int delete_status = file_delete(IS_AT_FILE);
-  const int rename_status = rename(IS_AT_SECOND_FILE, IS_AT_FILE);
-  const int is_at = file_is_at(stream, IS_AT_FILE);
-  int failure_count = unit_test_report("file_is_at()", first_status == 0 && second_status == 0, "both files for the replacement are there");
-  failure_count += unit_test_report("file_is_at()", delete_status == 0 && rename_status == 0, "a replacement takes the path");
-  failure_count += unit_test_report("file_is_at()", is_at == 0, "a path that now leads to a new file");
-  const int close_status = file_close(stream);
-  failure_count += unit_test_report("file_close()", close_status == 0, "the file that was replaced");
-  (void)remove(IS_AT_FILE);
-  return failure_count;
-}
-
-/**
- * Asks about a symbolic link to the file behind an open stream.
- *
- * @return int
- *   The number of failures.
- */
-static int check_symbolic_link(void) {
-  const int write_status = file_put_contents(IS_AT_FILE, "text");
-  FILE *stream = file_update(IS_AT_FILE);
-  // The link stands in build/, so its target is the name only, as seen from there.
-  const int link_status = symlink("file_is_at_unit_tests.txt", IS_AT_LINK);
-  const int is_at = file_is_at(stream, IS_AT_LINK);
-  int failure_count = unit_test_report("file_is_at()", write_status == 0 && link_status == 0, "a link to the file is there");
-  failure_count += unit_test_report("file_is_at()", is_at == 1, "a link to it");
-  const int close_status = file_close(stream);
-  failure_count += unit_test_report("file_close()", close_status == 0, "the file behind the link");
-  (void)remove(IS_AT_LINK);
-  (void)remove(IS_AT_FILE);
-  return failure_count;
-}
-
-/**
- * Asks about a second name of the file behind an open stream.
- *
- * @return int
- *   The number of failures.
- */
-static int check_hard_link(void) {
-  const int write_status = file_put_contents(IS_AT_FILE, "text");
-  FILE *stream = file_update(IS_AT_FILE);
-  const int link_status = link(IS_AT_FILE, IS_AT_SECOND_FILE);
-  const int is_at = file_is_at(stream, IS_AT_SECOND_FILE);
-  int failure_count = unit_test_report("file_is_at()", write_status == 0 && link_status == 0, "a second name of the file is there");
-  failure_count += unit_test_report("file_is_at()", is_at == 1, "a second name of one file");
-  const int close_status = file_close(stream);
-  failure_count += unit_test_report("file_close()", close_status == 0, "the file with two names");
-  (void)remove(IS_AT_SECOND_FILE);
-  (void)remove(IS_AT_FILE);
-  return failure_count;
-}
-
-/**
- * Asks about a file on another drive than the one behind an open stream.
- *
- * @return int
- *   The number of failures.
- */
-static int check_other_drive(void) {
-  const int write_status = file_put_contents(IS_AT_FILE, "text");
-  FILE *stream = file_update(IS_AT_FILE);
-  const int is_at = file_is_at(stream, OTHER_DRIVE_FILE);
-  int failure_count = unit_test_report("file_is_at()", write_status == 0 && is_at == 0, "a file on another drive");
-  const int close_status = file_close(stream);
-  failure_count += unit_test_report("file_close()", close_status == 0, "the file on its own drive");
-  (void)remove(IS_AT_FILE);
-  return failure_count;
-}
-
-/**
- * Asks about a path with no file behind it.
- *
- * @return int
- *   The number of failures.
- */
-static int check_missing_file(void) {
-  const int write_status = file_put_contents(IS_AT_FILE, "text");
-  FILE *stream = file_update(IS_AT_FILE);
-  // The file behind the stream is the one asked about, as a check of its own.
-  const int first_is_at = file_is_at(stream, IS_AT_FILE);
-  errno = 0;
-  const int is_at = file_is_at(stream, MISSING_FILE);
-  const int error = errno;
-  int failure_count = unit_test_report("file_is_at()", write_status == 0 && stream != NULL && first_is_at == 1, "the file for the tests is there");
-  failure_count += unit_test_report("file_is_at()", is_at == 0 && error == ENOENT, "no file");
-  const int close_status = file_close(stream);
-  failure_count += unit_test_report("file_close()", close_status == 0, "the file that was asked about");
-  (void)remove(IS_AT_FILE);
-  return failure_count;
-}
-
-/**
- * Asks with each pointer NULL, one at a time.
- *
- * @return int
- *   The number of failures.
- */
-static int check_null_pointers(void) {
-  const int write_status = file_put_contents(IS_AT_FILE, "text");
-  errno = 0;
-  const int no_stream = file_is_at(NULL, IS_AT_FILE);
-  const int stream_error = errno;
-  FILE *stream = file_update(IS_AT_FILE);
-  errno = 0;
-  const int no_path = file_is_at(stream, NULL);
-  const int path_error = errno;
-  int failure_count = unit_test_report("file_is_at()", write_status == 0 && no_stream == 0 && stream_error == EINVAL, "without a stream");
-  failure_count += unit_test_report("file_is_at()", no_path == 0 && path_error == EINVAL, "without a path");
-  const int close_status = file_close(stream);
-  failure_count += unit_test_report("file_close()", close_status == 0, "the file asked about without a path");
-  (void)remove(IS_AT_FILE);
-  return failure_count;
-}
-
-/**
- * Asks about a stream whose file never had a name.
- *
- * @return int
- *   The number of failures.
- */
-static int check_tmpfile(void) {
-  const int write_status = file_put_contents(IS_AT_FILE, "text");
+static int check_other_streams(void) {
+  static const struct place_case no_stream = {"without a stream", PLACE_FILE, 0, EINVAL};
+  int failure_count = check_place(NULL, &no_stream);
+  static const struct place_case no_name = {"a stream whose file never had a name", PLACE_FILE, 0, EARLIER_ERROR};
   FILE *stream = tmpfile();
-  const int is_at = file_is_at(stream, IS_AT_FILE);
-  int failure_count = unit_test_report("file_is_at()", write_status == 0 && stream != NULL, "a file and a stream without a name are there");
-  failure_count += unit_test_report("file_is_at()", is_at == 0, "a stream whose file never had a name");
-  const int close_status = file_close(stream);
-  failure_count += unit_test_report("file_close()", close_status == 0, "the stream without a name");
-  (void)remove(IS_AT_FILE);
+  failure_count += unit_test_report("tmpfile()", stream != NULL, "the file without a name is there");
+  failure_count += check_place(stream, &no_name);
+  (void)file_close(stream);
+  static const struct place_case no_file = {"a stream without a file", PLACE_FILE, 0, EBADF};
+  char text[] = "a text in the memory";
+  stream = fmemopen(text, sizeof(text), "rb");
+  failure_count += unit_test_report("fmemopen()", stream != NULL, "the stream without a file is there");
+  failure_count += check_place(stream, &no_file);
+  (void)file_close(stream);
   return failure_count;
 }
 
 /**
- * Asks about a stream without a file behind it.
+ * Delete the file, and put another one in its place, while the stream is open.
  *
  * @return int
  *   The number of failures.
  */
-static int check_memory_stream(void) {
-  const int write_status = file_put_contents(IS_AT_FILE, "text");
-  FILE *file_stream = file_update(IS_AT_FILE);
-  // The file behind the stream is the one asked about, as a check of its own.
-  const int first_is_at = file_is_at(file_stream, IS_AT_FILE);
-  (void)file_close(file_stream);
-  char text[] = "a text in the memory";
-  FILE *stream = fmemopen(text, sizeof(text), "rb");
-  errno = 0;
-  const int is_at = file_is_at(stream, IS_AT_FILE);
-  const int error = errno;
-  int failure_count = unit_test_report("file_is_at()", write_status == 0 && file_stream != NULL && first_is_at == 1, "a file and a stream without a file are there");
-  failure_count += unit_test_report("file_is_at()", stream != NULL && is_at == 0 && error == EBADF, "a stream without a file");
-  const int close_status = file_close(stream);
-  failure_count += unit_test_report("file_close()", close_status == 0, "the stream without a file");
-  (void)remove(IS_AT_FILE);
-  return failure_count;
+static int check_replaced_file(void) {
+  FILE *stream = file_update(PLACE_FILE);
+  int delete_status = file_delete(PLACE_FILE);
+  static const struct place_case deleted_file = {"a deleted file", PLACE_FILE, 0, ENOENT};
+  int failure_count = check_place(stream, &deleted_file);
+  int rename_status = rename(OTHER_FILE, PLACE_FILE);
+  static const struct place_case replaced_file = {"a path that leads to a new file now", PLACE_FILE, 0, EARLIER_ERROR};
+  failure_count += check_place(stream, &replaced_file);
+  int close_status = file_close(stream);
+  return failure_count + unit_test_report("the files for these checks", delete_status + rename_status + close_status == 0, "one took the place of the other");
 }
 
 /** {@inheritdoc} */
 int run_file_is_at_unit_tests(void) {
-  (void)remove(IS_AT_FILE);
-  (void)remove(IS_AT_SECOND_FILE);
-  (void)remove(IS_AT_LINK);
-  (void)remove(MISSING_FILE);
-  int failure_count = check_same_file();
-  failure_count += check_deleted();
-  failure_count += check_replaced();
-  failure_count += check_symbolic_link();
-  failure_count += check_hard_link();
-  failure_count += check_other_drive();
-  failure_count += check_missing_file();
-  failure_count += check_null_pointers();
-  failure_count += check_tmpfile();
-  failure_count += check_memory_stream();
+  int prepare_status = file_create_folder(PLACE_FOLDER);
+  prepare_status += file_prepare(PLACE_FILE, "text");
+  prepare_status += file_prepare(OTHER_FILE, "text");
+  prepare_status += symlink("file.txt", SYMBOLIC_LINK);
+  prepare_status += link(PLACE_FILE, SECOND_NAME);
+  int failure_count = unit_test_report("the files for the tests", prepare_status == 0, "they are there");
+  failure_count += check_places();
+  failure_count += check_other_streams();
+  failure_count += check_replaced_file();
+  (void)remove(SECOND_NAME);
+  (void)remove(SYMBOLIC_LINK);
+  (void)remove(PLACE_FILE);
+  (void)remove(PLACE_FOLDER);
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

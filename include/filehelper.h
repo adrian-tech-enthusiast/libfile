@@ -414,8 +414,9 @@ int file_cut(FILE *stream, size_t length);
  *   drive that has no locks, nobody is refused, and two programs spoil each other's file.
  * - **What a killed program has left** is emptied, and used again.
  * - **The permissions** are those of an earlier file with this path, from before the first
- *   byte. When the system can't say which ones it has, no draft is started. The owner and
- *   the group are those of every new file of the program.
+ *   byte. When the system can't say which ones it has, no draft is started. Its owner and
+ *   its group are not kept. Without an earlier file, a new file has the permissions of every
+ *   new file of the program, and what a killed program has left keeps the ones that it has.
  *
  * It needs a POSIX system, and flock(), as file_lock() does.
  *

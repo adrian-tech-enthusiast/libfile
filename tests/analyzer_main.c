@@ -1,3 +1,8 @@
+/**
+ * @file analyzer_main.c
+ * @brief Use the functions of filehelper_analyzer.h, which gcc's analyzer reads in place of filehelper.h.
+ */
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <allocator.h>
@@ -10,7 +15,7 @@
 #define ANALYZER_FILE "build/analyzer_main.txt"
 
 /**
- * Writes a text through a stream, and closes it.
+ * Write a text through a stream, and close it.
  *
  * @param FILE *stream
  *   The stream, or NULL when the file couldn't be opened.
@@ -24,13 +29,13 @@ static int write_text(FILE *stream, const char *text) {
   if (stream == NULL) {
     return 1;
   }
-  const int write_status = fputs(text, stream);
-  const int close_status = file_close(stream);
-  return (write_status != EOF && close_status == 0) ? 0 : 1;
+  int write_status = fputs(text, stream);
+  int close_status = file_close(stream);
+  return (write_status == EOF) ? 1 : close_status;
 }
 
 /**
- * Reads a line, and prints what came of it.
+ * Read a line, and prints what came of it.
  *
  * @param const char *detail
  *   What is particular about the call.
@@ -42,17 +47,17 @@ static int write_text(FILE *stream, const char *text) {
 static void print_line(const char *detail, FILE *stream, size_t max_length) {
   char *line = NULL;
   size_t length = 0;
-  const enum file_line_status status = file_read_line(stream, max_length, &line, &length);
+  enum file_line_status status = file_read_line(stream, max_length, &line, &length);
   const char *status_names[] = {"a line", "the end", "a failure"};
   printf("%s: %s, %zu byte, %s\n", detail, status_names[status], length, (line != NULL) ? line : "nothing");
   allocator_free(line);
 }
 
 /**
- * Reads lines from the file, in every way that can end differently.
+ * Read the file byte by byte, and with calls that fail.
  *
  * @param struct allocator_counter *counter
- *   The counter behind the allocator.
+ *   The allocator that can fail.
  */
 static void print_lines(struct allocator_counter *counter) {
   FILE *stream = file_open(ANALYZER_FILE);
@@ -67,17 +72,21 @@ static void print_lines(struct allocator_counter *counter) {
   print_line("a byte that was not changed", stream, 1);
   (void)fseek(stream, 0, SEEK_END);
   print_line("after the last byte", stream, 1);
-  const int close_status = file_close(stream);
+  int close_status = file_close(stream);
   printf("close %d\n", close_status);
+}
 
-  // A stream that only writes can't be read.
-  stream = file_overwrite(ANALYZER_FILE);
+/**
+ * Lock and cut a file, and read from its stream, which only writes.
+ */
+static void print_written_file(void) {
+  FILE *stream = file_overwrite(ANALYZER_FILE);
   if (stream == NULL) {
     return;
   }
   int lock_status = file_lock(stream);
   int is_at = file_is_at(stream, ANALYZER_FILE);
-  const int cut_status = file_cut(stream, 0);
+  int cut_status = file_cut(stream, 0);
   printf("lock %d, at its path %d, cut %d\n", lock_status, is_at, cut_status);
   print_line("a stream to write", stream, 1);
   lock_status = file_lock(stream);
@@ -106,12 +115,9 @@ static struct file_draft *start_with_text(const char *text) {
 }
 
 /**
- * Finish a draft, give one up, and start one without memory.
- *
- * @param struct allocator_counter *counter
- *   The counter behind the program's allocator.
+ * Finish a draft, and give one up.
  */
-static void print_drafts(struct allocator_counter *counter) {
+static void print_drafts(void) {
   struct file_draft *draft = start_with_text("the whole text");
   if (draft == NULL) {
     return;
@@ -122,8 +128,18 @@ static void print_drafts(struct allocator_counter *counter) {
     return;
   }
   int abandon_status = file_draft_abandon(draft);
+  printf("drafts: finish %d, abandon %d\n", finish_status, abandon_status);
+}
+
+/**
+ * Start drafts that have to be refused.
+ *
+ * @param struct allocator_counter *counter
+ *   The allocator that can fail.
+ */
+static void print_refused_drafts(struct allocator_counter *counter) {
   allocator_counter_fail_once(counter, 1);
-  draft = start_with_text("nothing");
+  struct file_draft *draft = start_with_text("nothing");
   allocator_counter_fail_none(counter);
   if (draft != NULL) {
     (void)file_draft_abandon(draft);
@@ -135,15 +151,29 @@ static void print_drafts(struct allocator_counter *counter) {
     return;
   }
   size_t block_count = allocator_counter_blocks(counter);
-  printf("drafts: finish %d, abandon %d, none without memory and without a folder, %zu blocks left\n", finish_status, abandon_status, block_count);
+  printf("no draft without memory and without a folder, %zu blocks left\n", block_count);
 }
 
 /**
- * Runs the twelve functions that gcc's analyzer reads: what they show it has to be
- * right too.
+ * Write the file with each function that opens one.
+ */
+static void print_openings(void) {
+  FILE *stream = file_create(ANALYZER_FILE);
+  int create_status = write_text(stream, "a new file");
+  stream = file_create(ANALYZER_FILE);
+  int second_create_status = write_text(stream, "never written");
+  stream = file_overwrite(ANALYZER_FILE);
+  int overwrite_status = write_text(stream, "written anew");
+  stream = file_update(ANALYZER_FILE);
+  int update_status = write_text(stream, "WR");
+  printf("create %d, create again %d, overwrite %d, update %d\n", create_status, second_create_status, overwrite_status, update_status);
+}
+
+/**
+ * Use every function that filehelper_analyzer.h describes, and print what it gives.
  *
  * @return int
- *   EXIT_SUCCESS when they wrote and read the file, otherwise EXIT_FAILURE.
+ *   EXIT_SUCCESS, or EXIT_FAILURE when the counter can't be set.
  */
 int main(void) {
   static struct allocator_counter counter;
@@ -155,18 +185,11 @@ int main(void) {
     return EXIT_FAILURE;
   }
   (void)remove(ANALYZER_FILE);
-  FILE *stream = file_create(ANALYZER_FILE);
-  const int create_status = write_text(stream, "a new file");
-  stream = file_create(ANALYZER_FILE);
-  const int second_create_status = write_text(stream, "never written");
-  stream = file_overwrite(ANALYZER_FILE);
-  const int overwrite_status = write_text(stream, "written anew");
-  stream = file_update(ANALYZER_FILE);
-  const int update_status = write_text(stream, "WR");
-  printf("create %d, create again %d, overwrite %d, update %d\n", create_status, second_create_status, overwrite_status, update_status);
-
+  print_openings();
   print_lines(&counter);
-  print_drafts(&counter);
+  print_written_file();
+  print_drafts();
+  print_refused_drafts(&counter);
   (void)remove(ANALYZER_FILE);
   return EXIT_SUCCESS;
 }
