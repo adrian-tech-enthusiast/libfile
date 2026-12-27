@@ -55,12 +55,12 @@ Linux, macOS or a BSD. This library comes first:
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libfile/releases). These commands install
-version 3.1.0:
+version 3.1.1:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v3.1.0
+   VERSION=v3.1.1
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libfile/releases/download/$VERSION/libfile.so -o /usr/local/lib/libfile.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libfile/$VERSION/include/filehelper.h -o /usr/local/include/filehelper.h
    ```
