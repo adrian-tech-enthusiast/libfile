@@ -444,8 +444,9 @@ int file_close(FILE *stream);
  *   other name, somebody can still need it.
  * - **The permissions** are those of an earlier file with this path, from before the first
  *   byte. When the system can't say which ones it has, no draft is started. Its owner and
- *   its group are not kept. Without an earlier file, a new file has the permissions of every
- *   new file of the program, and what a killed program has left keeps the ones that it has.
+ *   its group are not kept, and neither are the marks set-user-ID, set-group-ID and sticky.
+ *   Without an earlier file, a new file has the permissions of every new file of the program,
+ *   and what a killed program has left keeps the ones that it has.
  * - **An earlier file is replaced, and not written.** So it doesn't matter that nobody may
  *   write it: the rights of its folder count. And a second name of it, as link() gives one,
  *   keeps the earlier contents.
@@ -453,6 +454,10 @@ int file_close(FILE *stream);
  *   no draft is started, and nothing is created. The same holds when one of them stands at
  *   the unfinished name: it stays as it is, and nobody waits for a program that reads the
  *   pipe. file_overwrite() writes to a pipe or a device directly.
+ * - **A relative path** starts at the folder in which the program is, each time that the draft
+ *   needs it. After chdir(), the draft doesn't find its file any more: file_draft_finish()
+ *   fails with ENOENT, and the unfinished file stays in the earlier folder. So give an
+ *   absolute path when the program changes its folder.
  * - **A program that this one starts** doesn't get the unfinished file and its lock. A child
  *   of fork() shares them: when this program is killed, the path is free after the child has
  *   ended too.
@@ -643,7 +648,8 @@ char* file_join_path(const char *folder, const char *name);
  * @param const char *path
  *   The path of the file.
  * @param const char *extension
- *   The extension. It begins with its point, such as ".csv", and has no slash.
+ *   The extension. It begins with its point, such as ".csv", and has no slash. A "." alone is
+ *   the ending of a name such as "notes.", and not of "notes.csv".
  *
  * @return int
  *   1 when the name ends in the extension. 0 when it doesn't, when the extension has no

@@ -1348,6 +1348,24 @@ static int check_unknown_place(void) {
 }
 
 /**
+ * Change the folder of the program while a draft with a relative path is there. The draft
+ * doesn't find its file any more.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_changed_folder(void) {
+  int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n");
+  struct file_draft *draft = start_with_text("the text\n");
+  int folder_status = chdir(DRAFT_FOLDER);
+  int is_refused = is_finish_refused(draft, FILE_NOT_SYNCED, ENOENT);
+  folder_status += chdir("..");
+  int is_right = is_refused != 0 && file_holds(DRAFT_FILE, "the earlier text\n") && file_holds(DRAFT_UNFINISHED, "the text\n");
+  int delete_status = file_delete_draft(DRAFT_FILE);
+  return unit_test_report(FINISH, prepare_status + folder_status + delete_status == 0 && is_right != 0, "after chdir(), a relative path doesn't lead to the file any more");
+}
+
+/**
  * Finish a draft whose place was taken by a folder in the meantime.
  *
  * @return int
@@ -1694,6 +1712,7 @@ static const task_function checks[] = {
   check_abandon_failure,
   check_close_failure,
   check_unknown_place,
+  check_changed_folder,
   check_folder_in_the_way,
   check_full_disk,
   check_going_back,

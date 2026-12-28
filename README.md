@@ -72,12 +72,15 @@ The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libfile/releases). After the two libraries
 above, these commands install version 3.4.1:
 
-1. Download the library and its header:
+1. Download the library and its headers. The second one is only for gcc's static analyzer, see
+   [below](#gccs-static-analyzer):
 
    ```bash
    VERSION=v3.4.1
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libfile/releases/download/$VERSION/libfile.so -o /usr/local/lib/libfile.so
-   sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libfile/$VERSION/include/filehelper.h -o /usr/local/include/filehelper.h
+   for header in filehelper filehelper_analyzer; do
+     sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libfile/$VERSION/include/$header.h -o /usr/local/include/$header.h
+   done
    ```
 
 2. Tell the system where it is. The second command prints the path when it is found:
@@ -332,7 +335,7 @@ int main(void) {
     return EXIT_FAILURE;
   }
   if (!file_is_at(stream, path)) {
-    printf("The path leads to another file.\n");
+    printf("Nobody can say that the path still leads to the file.\n");
     (void)file_close(stream);
     return EXIT_FAILURE;
   }
@@ -346,6 +349,9 @@ int main(void) {
 ```
 
 It prints `The path still leads to the file.`
+
+A 0 of `file_is_at()` has two meanings: the path leads to another file, and `errno` is as it was; or
+there is no file, or the system can't answer, and `errno` says why. In both cases, don't write.
 
 ### Example 6: write a file under another name, until it is complete
 
@@ -594,8 +600,10 @@ open the file beside the earlier one, with a lock and the same permissions, and 
 it. When the text is written, `draft.c` writes out what the stream still holds, waits for the disk
 when that is asked for, and closes the stream. Then `unfinished_file.c` gives the file its name.
 Before that, `descriptor.c` says whether the path still leads to this file: somebody can have
-deleted it, and another draft can have put its own there. The name stands in the folder, and not in
-the file. So with `FILE_SYNCED`, `folder_sync.c` waits for the folder at the end.
+deleted it, and another draft can have put its own there. This look and the new name are two steps.
+So the moment in which somebody can still step in between is small, but it is there. The name stands
+in the folder, and not in the file. So with `FILE_SYNCED`, `folder_sync.c` waits for the folder at
+the end.
 
 ## From version 2 to version 3
 
