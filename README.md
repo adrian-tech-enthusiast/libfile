@@ -104,10 +104,10 @@ To build the library yourself, clone the repository, run `.github/build.sh`, and
 It writes a text to `example.txt` and reads it back:
 
 ```c
-#include <allocator.h>
-#include <filehelper.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <allocator.h>
+#include <filehelper.h>
 
 /**
  * Say why the last call failed.
@@ -145,10 +145,10 @@ It prints `The file holds: Hello, World!`, or for example
 `main.ini` in the folder `settings` names a file `names.txt`, which is in the same folder:
 
 ```c
-#include <allocator.h>
-#include <filehelper.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <allocator.h>
+#include <filehelper.h>
 
 /**
  * Say why the last call failed.
@@ -190,10 +190,10 @@ It prints `The file is settings/names.txt.`, and then the number of bytes, or
 It creates the folder `results` with the folder `2026` in it, and writes a table there:
 
 ```c
-#include <allocator.h>
-#include <filehelper.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <allocator.h>
+#include <filehelper.h>
 
 /**
  * Say why the last call failed.
@@ -234,10 +234,10 @@ It prints `The table is in results/2026/table.csv.`
 It writes three names to `names.txt`, and reads the file one line at a time:
 
 ```c
-#include <allocator.h>
-#include <filehelper.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <allocator.h>
+#include <filehelper.h>
 
 /**
  * Say why the last call failed.
@@ -255,6 +255,7 @@ int main(void) {
     print_reason(path);
     return EXIT_FAILURE;
   }
+
   // A write that fails here shows when the file is closed.
   (void)fputs("Anna\nBerta\nCarla\n", stream);
   if (file_close(stream) != 0) {
@@ -267,6 +268,7 @@ int main(void) {
     print_reason(path);
     return EXIT_FAILURE;
   }
+
   // A line of more than 1000 bytes is refused.
   char *line = NULL;
   size_t length = 0;
@@ -288,7 +290,7 @@ int main(void) {
 
 It prints the names. Each line keeps its line break, and the length counts it:
 
-```
+```text
 Line 1 has 5 bytes: Anna
 Line 2 has 6 bytes: Berta
 Line 3 has 6 bytes: Carla
@@ -300,9 +302,9 @@ It opens `locked.txt`, locks it, and asks whether the path still leads to the fi
 that is locked, before writing into it:
 
 ```c
-#include <filehelper.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <filehelper.h>
 
 /**
  * Say why the last call failed.
@@ -351,10 +353,10 @@ It writes a report to `report.txt.unfinished`, and gives it its own name only wh
 went well. A program that is killed in the middle leaves an earlier report as it was:
 
 ```c
-#include <allocator.h>
-#include <filehelper.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <allocator.h>
+#include <filehelper.h>
 
 /**
  * Say why the last call failed.
@@ -372,6 +374,7 @@ int main(void) {
     print_reason(path);
     return EXIT_FAILURE;
   }
+
   // A write that fails here shows when the draft is finished. The draft closes the stream.
   FILE *stream = file_draft_stream(draft);
   (void)fputs("The report is complete.\n", stream);
@@ -400,10 +403,10 @@ To write at an earlier place, such as a number of rows in the first line, go bac
 The last line of `numbers.txt` has no line break. The new line still becomes a line of its own:
 
 ```c
-#include <allocator.h>
-#include <filehelper.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <allocator.h>
+#include <filehelper.h>
 
 /**
  * Say why the last call failed.
@@ -425,6 +428,7 @@ int main(void) {
     print_reason(path);
     return EXIT_FAILURE;
   }
+
   // A write that fails here shows when the file is closed.
   (void)fputs("34\n", stream);
   if (file_close(stream) != 0) {
@@ -444,7 +448,7 @@ int main(void) {
 
 It prints:
 
-```
+```text
 12
 34
 ```
@@ -455,10 +459,10 @@ It writes two letters into the folder `letters`, and counts what is in there. Th
 `count_name()` gets each name, and stops the visit when there are too many:
 
 ```c
-#include <filehelper.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <filehelper.h>
 
 /**
  * At how many names the program stops counting.
