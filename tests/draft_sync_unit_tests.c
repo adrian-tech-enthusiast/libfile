@@ -16,6 +16,7 @@
 #include <unistd.h>
 #include <test.h>
 #include "../include/filehelper.h"
+#include "../src/folder_sync.h"
 #include "draft_sync_unit_tests.h"
 #include "planned_calls.h"
 #include "test_files.h"
@@ -345,6 +346,24 @@ static int check_function(const char *function, finish_function finish) {
   return failure_count + check_unknown_sync(function, finish);
 }
 
+/**
+ * Open the folder of a file that stands directly in "/". Only the administrator can write there,
+ * so no draft can show it.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_first_folder(void) {
+  char path[] = "/file.txt";
+  int descriptor = file_internal_folder_open(path);
+  struct stat opened = {0};
+  struct stat expected = {0};
+  int status = fstat(descriptor, &opened) + stat("/", &expected) + close(descriptor);
+  int is_same = status == 0 && opened.st_dev == expected.st_dev && opened.st_ino == expected.st_ino;
+  int failure_count = unit_test_report("file_internal_folder_open()", is_same, "a file directly in / has this folder");
+  return failure_count + unit_test_text("file_internal_folder_open(), the path afterwards,", path, "/file.txt");
+}
+
 /** {@inheritdoc} */
 int run_draft_sync_unit_tests(void) {
   int folder_status = file_create_folder(SYNC_FOLDER);
@@ -352,6 +371,7 @@ int run_draft_sync_unit_tests(void) {
   failure_count += check_function(FINISH, file_draft_finish);
   failure_count += check_function(FINISH_OPEN, finish_open_and_close);
   failure_count += check_current_folder();
+  failure_count += check_first_folder();
   failure_count += check_unreadable_folder();
   int remove_status = remove(SYNC_FILE);
   remove_status += remove(SYNC_FOLDER);

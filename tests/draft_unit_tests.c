@@ -1687,16 +1687,34 @@ static int check_shared_lock(void) {
  * Look at what a program gets that is started in the middle of a draft: with the file, it
  * would keep the lock when this program is killed.
  *
+ * @param const char *left_text
+ *   What a killed program has left in the unfinished file, or NULL when there is none.
+ * @param const char *line
+ *   What the check says.
+ *
  * @return int
  *   The number of failures.
  */
-static int check_started_program(void) {
+static int look_at_started_program(const char *left_text, const char *line) {
+  int prepare_status = file_prepare(DRAFT_UNFINISHED, left_text);
   int earlier_count = unit_test_count_inherited_files();
   struct file_draft *draft = start_with_text("the text\n");
   int count = unit_test_count_inherited_files();
   int is_same = earlier_count != -1 && count == earlier_count;
-  int status = file_draft_abandon(draft);
-  return unit_test_report(START, draft != NULL && status == 0 && is_same != 0, "a program that this one starts doesn't get the file");
+  int status = prepare_status + file_draft_abandon(draft);
+  return unit_test_report(START, draft != NULL && status == 0 && is_same != 0, line);
+}
+
+/**
+ * Look at what a started program gets: once with a new unfinished file, and once with one that
+ * was left.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_started_program(void) {
+  int failure_count = look_at_started_program(NULL, "a program that this one starts doesn't get the new file");
+  return failure_count + look_at_started_program("half of", "a program that this one starts doesn't get a file that was left");
 }
 
 /**
