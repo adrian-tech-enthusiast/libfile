@@ -77,7 +77,7 @@ int file_internal_refuse_other_kinds(mode_t mode);
  * Close a descriptor that has nothing left to write, and leave errno as it was.
  *
  * @param int descriptor
- *   The descriptor, or NO_DESCRIPTOR to do nothing.
+ *   The descriptor of an open file.
  */
 void file_internal_descriptor_close_quietly(int descriptor);
 
@@ -87,7 +87,7 @@ void file_internal_descriptor_close_quietly(int descriptor);
  * A child of fork() shares the lock, and would keep it when the file was only closed.
  *
  * @param int descriptor
- *   The descriptor, or NO_DESCRIPTOR. The file doesn't need to have a lock.
+ *   The descriptor of an open file, which doesn't need to have a lock.
  */
 void file_internal_descriptor_unlock_and_close(int descriptor);
 

@@ -4,13 +4,11 @@
  *   that no other draft has it, its permissions, its deletion, and its own name at the end.
  */
 
-#ifdef __linux__
 /**
  * Asks the system's headers for POSIX: C has nothing that opens a file without emptying it, or
- * changes its permissions. macOS and the BSDs show these functions without this.
+ * changes its permissions.
  */
 #define _POSIX_C_SOURCE 200809L
-#endif
 
 #include <errno.h>
 #include <fcntl.h>
@@ -306,7 +304,7 @@ int file_internal_unfinished_prepare(int descriptor, const struct earlier_file *
 int file_internal_unfinished_delete(int descriptor, const char *unfinished) {
   enum file_place place = file_internal_descriptor_place(descriptor, unfinished);
   if (place == FILE_AT_PATH) {
-    return file_delete(unfinished);
+    return (unlink(unfinished) == 0) ? 0 : 1;
   }
 
   // What is there now belongs to another draft, and has to stay.
@@ -340,7 +338,7 @@ int file_delete_draft(const char *path) {
   if (unfinished == NULL) {
     return 1;
   }
-  int status = file_delete(unfinished);
+  int status = unlink(unfinished);
   allocator_free(unfinished);
-  return status;
+  return (status == 0) ? 0 : 1;
 }

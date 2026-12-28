@@ -86,9 +86,6 @@ int file_internal_refuse_other_kinds(mode_t mode) {
 
 /** {@inheritdoc} */
 void file_internal_descriptor_close_quietly(int descriptor) {
-  if (descriptor == NO_DESCRIPTOR) {
-    return;
-  }
   int reason = errno;
   (void)close(descriptor); // Nothing was left to write, so nothing can be lost.
   errno = reason;
@@ -97,7 +94,7 @@ void file_internal_descriptor_close_quietly(int descriptor) {
 /** {@inheritdoc} */
 void file_internal_descriptor_unlock_and_close(int descriptor) {
   int reason = errno;
-  (void)flock(descriptor, LOCK_UN); // Without a file or a lock, there is nothing to undo.
+  (void)flock(descriptor, LOCK_UN); // Without a lock, there is nothing to undo.
   errno = reason;
   file_internal_descriptor_close_quietly(descriptor);
 }
