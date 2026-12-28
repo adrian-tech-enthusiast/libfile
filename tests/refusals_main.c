@@ -12,6 +12,7 @@
 #include <allocator_counter.h>
 #include "../include/filehelper.h"
 #include "task_function.h"
+#include "test_files.h"
 
 /**
  * A file that no call finishes.
@@ -19,18 +20,11 @@
 #define DRAFT_FILE "build/refusals_draft.txt"
 
 /**
- * A file that the program writes, one that isn't there, a long one that it writes too, and
- * Linux's device that is always full.
+ * A file that the program writes, one that isn't there, and a long one that it writes too.
  */
 #define PRESENT_FILE "build/refusals_present.txt"
 #define MISSING_FILE "build/refusals_missing.txt"
 #define LONG_FILE "build/refusals_long.txt"
-#define FULL_DEVICE "/dev/full"
-
-/**
- * The length of a text that is larger than the buffer of a stream.
- */
-#define LARGE_LENGTH 1000000
 
 /**
  * One call that the library must refuse.

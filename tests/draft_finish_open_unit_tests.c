@@ -268,7 +268,7 @@ static int check_refusals(void) {
   int is_right = is_refused(NULL, FILE_SYNCED, EINVAL);
   int failure_count = unit_test_report(FINISH_OPEN, prepare_status == 0 && is_right != 0, "without a draft");
   struct file_draft *draft = start_with_line();
-  int limit_status = unit_test_limit_file_size(2);
+  int limit_status = unit_test_limit_file_size(DISK_ROOM);
   is_right = is_refused(draft, FILE_NOT_SYNCED, EFBIG) && unit_test_file_exists(PARTS_UNFINISHED) == 0;
   limit_status += unit_test_lift_file_limit();
   failure_count += unit_test_report(FINISH_OPEN, limit_status == 0 && is_right != 0, "a full disk");

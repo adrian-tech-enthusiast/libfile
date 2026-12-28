@@ -68,7 +68,7 @@ typedef FILE* (*open_function)(const char *path);
 /**
  * A call that opens nothing.
  */
-struct refused_path {
+struct refused_opening {
 
   /**
    * The function's name.
@@ -109,7 +109,7 @@ struct refused_path {
 /**
  * The paths that no function may open.
  */
-static const struct refused_path refused_paths[] = {
+static const struct refused_opening refused_paths[] = {
   {OPEN, "a file that isn't there", file_open, MISSING_FILE, ENOENT},
   {OPEN, "without a path", file_open, NULL, EINVAL},
   {CREATE, "where a file is", file_create, OPEN_FILE, EEXIST},
@@ -134,7 +134,7 @@ static const struct refused_path refused_paths[] = {
 /**
  * The paths that the program has no right to.
  */
-static const struct refused_path closed_paths[] = {
+static const struct refused_opening closed_paths[] = {
   {OPEN, "a file that may not be read", file_open, CLOSED_FILE, EACCES},
   {OVERWRITE, "a file that may not be written", file_overwrite, CLOSED_FILE, EACCES},
   {UPDATE, "a file that may not be written", file_update, CLOSED_FILE, EACCES},
@@ -145,7 +145,7 @@ static const struct refused_path closed_paths[] = {
 /**
  * Open what can't be opened.
  *
- * @param const struct refused_path *paths
+ * @param const struct refused_opening *paths
  *   The calls.
  * @param size_t path_count
  *   How many there are.
@@ -153,7 +153,7 @@ static const struct refused_path closed_paths[] = {
  * @return int
  *   The number of failures.
  */
-static int check_refused_paths(const struct refused_path *paths, size_t path_count) {
+static int check_refused_paths(const struct refused_opening *paths, size_t path_count) {
   int failure_count = 0;
   for (size_t i = 0; i < path_count; i++) {
     errno = 0;

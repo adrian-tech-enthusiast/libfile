@@ -53,13 +53,6 @@
 #define NEEDED_FILE DRAFT_FOLDER "/needed.txt"
 
 /**
- * How many bytes fit on a disk that is full, and the length of a text that is larger than
- * a stream's buffer.
- */
-#define DISK_ROOM 2
-#define LARGE_LENGTH 1000000
-
-/**
  * After how many seconds a call that waits ends the tests.
  */
 #define WAIT_LIMIT 10
@@ -1030,33 +1023,6 @@ static int check_too_many_files(void) {
   int is_right = is_refused != 0 && is_as_before("the earlier text\n");
   return unit_test_report(START, prepare_status + limit_status == 0 && is_right != 0, "when no more file can be open");
 }
-
-/**
- * A path that is refused.
- */
-struct refused_path {
-
-  /**
-   * The name of the check.
-   *
-   * @var const char *name.
-   */
-  const char *name;
-
-  /**
-   * The path.
-   *
-   * @var const char *path.
-   */
-  const char *path;
-
-  /**
-   * What errno has to be.
-   *
-   * @var int error.
-   */
-  int error;
-};
 
 /**
  * The paths.

@@ -1,10 +1,53 @@
 /**
  * @file test_files.h
- * @brief Prepare files, look at them, and look at errno, without the library that is tested.
+ * @brief Prepare files, look at them, and look at errno, without the library that is tested. And
+ *   what several tests need: a full device, a large length, and a path that is refused.
  */
 
 #ifndef TEST_FILES_H
 #define TEST_FILES_H
+
+/**
+ * Linux's device that is always full.
+ */
+#define FULL_DEVICE "/dev/full"
+
+/**
+ * How many bytes fit on a disk that is full, for unit_test_limit_file_size().
+ */
+#define DISK_ROOM 2
+
+/**
+ * The length of a text that is larger than the buffer of a stream.
+ */
+#define LARGE_LENGTH 1000000
+
+/**
+ * A path that is refused.
+ */
+struct refused_path {
+
+  /**
+   * The name of the check.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * The path.
+   *
+   * @var const char *path.
+   */
+  const char *path;
+
+  /**
+   * What errno has to be.
+   *
+   * @var int error.
+   */
+  int error;
+};
 
 /**
  * Tell whether a file holds a text, and nothing else.

@@ -33,13 +33,6 @@
 #define NEW_TEXT "the new text\n"
 
 /**
- * How many bytes fit on a disk that is full, and the length of a text that is larger than
- * a stream's buffer.
- */
-#define DISK_ROOM 2
-#define LARGE_LENGTH 1000000
-
-/**
  * Tell whether the file holds a text, and nothing unfinished is left.
  *
  * @param const char *text
