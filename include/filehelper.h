@@ -7,9 +7,10 @@
  * - **Every block that they give comes from liballocator.** The caller gives it back
  *   with allocator_free(), and never with free().
  * - **The library prints nothing.** A function that fails says why in errno, and
- *   file_error_text() makes a text of it. Three answers are no failure, and leave errno
- *   alone: a 0 of file_has_extension(), a 1 of file_error_text(), and a 0 of
- *   file_is_at() when the path leads to another file.
+ *   file_error_text() makes a text of it. These answers are no failure, and leave errno
+ *   alone: a 0 of file_has_extension(), a 1 of file_error_text(), a 0 of file_is_at()
+ *   when the path leads to another file, and FILE_VISIT_COMPLETE, FILE_FOUND and
+ *   FILE_NOT_FOUND.
  * - **The reason** is EINVAL for a pointer that is NULL, and ENOMEM when the memory is
  *   missing. Otherwise it is what the system said, such as ENOENT for a file that isn't
  *   there, and for an empty path.
@@ -65,6 +66,78 @@ enum file_line_status {
    */
   FILE_FAILURE
 };
+
+/**
+ * How a visit of file_visit_folder() ended.
+ */
+enum file_visit_status {
+
+  /**
+   * The visitor got every name.
+   */
+  FILE_VISIT_COMPLETE,
+
+  /**
+   * The visitor stopped the visit.
+   */
+  FILE_VISIT_STOPPED,
+
+  /**
+   * The folder couldn't be read to its end, for the reason in errno. The visitor may have got
+   * some of the names.
+   */
+  FILE_VISIT_FAILED
+};
+
+/**
+ * What file_exists() and file_find_name() have found.
+ */
+enum file_search_status {
+
+  /**
+   * Nothing: it isn't there.
+   */
+  FILE_NOT_FOUND = 0,
+
+  /**
+   * It is there.
+   */
+  FILE_FOUND,
+
+  /**
+   * Nobody knows, for the reason in errno.
+   */
+  FILE_SEARCH_FAILED
+};
+
+/**
+ * Handle one name of a folder, for file_visit_folder().
+ *
+ * It may delete the file that it gets, and visit another folder, also one inside of this one.
+ *
+ * @param const char *name
+ *   The name, without its folder; file_join_path() puts the two together. It is there until the
+ *   function returns. It can hold every byte but a slash, also a line break.
+ * @param void *context
+ *   What the caller has given for it.
+ *
+ * @return int
+ *   0 to go on with the next name. Any other number stops the visit.
+ */
+typedef int (*file_visitor_function)(const char *name, void *context);
+
+/**
+ * Tell whether a name in a folder is one that the caller looks for, for file_find_name().
+ *
+ * @param const char *name
+ *   The name, as in file_visitor_function.
+ * @param const void *context
+ *   What the caller has given for it.
+ *
+ * @return int
+ *   0 when it isn't. Any other number when it is.
+ */
+typedef int (*file_name_test_function)(const char *name, const void *context);
 
 /**
  * Read a whole file as a text.
@@ -179,6 +252,84 @@ int file_has_extension(const char *path, const char *extension);
  *   then stay.
  */
 int file_create_folder(const char *path);
+
+/**
+ * Give each name in a folder to a function, until that one stops the visit.
+ *
+ * The names are those of files, folders and everything else that stands in the folder, also hidden
+ * ones, and not "." and "..". What stands in a folder inside of it doesn't count. The names come in
+ * the order of the file system, which is not sorted, and can be another one the next time.
+ *
+ * Each name that is there from the start to the end comes once. For one that somebody adds or
+ * deletes meanwhile, the system doesn't say whether it comes.
+ *
+ * The folder is open during the visit. So a visitor that visits a folder inside of each one, and so
+ * on, needs one open file for each level.
+ *
+ * It needs a POSIX system, as file_create_folder() does.
+ *
+ * @param const char *folder
+ *   The path of the folder. "." is the current one.
+ * @param file_visitor_function visitor
+ *   What gets each name.
+ * @param void *context
+ *   What the visitor gets with each name. It may be NULL.
+ *
+ * @return enum file_visit_status
+ *   FILE_VISIT_COMPLETE when the visitor got every name, also for an empty folder.
+ *   FILE_VISIT_STOPPED when it returned another number than 0; errno is as the visitor has left it,
+ *   so file_error_text() can say why a call in there failed. FILE_VISIT_FAILED when the folder or
+ *   the visitor is NULL, or the folder can't be opened or read to its end; errno is ENOTDIR for a
+ *   file, for example.
+ */
+enum file_visit_status file_visit_folder(const char *folder, file_visitor_function visitor, void *context);
+
+/**
+ * Find a name in a folder for which a test says yes.
+ *
+ * The names are those of file_visit_folder(). When several ones pass, it is the one that the file
+ * system gives first, and the others aren't tested.
+ *
+ * Without a test, every name passes. So FILE_NOT_FOUND says that the folder is empty.
+ *
+ * @param const char *folder
+ *   The path of the folder. "." is the current one.
+ * @param file_name_test_function test
+ *   The test, or NULL to take any name.
+ * @param const void *context
+ *   What the test gets with each name. It may be NULL.
+ * @param char **name_out
+ *   Receives the name, without its folder, which the caller frees with allocator_free(). It
+ *   receives NULL when there is none.
+ *
+ * @return enum file_search_status
+ *   FILE_FOUND for a name, and FILE_NOT_FOUND when all names were read and none passed.
+ *   FILE_SEARCH_FAILED when the folder or name_out is NULL, the folder can't be opened or read to
+ *   its end, or the memory is missing. A folder that isn't there is a failure too, with ENOENT.
+ */
+enum file_search_status file_find_name(const char *folder, file_name_test_function test, const void *context, char **name_out);
+
+/**
+ * Tell whether something has a path: a file, a folder, a link, a pipe or anything else.
+ *
+ * The question is whether the path is free. So a symbolic link counts itself, also when it leads to
+ * nothing: file_create() and file_create_folder() can't create anything there.
+ *
+ * The answer is about this moment. To create a file only when there is none, call file_create(),
+ * which does both in one step.
+ *
+ * @param const char *path
+ *   The path.
+ *
+ * @return enum file_search_status
+ *   FILE_NOT_FOUND only when the system says that nothing is there, also when a folder above is
+ *   missing. An empty path is not found too, although nothing can be created there. FILE_FOUND when
+ *   something is there. FILE_SEARCH_FAILED when the path is NULL, or the system can't say it, such
+ *   as EACCES for a folder above that the program may not search, and ENOTDIR when a file stands in
+ *   the place of a folder above. Only FILE_NOT_FOUND is 0. So whoever treats the two others alike
+ *   never writes over something by mistake.
+ */
+enum file_search_status file_exists(const char *path);
 
 /**
  * Write a text to a file.

@@ -1,10 +1,11 @@
 /**
  * @file folder.c
- * @brief Create a folder, and the folders above it that are missing.
+ * @brief Create a folder and the folders above it that are missing, and tell whether something has
+ *   a path.
  */
 
 /**
- * Asks the system's headers for POSIX: mkdir() and stat() aren't part of C.
+ * Asks the system's headers for POSIX: mkdir(), stat() and lstat() aren't part of C.
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -96,4 +97,20 @@ int file_create_folder(const char *path) {
   }
   allocator_free(changeable_path);
   return status;
+}
+
+/** {@inheritdoc} */
+enum file_search_status file_exists(const char *path) {
+  if (path == NULL) {
+    errno = EINVAL;
+    return FILE_SEARCH_FAILED;
+  }
+  int earlier_error = errno;
+  struct stat information;
+  int status = lstat(path, &information);
+  if (status != 0 && errno != ENOENT) {
+    return FILE_SEARCH_FAILED;
+  }
+  errno = earlier_error;
+  return (status == 0) ? FILE_FOUND : FILE_NOT_FOUND;
 }

@@ -13,6 +13,13 @@ file_resolve_path() without the first file: refused 1, with the right reason 1
 file_resolve_path() without a path: refused 1, with the right reason 1
 file_create_folder() on a file: refused 1, with the right reason 1
 file_create_folder() without a path: refused 1, with the right reason 1
+file_visit_folder() of a file: refused 1, with the right reason 1
+file_visit_folder() without a path: refused 1, with the right reason 1
+file_visit_folder() without a visitor: refused 1, with the right reason 1
+file_find_name() in a missing folder: refused 1, with the right reason 1
+file_find_name() without a place for the name: refused 1, with the right reason 1
+file_exists() below a file: refused 1, with the right reason 1
+file_exists() without a path: refused 1, with the right reason 1
 file_error_text() without a place for the text: refused 1, with the right reason 1
 file_put_contents() of a short text on a full device: refused 1, with the right reason 1
 file_put_contents() of a long text on a full device: refused 1, with the right reason 1

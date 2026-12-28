@@ -268,6 +268,94 @@ static int create_folder_without_path(void) {
 }
 
 /**
+ * Do nothing with a name.
+ *
+ * @param const char *name
+ *   Not used.
+ * @param void *context
+ *   Not used.
+ *
+ * @return int
+ *   0.
+ */
+static int ignore_name(const char *name, void *context) {
+  (void)name;     // Only the visit counts.
+  (void)context;  // It needs nothing.
+  return 0;
+}
+
+/**
+ * Visit a file as a folder.
+ *
+ * @return int
+ *   1 when it is refused, otherwise 0.
+ */
+static int visit_file(void) {
+  return file_visit_folder(PRESENT_FILE, ignore_name, NULL) == FILE_VISIT_FAILED;
+}
+
+/**
+ * Visit a folder without a path.
+ *
+ * @return int
+ *   1 when it is refused, otherwise 0.
+ */
+static int visit_without_path(void) {
+  return file_visit_folder(NULL, ignore_name, NULL) == FILE_VISIT_FAILED;
+}
+
+/**
+ * Visit a folder without a visitor.
+ *
+ * @return int
+ *   1 when it is refused, otherwise 0.
+ */
+static int visit_without_visitor(void) {
+  return file_visit_folder(".", NULL, NULL) == FILE_VISIT_FAILED;
+}
+
+/**
+ * Find a name in a folder that isn't there.
+ *
+ * @return int
+ *   1 when it is refused, otherwise 0.
+ */
+static int find_in_missing_folder(void) {
+  char *name = NULL;
+  return file_find_name("missing", NULL, NULL, &name) == FILE_SEARCH_FAILED;
+}
+
+/**
+ * Find a name without a place for it.
+ *
+ * @return int
+ *   1 when it is refused, otherwise 0.
+ */
+static int find_without_place(void) {
+  return file_find_name(".", NULL, NULL, NULL) == FILE_SEARCH_FAILED;
+}
+
+/**
+ * Ask whether something is below a file.
+ *
+ * @return int
+ *   1 when it is refused, otherwise 0.
+ */
+static int ask_below_file(void) {
+  return file_exists(PRESENT_FILE "/below") == FILE_SEARCH_FAILED;
+}
+
+/**
+ * Ask whether something has no path.
+ *
+ * @return int
+ *   1 when it is refused, otherwise 0.
+ */
+static int ask_without_path(void) {
+  return file_exists(NULL) == FILE_SEARCH_FAILED;
+}
+
+/**
  * Ask for the text of an error without a place for it. The error stays as it is.
  *
  * @return int
@@ -703,6 +791,13 @@ static const struct refused_call calls[] = {
   {"file_resolve_path() without a path", resolve_without_path, EINVAL, 0},
   {"file_create_folder() on a file", create_folder_on_file, EEXIST, 0},
   {"file_create_folder() without a path", create_folder_without_path, EINVAL, 0},
+  {"file_visit_folder() of a file", visit_file, ENOTDIR, 0},
+  {"file_visit_folder() without a path", visit_without_path, EINVAL, 0},
+  {"file_visit_folder() without a visitor", visit_without_visitor, EINVAL, 0},
+  {"file_find_name() in a missing folder", find_in_missing_folder, ENOENT, 0},
+  {"file_find_name() without a place for the name", find_without_place, EINVAL, 0},
+  {"file_exists() below a file", ask_below_file, ENOTDIR, 0},
+  {"file_exists() without a path", ask_without_path, EINVAL, 0},
   {"file_error_text() without a place for the text", describe_without_place, ENOENT, 0},
   {"file_put_contents() of a short text on a full device", put_short_text_on_full_device, ENOSPC, 0},
   {"file_put_contents() of a long text on a full device", put_long_text_on_full_device, ENOSPC, 0},

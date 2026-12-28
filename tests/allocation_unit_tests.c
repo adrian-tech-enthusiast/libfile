@@ -172,6 +172,26 @@ static enum allocator_job_result create_folder(void *context) {
 }
 
 /**
+ * Find a name in the current folder.
+ *
+ * @param void *context
+ *   Not used.
+ *
+ * @return enum allocator_job_result
+ *   The result of the job.
+ */
+static enum allocator_job_result find_name(void *context) {
+  (void)context;
+  int prepare_status = file_prepare(JOB_FILE, "");
+  char *name = NULL;
+  enum file_search_status status = file_find_name(".", NULL, NULL, &name);
+  int is_right = prepare_status == 0 && status == FILE_FOUND && name != NULL;
+  enum allocator_job_result result = job_result(status == FILE_SEARCH_FAILED, is_right);
+  allocator_free(name);
+  return result;
+}
+
+/**
  * Read a whole file.
  *
  * @param void *context
@@ -263,6 +283,7 @@ static const struct memory_case memory_cases[] = {
   {"file_resolve_path()", resolve_path, 0, 1},
   {"file_join_path()", join_path, 0, 1},
   {"file_create_folder()", create_folder, 0, 1},
+  {"file_find_name()", find_name, 0, 1},
 };
 
 /**
