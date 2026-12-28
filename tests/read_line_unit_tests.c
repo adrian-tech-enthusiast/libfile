@@ -425,6 +425,33 @@ static int check_unlocked_stream(void) {
   return unit_test_report(READ_LINE, is_right != 0 && lock_status == 0, "a second thread can use the stream after it");
 }
 
+/**
+ * Read a line and the end of a file. Neither of them is a failure, so errno has to stay: a
+ * program that looks at it only later finds what it has left there. The block for a line spoils
+ * it here.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_errno(void) {
+  FILE *stream = unit_test_open_text("one\n", 4);
+  if (stream == NULL) {
+    return unit_test_report("unit_test_open_text()", 0, "the text is there");
+  }
+  char *line = NULL;
+  size_t length = 0;
+  errno = ERANGE;
+  enum file_line_status status = file_read_line(stream, SIZE_MAX, &line, &length);
+  int error = errno;
+  allocator_free(line);
+  int failure_count = unit_test_report(READ_LINE, status == FILE_LINE && error == ERANGE, "a line leaves errno as it was");
+  errno = ERANGE;
+  status = file_read_line(stream, SIZE_MAX, &line, &length);
+  error = errno;
+  (void)file_close(stream);
+  return failure_count + unit_test_report(READ_LINE, status == FILE_END && error == ERANGE, "the end leaves errno as it was");
+}
+
 /** {@inheritdoc} */
 int run_read_line_unit_tests(void) {
   int failure_count = check_texts();
@@ -435,5 +462,6 @@ int run_read_line_unit_tests(void) {
   failure_count += check_folder();
   failure_count += check_failure_in_a_line();
   failure_count += check_unlocked_stream();
+  failure_count += check_errno();
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

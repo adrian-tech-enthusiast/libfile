@@ -9,8 +9,8 @@
  * - **The library prints nothing.** A function that fails says why in errno, and
  *   file_error_text() makes a text of it. These answers are no failure, and leave errno
  *   alone: a 0 of file_has_extension(), a 1 of file_error_text(), a 0 of file_is_at()
- *   when the path leads to another file, and FILE_VISIT_COMPLETE, FILE_FOUND and
- *   FILE_NOT_FOUND.
+ *   when the path leads to another file, and FILE_LINE, FILE_END, FILE_VISIT_COMPLETE,
+ *   FILE_FOUND and FILE_NOT_FOUND.
  * - **The reason** is EINVAL for a pointer that is NULL, and ENOMEM when the memory is
  *   missing. Otherwise it is what the system said, such as ENOENT for a file that isn't
  *   there, and for an empty path.

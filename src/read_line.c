@@ -118,12 +118,16 @@ static int read_locked_bytes(FILE *stream, size_t max_length, struct file_buffer
  *   What file_read_line() returns.
  */
 static enum file_line_status fill_new_block(FILE *stream, size_t max_length, struct file_buffer *line) {
+  int earlier_error = errno;
   if (file_internal_buffer_start(line, FIRST_LINE_CAPACITY) != 0) {
     return FILE_FAILURE;
   }
   if (read_locked_bytes(stream, max_length, line) != 0) {
     return FILE_FAILURE;
   }
+
+  // A line and the end are no failures. The block, or the first read, can have changed errno.
+  errno = earlier_error;
   return (line->length == 0) ? FILE_END : FILE_LINE;
 }
 
