@@ -110,19 +110,6 @@ static int open_and_lock(const char *unfinished, mode_t permissions) {
   return descriptor;
 }
 
-/**
- * Delete a file.
- *
- * @param const char *path
- *   Its path.
- *
- * @return int
- *   0 on success. 1 with the reason in errno.
- */
-static int delete_file(const char *path) {
-  return (unlink(path) == 0) ? 0 : 1;
-}
-
 /** {@inheritdoc} */
 char* file_internal_unfinished_path(const char *path) {
   if (path == NULL) {
@@ -203,7 +190,7 @@ int file_internal_unfinished_prepare(int descriptor, const struct earlier_file *
 int file_internal_unfinished_delete(int descriptor, const char *unfinished) {
   enum file_place place = file_internal_descriptor_place(descriptor, unfinished);
   if (place == FILE_AT_PATH) {
-    return delete_file(unfinished);
+    return file_delete(unfinished);
   }
   // What is there now belongs to another draft, and has to stay.
   return (place == FILE_NOT_AT_PATH) ? 0 : 1;
@@ -229,7 +216,7 @@ int file_delete_draft(const char *path) {
   if (unfinished == NULL) {
     return 1;
   }
-  int status = delete_file(unfinished);
+  int status = file_delete(unfinished);
   allocator_free(unfinished);
   return status;
 }
