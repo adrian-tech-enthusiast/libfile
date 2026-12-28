@@ -142,6 +142,17 @@ static int get_without_path(void) {
 }
 
 /**
+ * Read a text that is longer than the limit.
+ *
+ * @return int
+ *   1 when it is refused, otherwise 0.
+ */
+static int read_too_long_text(void) {
+  char *text = file_read_text(PRESENT_FILE, 1);
+  return is_refused(text);
+}
+
+/**
  * Write without a path.
  *
  * @return int
@@ -781,6 +792,7 @@ static const struct refused_call calls[] = {
   {"file_read() without a path", read_without_path, EINVAL, 0},
   {"file_read() without a place for the length", read_without_length, EINVAL, 0},
   {"file_get_contents() without a path", get_without_path, EINVAL, 0},
+  {"file_read_text() of a text that is too long", read_too_long_text, EFBIG, 0},
   {"file_put_contents() without a path", put_without_path, EINVAL, 0},
   {"file_put_contents() without a text", put_without_text, EINVAL, 0},
   {"file_put_contents() into a missing folder", put_into_missing_folder, ENOENT, 0},

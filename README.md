@@ -13,6 +13,8 @@ with paths and folders.
   whose size isn't known at the start, such as a pipe.
 - **Zero bytes aren't lost:** `file_read()` gives the length of the contents too, so a zero byte
   inside a file doesn't hide the rest. `file_get_contents()` refuses such a file.
+- **A limit for a whole text:** `file_read_text()` refuses a file that is longer than you allow, as
+  soon as that is passed. So a path without an end, such as `/dev/zero`, can't take all the memory.
 - **Large files line by line:** `file_read_line()` gives the next line with its length, and says
   whether it was a line, the end or an error. You set how long a line may be, so a damaged file
   can't take all the memory.
@@ -531,6 +533,7 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 | Function | What it does |
 |---|---|
 | `char* file_get_contents(const char *path)` | returns the text of a file, which the caller frees with `allocator_free()`, or NULL, also for a file with a zero byte |
+| `char* file_read_text(const char *path, size_t max_length)` | the same, and NULL with `EFBIG` in `errno` for a file that has more than `max_length` bytes |
 | `char* file_read(const char *path, size_t *length_out)` | returns the file's contents and writes their length, or returns NULL; the caller frees them with `allocator_free()` |
 | `FILE* file_open(const char *path)` | opens a file to read it; returns the stream, which the caller closes with `file_close()`, or NULL |
 | `FILE* file_create(const char *path)` | the same for a new file to write; NULL when the file is there already |

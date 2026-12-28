@@ -17,6 +17,7 @@
 #include "open_unit_tests.h"
 #include "paths_unit_tests.h"
 #include "read_line_unit_tests.h"
+#include "read_text_unit_tests.h"
 #include "spoiled_errno.h"
 #include "stream_close_unit_tests.h"
 #include "stream_cut_unit_tests.h"
@@ -39,6 +40,7 @@ int main(void) {
   }
   static const struct unit_test_group groups[] = {
     {"whole files", run_whole_file_unit_tests},
+    {"texts with a limit", run_read_text_unit_tests},
     {"the text of a path", run_paths_unit_tests},
     {"folders", run_folder_unit_tests},
     {"the names in a folder", run_folder_names_unit_tests},
