@@ -78,7 +78,8 @@ struct reason_case {
 
 /**
  * The cases. The ones with a letter of UTF-8 cut the text in front of the letter, and at
- * each of its bytes. The one with 80 isn't UTF-8, and is cut at any byte.
+ * each of its bytes. The one with 80 isn't UTF-8, and is cut at any byte. The one with e9 is
+ * Latin-1, and whole when it fits, although a letter of three bytes begins with e9 in UTF-8.
  */
 static const struct reason_case reason_cases[] = {
   {ENOENT, "settings/main.ini", 100, 0, "No such file or directory: settings/main.ini"},
@@ -103,6 +104,9 @@ static const struct reason_case reason_cases[] = {
   {EISDIR, "a\xf0\x9f\x98\x80", 20, 1, "Is a directory: a"},
   {EISDIR, "a\xf0\x9f\x98\x80", 19, 1, "Is a directory: a"},
   {EISDIR, "\x80\x81\x82\x83\x84", 21, 1, "Is a directory: \x80\x81\x82\x83"},
+  {EISDIR, "caf\xe9", 100, 0, "Is a directory: caf\xe9"},
+  {EISDIR, "caf\xe9", 21, 0, "Is a directory: caf\xe9"},
+  {EISDIR, "caf\xe9", 20, 1, "Is a directory: caf"},
 };
 
 /**
@@ -164,6 +168,30 @@ static int check_cut_reason(void) {
 }
 
 /**
+ * Describe an error in a language that is set to Latin-1, whose reason ends with the byte e9.
+ *
+ * @param size_t size
+ *   The room for the text.
+ * @param int expected_status
+ *   0 when the whole reason fits; otherwise 1.
+ * @param const char *expected_text
+ *   The text.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_latin_reason(size_t size, int expected_status, const char *expected_text) {
+  char text[TEXT_SIZE] = UNTOUCHED;
+  plan_error_text("Acc\xe8s refus\xe9");
+  errno = EACCES;
+  int status = file_error_text(NULL, text, size);
+  char name[NAME_SIZE];
+  (void)snprintf(name, sizeof(name), "a reason of Latin-1 with 12 bytes and size %zu", size);
+  int failure_count = unit_test_report(ERROR_TEXT, status == expected_status, name);
+  return failure_count + unit_test_text(name, text, expected_text);
+}
+
+/**
  * Describe the error of a call that really failed, and leave out the place for a text.
  *
  * @return int
@@ -194,6 +222,9 @@ int run_error_text_unit_tests(void) {
     failure_count += check_path_in_the_text(offsets[i]);
   }
   failure_count += check_cut_reason();
+  failure_count += check_latin_reason(TEXT_SIZE, 0, "Acc\xe8s refus\xe9");
+  failure_count += check_latin_reason(13, 0, "Acc\xe8s refus\xe9");
+  failure_count += check_latin_reason(12, 1, "Acc\xe8s refus");
   failure_count += check_failed_read();
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

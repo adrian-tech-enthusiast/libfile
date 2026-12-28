@@ -50,7 +50,7 @@ Linux, macOS or a BSD. These libraries come first:
 | Library | Version | What it does here |
 |---|---|---|
 | [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.1.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.1.0) or later | gives the memory, and lets your program replace where it comes from |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.2.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.2.0) or later | copies a text, and finds out how much of one fits |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.2.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.2.1) or later | copies a text, and finds out how much of one fits |
 
 The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program
 that uses libfile doesn't need it:

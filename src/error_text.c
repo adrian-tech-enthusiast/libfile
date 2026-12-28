@@ -54,8 +54,11 @@ int file_error_text(const char *path, char *text, size_t size) {
   char start[REASON_SIZE + sizeof(SEPARATOR)];
   // Both fit: the room is that of the two.
   (void)snprintf(start, sizeof(start), "%s%s", reason, (path != NULL) ? SEPARATOR : "");
-  size_t start_length = st_text_start(start, size - 1);
-  int is_start_whole = start[start_length] == '\0';
+  size_t start_length = strlen(start);
+  int is_start_whole = start_length < size;
+  if (is_start_whole == 0) {
+    start_length = st_text_start(start, size - 1);
+  }
 
   // Behind a reason that is cut itself, nothing follows.
   const char *ending = (path != NULL && is_start_whole != 0) ? path : "";
