@@ -290,8 +290,8 @@ static int create_folder_without_path(void) {
  *   0.
  */
 static int ignore_name(const char *name, void *context) {
-  (void)name;     // Only the visit counts.
-  (void)context;  // It needs nothing.
+  (void)name; // Only the visit counts.
+  (void)context; // It needs nothing.
   return 0;
 }
 
@@ -736,6 +736,7 @@ static int finish_after_a_failure(void) {
   if (stream == NULL) {
     return 0;
   }
+
   // The stream only writes.
   (void)fgetc(stream);
   (void)fputs("text", stream);
@@ -883,7 +884,7 @@ static void make_call(const struct refused_call *call, struct allocator_counter 
   }
   errno = 0;
   int is_call_refused = call->run();
-  int is_reason_right = errno == call->expected_error;
+  int is_reason_right = (errno == call->expected_error);
   allocator_counter_fail_none(counter);
   (void)fprintf(stderr, "%s: refused %d, with the right reason %d\n", call->name, is_call_refused, is_reason_right);
 }

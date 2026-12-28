@@ -344,10 +344,10 @@ static int check_stop(size_t last_call) {
  *   1 when it can't be read; otherwise 0.
  */
 static int read_missing_file(const char *name, void *context) {
-  (void)name;     // Each name does.
-  (void)context;  // It needs nothing.
+  (void)name; // Each name does.
+  (void)context; // It needs nothing.
   char *text = file_get_contents(TEST_FOLDER "/missing");
-  int is_missing = text == NULL;
+  int is_missing = (text == NULL);
   int error = errno;
   allocator_free(text);
   errno = error;
@@ -361,7 +361,7 @@ static int read_missing_file(const char *name, void *context) {
  *   Not used.
  */
 static void spoil_errno(void *context) {
-  (void)context;  // It needs nothing.
+  (void)context; // It needs nothing.
   errno = WRONG_ERROR;
 }
 

@@ -33,7 +33,7 @@ enum file_place {
   /**
    * The system can't answer, for the reason in errno.
    */
-  FILE_PLACE_UNKNOWN
+  FILE_PLACE_UNKNOWN,
 };
 
 /**

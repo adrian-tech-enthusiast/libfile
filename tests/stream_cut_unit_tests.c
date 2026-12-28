@@ -216,6 +216,7 @@ static int cut_used_stream(const struct used_stream_case *test) {
   for (int i = 0; i < test->read_count; i++) {
     (void)fgetc(stream);
   }
+
   // file_close() says whether each write went well.
   if (test->waiting_text[0] != '\0') {
     (void)fputs(test->waiting_text, stream);

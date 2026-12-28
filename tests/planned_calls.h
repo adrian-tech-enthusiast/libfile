@@ -99,7 +99,7 @@ enum system_call {
   /**
    * The number of these values, and no call itself.
    */
-  CALL_COUNT
+  CALL_COUNT,
 };
 
 /**

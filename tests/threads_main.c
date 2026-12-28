@@ -111,6 +111,7 @@ static int write_lines(void) {
     memset(line, 'a' + i % 26, LETTER_COUNT);
     (void)fputs(line, stream);
   }
+
   // A write that failed shows here.
   return file_close(stream);
 }

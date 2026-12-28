@@ -37,7 +37,7 @@ enum file_sync {
    * Wait, before the file gets its name: a power cut then leaves the earlier file or
    * the new one.
    */
-  FILE_SYNCED = 1
+  FILE_SYNCED = 1,
 };
 
 /**
@@ -64,7 +64,7 @@ enum file_line_status {
   /**
    * No line, for the reason in errno.
    */
-  FILE_FAILURE
+  FILE_FAILURE,
 };
 
 /**
@@ -86,7 +86,7 @@ enum file_visit_status {
    * The folder couldn't be read to its end, for the reason in errno. The visitor may have got
    * some of the names.
    */
-  FILE_VISIT_FAILED
+  FILE_VISIT_FAILED,
 };
 
 /**
@@ -107,7 +107,7 @@ enum file_search_status {
   /**
    * Nobody knows, for the reason in errno.
    */
-  FILE_SEARCH_FAILED
+  FILE_SEARCH_FAILED,
 };
 
 /**
@@ -560,10 +560,10 @@ int file_lock(FILE *stream);
  *   The largest number of bytes that a line may have, with its line break. It keeps
  *   a damaged file from taking all the memory. SIZE_MAX takes every line.
  * @param char **line_out
- *   Receives the line with a closing NUL, which the caller frees with allocator_free().
+ *   Receives the line with a closing zero byte, which the caller frees with allocator_free().
  *   It receives NULL when there is no line.
  * @param size_t *length_out
- *   Receives the number of its bytes without the closing NUL, and 0 when there is no
+ *   Receives the number of its bytes without the closing zero byte, and 0 when there is no
  *   line. A line can hold zero bytes, and strlen() stops at the first one.
  *
  * @return enum file_line_status
@@ -656,10 +656,9 @@ int file_cut(FILE *stream, size_t length);
  *   The draft. NULL with the reason in errno: EWOULDBLOCK while another draft has this
  *   path, EISDIR for a folder and EINVAL for a pipe or a device, at the path or at the
  *   unfinished name, or what the system said, such as ENAMETOOLONG for a name that is too
- *   long with the ending. EACCES can mean that
- *   a killed program has left an unfinished file which may only be read, as the earlier
- *   file, and ELOOP that the unfinished name is a symbolic link, which isn't followed;
- *   file_delete_draft() takes both away.
+ *   long with the ending. EACCES can mean that a killed program has left an unfinished
+ *   file which may only be read, as the earlier file, and ELOOP that the unfinished name
+ *   is a symbolic link, which isn't followed; file_delete_draft() takes both away.
  */
 struct file_draft* file_draft_start(const char *path);
 
@@ -789,7 +788,7 @@ int file_delete(const char *path);
  *   The path of the file, or NULL for the reason alone. It may stand in text itself, and
  *   the message takes its place then.
  * @param char *text
- *   Receives the text with its closing NUL.
+ *   Receives the text with its closing zero byte.
  * @param size_t size
  *   The number of bytes at text. The reason comes first, so a path that is too long loses
  *   its own end. The cut never stands in the middle of a letter of UTF-8.

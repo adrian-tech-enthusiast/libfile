@@ -374,7 +374,7 @@ static int check_delete(void) {
   // Linux says EISDIR here, and other systems EPERM.
   status = file_delete(EMPTY_FOLDER);
   is_refused = status == 1 && (errno == EISDIR || errno == EPERM);
-  is_there = unit_test_file_exists(EMPTY_FOLDER) == 1;
+  is_there = (unit_test_file_exists(EMPTY_FOLDER) == 1);
   return failure_count + unit_test_report(DELETE, is_refused != 0 && is_there != 0, "an empty folder stays");
 }
 

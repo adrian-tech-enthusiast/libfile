@@ -240,6 +240,7 @@ static int check_lengths(void) {
  */
 static size_t fill_with_random_bytes(struct prng *prng, char *bytes) {
   size_t length = (size_t)prng_next_below(prng, RANDOM_FILE_LENGTH);
+
   // Few line breaks in one file, and many in another one.
   uint64_t spread = 2 + prng_next_below(prng, 200);
   for (size_t i = 0; i < length; i++) {

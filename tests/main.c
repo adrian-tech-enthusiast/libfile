@@ -57,6 +57,7 @@ int main(void) {
     {"replaced files", run_whole_file_replace_unit_tests},
     {"missing memory", run_allocation_unit_tests},
   };
+
   // The paths of the tests lead into this folder, so two runs don't share a file.
   if (unit_test_enter_folder("build") != 0) {
     return EXIT_FAILURE;

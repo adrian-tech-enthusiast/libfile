@@ -55,6 +55,7 @@ static int read_last_byte(int descriptor, char *last_byte) {
   if (size == 0) {
     return 0;
   }
+
   // When another program has just emptied the file, nothing is read, and the line break stays.
   return (pread(descriptor, last_byte, 1, size - 1) == -1) ? 1 : 0;
 }

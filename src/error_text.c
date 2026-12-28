@@ -52,10 +52,11 @@ int file_error_text(const char *path, char *text, size_t size) {
   describe_error(error, reason);
   errno = error;
   char start[REASON_SIZE + sizeof(SEPARATOR)];
+
   // Both fit: the room is that of the two.
   (void)snprintf(start, sizeof(start), "%s%s", reason, (path != NULL) ? SEPARATOR : "");
   size_t start_length = strlen(start);
-  int is_start_whole = start_length < size;
+  int is_start_whole = (start_length < size);
   if (is_start_whole == 0) {
     start_length = st_text_start(start, size - 1);
   }

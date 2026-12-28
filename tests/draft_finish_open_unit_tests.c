@@ -287,6 +287,7 @@ static int check_refusals(void) {
 /** {@inheritdoc} */
 int run_draft_finish_open_unit_tests(void) {
   int folder_status = file_create_folder(PARTS_FOLDER);
+
   // An earlier run that was stopped can have left it.
   folder_status += file_prepare(PARTS_UNFINISHED, NULL);
   int failure_count = unit_test_report("file_create_folder()", folder_status == 0, "the folder for the files that stay open is there");

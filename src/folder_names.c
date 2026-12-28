@@ -86,6 +86,7 @@ enum file_visit_status file_visit_folder(const char *folder, file_visitor_functi
 
   // closedir() may change errno, and what the visit has left there is for the caller.
   int last_error = errno;
+
   // Nothing was written, so nothing is lost when the folder can't be closed.
   (void)closedir(directory);
   errno = last_error;
@@ -155,6 +156,7 @@ enum file_search_status file_find_name(const char *folder, file_name_test_functi
   if (status == FILE_VISIT_COMPLETE) {
     return FILE_NOT_FOUND;
   }
+
   // A visit that stopped without a name had no memory for it.
   return (search.name != NULL) ? FILE_FOUND : FILE_SEARCH_FAILED;
 }
