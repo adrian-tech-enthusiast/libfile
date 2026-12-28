@@ -3,14 +3,7 @@
  * @brief The tests of a file that gets its name, and is written further.
  */
 
-/**
- * Asks the system's headers for POSIX, for fcntl() and fileno(): C has nothing that says what
- * another program gets.
- */
-#define _POSIX_C_SOURCE 200809L
-
 #include <errno.h>
-#include <fcntl.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -114,7 +107,7 @@ static int check_second_line(enum file_sync sync, const char *name) {
   if (stream == NULL) {
     return report_part(name, 0, "the file is open");
   }
-  int is_named = file_holds(PARTS_FILE, FIRST_LINE) && file_exists(PARTS_UNFINISHED) == 0;
+  int is_named = file_holds(PARTS_FILE, FIRST_LINE) && unit_test_file_exists(PARTS_UNFINISHED) == 0;
   int failure_count = report_part(name, is_named, "the file has its name, and its first line");
   long place = ftell(stream);
   failure_count += report_part(name, place == (long)sizeof(FIRST_LINE) - 1, "the stream stands at the end");
@@ -159,13 +152,12 @@ static int check_going_back(void) {
  *   The number of failures.
  */
 static int check_started_program(void) {
+  int earlier_count = unit_test_count_inherited_files();
   struct file_draft *draft = start_with_line();
   FILE *stream = file_draft_finish_open(draft, FILE_NOT_SYNCED);
-  int descriptor = (stream != NULL) ? fileno(stream) : -1;
-  int flags = fcntl(descriptor, F_GETFD);
+  int count = unit_test_count_inherited_files();
   int close_status = file_close(stream);
-  int is_kept = flags != -1 && (flags & FD_CLOEXEC) != 0;
-  return unit_test_report(FINISH_OPEN, is_kept != 0 && close_status == 0, "a program that this one starts doesn't get the file");
+  return unit_test_report(FINISH_OPEN, earlier_count != -1 && count == earlier_count && close_status == 0, "a program that this one starts doesn't get the file");
 }
 
 /**
@@ -255,7 +247,7 @@ static int check_failing_calls(void) {
     fail_call(calls[i].call, 1, EIO);
     int is_right = is_refused(draft, FILE_SYNCED, EIO);
     int is_left = file_holds(PARTS_UNFINISHED, FIRST_LINE);
-    is_right = is_right != 0 && is_left == calls[i].is_unfinished_left && file_exists(PARTS_UNFINISHED) == is_left;
+    is_right = is_right != 0 && is_left == calls[i].is_unfinished_left && unit_test_file_exists(PARTS_UNFINISHED) == is_left;
     failure_count += unit_test_report(FINISH_OPEN, is_right, calls[i].name);
 
     // Nobody has the unfinished file any more, so a new draft can take its place.
@@ -277,13 +269,13 @@ static int check_refusals(void) {
   int is_right = is_refused(NULL, FILE_SYNCED, EINVAL);
   int failure_count = unit_test_report(FINISH_OPEN, prepare_status == 0 && is_right != 0, "without a draft");
   struct file_draft *draft = start_with_line();
-  is_right = is_refused(draft, (enum file_sync)2, EINVAL) && file_exists(PARTS_UNFINISHED) == 0;
+  is_right = is_refused(draft, (enum file_sync)2, EINVAL) && unit_test_file_exists(PARTS_UNFINISHED) == 0;
   failure_count += unit_test_report(FINISH_OPEN, is_right, "a sync that is no value of the enum");
 
   draft = start_with_line();
-  int limit_status = limit_file_size(2);
-  is_right = is_refused(draft, FILE_NOT_SYNCED, EFBIG) && file_exists(PARTS_UNFINISHED) == 0;
-  limit_status += lift_file_limit();
+  int limit_status = unit_test_limit_file_size(2);
+  is_right = is_refused(draft, FILE_NOT_SYNCED, EFBIG) && unit_test_file_exists(PARTS_UNFINISHED) == 0;
+  limit_status += unit_test_lift_file_limit();
   failure_count += unit_test_report(FINISH_OPEN, limit_status == 0 && is_right != 0, "a full disk");
 
   draft = start_with_line();

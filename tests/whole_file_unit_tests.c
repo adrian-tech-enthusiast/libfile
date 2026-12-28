@@ -103,7 +103,7 @@ static char* create_bytes(size_t length, int first_byte) {
  */
 static int is_read(size_t length) {
   char *bytes = create_bytes(length, 0);
-  if (bytes == NULL || file_prepare_bytes(WHOLE_FILE, bytes, length) != 0) {
+  if (bytes == NULL || unit_test_write_file(WHOLE_FILE, bytes, length) != 0) {
     allocator_free(bytes);
     return 0;
   }
@@ -130,7 +130,7 @@ static int is_put_and_got(size_t length) {
     return 0;
   }
   int status = file_put_contents(WHOLE_FILE, text);
-  int is_put = status == 0 && file_holds_bytes(WHOLE_FILE, text, length);
+  int is_put = status == 0 && unit_test_file_holds(WHOLE_FILE, text, length);
   char *contents = file_get_contents(WHOLE_FILE);
   int is_got = contents != NULL && strcmp(contents, text) == 0;
   allocator_free(contents);
@@ -182,7 +182,7 @@ static int check_known_file(void) {
  */
 static int check_zero_byte(void) {
   static const char bytes[] = {'a', 'b', '\0', 'c', 'd'};
-  int prepare_status = file_prepare_bytes(WHOLE_FILE, bytes, sizeof(bytes));
+  int prepare_status = unit_test_write_file(WHOLE_FILE, bytes, sizeof(bytes));
   errno = 0;
   char *text = file_get_contents(WHOLE_FILE);
   int is_refused = has_failed_with(text == NULL, EILSEQ);
@@ -299,7 +299,7 @@ static int check_missing_arguments(void) {
   errno = 0;
   status = file_put_contents(MISSING_FILE, NULL);
   is_refused = has_failed_with(status == 1, EINVAL);
-  int is_created = file_exists(MISSING_FILE);
+  int is_created = unit_test_file_exists(MISSING_FILE);
   return failure_count + unit_test_report(PUT, is_refused != 0 && is_created == 0, "without a text, no file is created");
 }
 
@@ -310,7 +310,7 @@ static int check_missing_arguments(void) {
  *   The number of failures.
  */
 static int check_full_disk(void) {
-  if (file_exists(FULL_DEVICE) == 0) {
+  if (unit_test_file_exists(FULL_DEVICE) != 1) {
     return unit_test_report(PUT, 1, "a check is skipped, because there is no " FULL_DEVICE);
   }
   errno = 0;
@@ -359,7 +359,7 @@ static int check_failing_close(void) {
 static int check_delete(void) {
   int prepare_status = file_prepare(WHOLE_FILE, "text");
   int status = file_delete(WHOLE_FILE);
-  int is_there = file_exists(WHOLE_FILE);
+  int is_there = unit_test_file_exists(WHOLE_FILE);
   int failure_count = unit_test_report(DELETE, prepare_status + status == 0 && is_there == 0, "a file");
   errno = 0;
   status = file_delete(WHOLE_FILE);
@@ -373,7 +373,7 @@ static int check_delete(void) {
   // Linux says EISDIR here, and other systems EPERM.
   status = file_delete(EMPTY_FOLDER);
   is_refused = status == 1 && (errno == EISDIR || errno == EPERM);
-  is_there = file_exists(EMPTY_FOLDER);
+  is_there = unit_test_file_exists(EMPTY_FOLDER) == 1;
   return failure_count + unit_test_report(DELETE, is_refused != 0 && is_there != 0, "an empty folder stays");
 }
 

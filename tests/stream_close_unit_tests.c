@@ -60,7 +60,7 @@ static int is_close_refused(const char *text, int expected_error) {
  *   The number of failures.
  */
 static int check_close_on_full_disk(void) {
-  if (file_exists(FULL_DEVICE) == 0) {
+  if (unit_test_file_exists(FULL_DEVICE) != 1) {
     return unit_test_report(CLOSE, 1, "a check is skipped, because there is no " FULL_DEVICE);
   }
   int is_refused = is_close_refused("text", ENOSPC);

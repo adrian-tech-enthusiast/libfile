@@ -4,7 +4,7 @@
  */
 
 /**
- * Asks the system's headers for POSIX, for alarm(), chmod(), fcntl(), geteuid(), mkfifo() and
+ * Asks the system's headers for POSIX, for alarm(), chmod(), geteuid(), mkfifo() and
  * symlink(): C has nothing for permissions, or for what isn't a file.
  */
 #define _POSIX_C_SOURCE 200809L
@@ -58,11 +58,6 @@
  * After how many seconds a call that waits ends the tests.
  */
 #define WAIT_LIMIT 10
-
-/**
- * How many open files of the program are looked at: more than the tests ever have.
- */
-#define DESCRIPTOR_LIMIT 64
 
 /**
  * Permissions of a file, as ls shows them: rw-------, rw-r--r--, rw-rw-rw-, rwxr-xr-x and
@@ -206,10 +201,10 @@ static int is_delete_refused(const char *path, int expected_error) {
  *   1 when it is; otherwise 0.
  */
 static int is_as_before(const char *earlier_text) {
-  if (file_exists(DRAFT_UNFINISHED)) {
+  if (unit_test_file_exists(DRAFT_UNFINISHED) != 0) {
     return 0;
   }
-  return (earlier_text == NULL) ? !file_exists(DRAFT_FILE) : file_holds(DRAFT_FILE, earlier_text);
+  return (earlier_text == NULL) ? (unit_test_file_exists(DRAFT_FILE) == 0) : file_holds(DRAFT_FILE, earlier_text);
 }
 
 /**
@@ -295,10 +290,10 @@ static struct file_draft* start_case(const struct draft_case *test) {
 static int check_case(const struct draft_case *test) {
   struct file_draft *draft = start_case(test);
   int has_text = file_holds(DRAFT_UNFINISHED, test->text);
-  int is_earlier_there = (test->earlier_text == NULL) ? !file_exists(DRAFT_FILE) : file_holds(DRAFT_FILE, test->earlier_text);
+  int is_earlier_there = (test->earlier_text == NULL) ? (unit_test_file_exists(DRAFT_FILE) == 0) : file_holds(DRAFT_FILE, test->earlier_text);
   int failure_count = unit_test_report(START, draft != NULL && has_text != 0 && is_earlier_there != 0, test->name);
   int status = file_draft_finish(draft, test->sync);
-  int is_finished = file_holds(DRAFT_FILE, test->text) && !file_exists(DRAFT_UNFINISHED);
+  int is_finished = file_holds(DRAFT_FILE, test->text) && unit_test_file_exists(DRAFT_UNFINISHED) == 0;
   failure_count += unit_test_report(FINISH, status == 0 && is_finished != 0, test->name);
 
   draft = start_case(test);
@@ -337,7 +332,7 @@ static int check_two_paths(void) {
   int is_right = file_holds(DRAFT_FILE, "the text\n") && file_holds(other_path, "a good text\n") && file_holds(other_unfinished, "half of");
   int failure_count = unit_test_report(FINISH, prepare_status == 0 && status == 0 && is_right != 0, "the file of another path stays as it is");
   status = file_delete_draft(other_path);
-  is_right = file_holds(other_path, "a good text\n") && !file_exists(other_unfinished);
+  is_right = file_holds(other_path, "a good text\n") && unit_test_file_exists(other_unfinished) == 0;
   (void)remove(other_path);
   return failure_count + unit_test_report(DELETE, status == 0 && is_right != 0, "it deletes the unfinished file, and leaves the other one");
 }
@@ -805,7 +800,7 @@ static int check_unknown_permissions(void) {
   const char *path = DRAFT_FOLDER "/loop";
   int link_status = symlink("loop", path);
   int is_refused = is_start_refused(path, ELOOP);
-  int is_left = file_exists(DRAFT_FOLDER "/loop.unfinished");
+  int is_left = unit_test_file_exists(DRAFT_FOLDER "/loop.unfinished");
   int remove_status = remove(path);
   return unit_test_report("the permissions", link_status + remove_status == 0 && is_refused != 0 && is_left == 0, "a start is refused when nobody knows them");
 }
@@ -844,7 +839,7 @@ static int check_refused_paths(void) {
  */
 static int check_other_kind(int prepare_status, int expected_error, const char *name) {
   int is_refused = is_start_refused(OTHER_KIND, expected_error);
-  int is_left = file_exists(OTHER_UNFINISHED);
+  int is_left = unit_test_file_exists(OTHER_UNFINISHED);
   int remove_status = remove(OTHER_KIND);
   return unit_test_report(START, prepare_status + remove_status == 0 && is_refused != 0 && is_left == 0, name);
 }
@@ -1196,13 +1191,13 @@ static int check_full_disk_with(const char *text, int is_written, const char *na
   int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n");
   struct file_draft *draft = file_draft_start(DRAFT_FILE);
   FILE *stream = file_draft_stream(draft);
-  int limit_status = limit_file_size(DISK_ROOM);
+  int limit_status = unit_test_limit_file_size(DISK_ROOM);
   int write_status = (stream != NULL) ? fputs(text, stream) : 0;
   int is_as_expected = (write_status != EOF) == is_written;
 
   // The reason of a write that failed is long gone from errno: is_finish_refused() clears it.
   int is_refused = is_finish_refused(draft, FILE_SYNCED, EFBIG);
-  limit_status += lift_file_limit();
+  limit_status += unit_test_lift_file_limit();
   int is_right = is_as_expected != 0 && is_refused != 0 && is_as_before("the earlier text\n");
   return unit_test_report(FINISH, prepare_status + limit_status == 0 && is_right != 0, name);
 }
@@ -1217,10 +1212,10 @@ static int check_unbuffered_full_disk(void) {
   struct file_draft *draft = file_draft_start(DRAFT_FILE);
   FILE *stream = file_draft_stream(draft);
   int buffer_status = (stream != NULL) ? setvbuf(stream, NULL, _IONBF, 0) : 1;
-  int limit_status = limit_file_size(DISK_ROOM);
+  int limit_status = unit_test_limit_file_size(DISK_ROOM);
   int write_status = (stream != NULL) ? fputs("text", stream) : 0;
   int is_refused = is_finish_refused(draft, FILE_NOT_SYNCED, EFBIG);
-  limit_status += lift_file_limit();
+  limit_status += unit_test_lift_file_limit();
   int is_right = buffer_status + limit_status == 0 && write_status == EOF && is_refused != 0;
   return unit_test_report(FINISH, is_right, "a full disk, with a stream that has no buffer");
 }
@@ -1285,9 +1280,9 @@ static int check_going_back(void) {
 static int check_going_back_after_a_failure(void) {
   int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n");
   struct file_draft *draft = file_draft_start(DRAFT_FILE);
-  int limit_status = limit_file_size(DISK_ROOM);
+  int limit_status = unit_test_limit_file_size(DISK_ROOM);
   int lost_status = write_text(draft, large_text);
-  limit_status += lift_file_limit();
+  limit_status += unit_test_lift_file_limit();
   int write_status = write_at_start(draft, "02");
   int is_refused = is_finish_refused(draft, FILE_NOT_SYNCED, EIO);
   int is_right = lost_status == 1 && write_status == 0 && is_refused != 0;
@@ -1440,23 +1435,6 @@ static int check_shared_lock(void) {
 }
 
 /**
- * Count the open files that a program would get when this one starts it.
- *
- * @return int
- *   How many there are.
- */
-static int count_inherited_files(void) {
-  int count = 0;
-  for (int i = 0; i < DESCRIPTOR_LIMIT; i++) {
-    int flags = fcntl(i, F_GETFD);
-    if (flags != -1 && (flags & FD_CLOEXEC) == 0) {
-      count++;
-    }
-  }
-  return count;
-}
-
-/**
  * Look at what a program gets that is started in the middle of a draft: with the file, it
  * would keep the lock when this program is killed.
  *
@@ -1464,11 +1442,12 @@ static int count_inherited_files(void) {
  *   The number of failures.
  */
 static int check_started_program(void) {
-  int earlier_count = count_inherited_files();
+  int earlier_count = unit_test_count_inherited_files();
   struct file_draft *draft = start_with_text("the text\n");
-  int count = count_inherited_files();
+  int count = unit_test_count_inherited_files();
+  int is_same = earlier_count != -1 && count == earlier_count;
   int status = file_draft_abandon(draft);
-  return unit_test_report(START, draft != NULL && status == 0 && count == earlier_count, "a program that this one starts doesn't get the file");
+  return unit_test_report(START, draft != NULL && status == 0 && is_same != 0, "a program that this one starts doesn't get the file");
 }
 
 /**

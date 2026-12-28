@@ -5,8 +5,8 @@
 
 #include <errno.h>
 #include <stddef.h>
-#include <string.h>
 #include <allocator.h>
+#include <strutils.h>
 #include "buffer.h"
 
 /** {@inheritdoc} */
@@ -39,11 +39,9 @@ int file_internal_buffer_make_room(struct file_buffer *buffer) {
 
 /** {@inheritdoc} */
 char* file_internal_copy_text(const char *text) {
-  size_t size = strlen(text) + 1;
-  char *copy = file_internal_allocate_bytes(size);
+  char *copy = st_copy_string(text);
   if (copy == NULL) {
-    return NULL;
+    errno = ENOMEM;
   }
-  memcpy(copy, text, size);
   return copy;
 }

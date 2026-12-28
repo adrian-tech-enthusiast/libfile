@@ -45,17 +45,25 @@ with paths and folders.
 ## Requirements
 
 You need a C compiler, such as `gcc` or `clang`, and a POSIX system that has `flock()`, such as
-Linux, macOS or a BSD. This library comes first:
+Linux, macOS or a BSD. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.0.0) or later | gives the memory, and lets your program replace where it comes from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [3.1.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v3.1.0) or later | gives the memory, and lets your program replace where it comes from |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [5.2.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v5.2.0) or later | copies a text, and finds out how much of one fits |
+
+The build also needs this one, which is only a header. `.github/build.sh` fetches it. A program
+that uses libfile doesn't need it:
+
+| Library | Version | What it does here |
+|---|---|---|
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [1.0.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v1.0.0) or later | liballocator is built with it |
 
 ## Installation
 
 The newest version is on the
-[releases page](https://github.com/adrian-tech-enthusiast/libfile/releases). These commands install
-version 3.1.2:
+[releases page](https://github.com/adrian-tech-enthusiast/libfile/releases). After the two libraries
+above, these commands install version 3.1.2:
 
 1. Download the library and its header:
 
@@ -72,14 +80,14 @@ version 3.1.2:
    ldconfig -p | grep libfile.so
    ```
 
-To put the library into your program instead, download `libfile.a` from the same release, and
-`liballocator.a` from the one of liballocator, and link them in this order:
+To put the library into your program instead, link `libfile.a` from the same release, and the other
+two after it, in this order:
 
 ```bash
-gcc -o my_program my_program.c libfile.a liballocator.a
+gcc -o my_program my_program.c libfile.a libstr.a liballocator.a
 ```
 
-To build both yourself, clone the repository, run `.github/build.sh`, and then
+To build the library yourself, clone the repository, run `.github/build.sh`, and then
 `sudo .github/build.sh install`, which writes to `/usr/local`, or to the folder in `PREFIX`.
 
 ## Usage
@@ -436,10 +444,10 @@ It prints:
 
 ### Compiling
 
-Save an example as `my_program.c`, and link it with both libraries:
+Save an example as `my_program.c`, and link it with the three libraries:
 
 ```bash
-gcc -o my_program my_program.c -lfile -lallocator
+gcc -o my_program my_program.c -lfile -lstr -lallocator
 ```
 
 ### gcc's static analyzer

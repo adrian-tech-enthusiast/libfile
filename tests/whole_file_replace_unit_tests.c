@@ -49,7 +49,7 @@
  *   1 when both are true; otherwise 0. Nothing unfinished is there afterwards.
  */
 static int is_finished_with(const char *text) {
-  return !file_exists(REPLACE_UNFINISHED) && file_holds(REPLACE_FILE, text);
+  return unit_test_file_exists(REPLACE_UNFINISHED) == 0 && file_holds(REPLACE_FILE, text);
 }
 
 /**
@@ -159,11 +159,11 @@ static int check_refused_calls(void) {
  *   The number of failures.
  */
 static int check_full_disk(const char *text, const char *name) {
-  int limit_status = limit_file_size(DISK_ROOM);
+  int limit_status = unit_test_limit_file_size(DISK_ROOM);
   errno = 0;
   int status = file_replace_contents(REPLACE_FILE, text, FILE_SYNCED);
   int error = errno;
-  limit_status += lift_file_limit();
+  limit_status += unit_test_lift_file_limit();
   int is_right = status == 1 && error == EFBIG && is_finished_with(EARLIER_TEXT);
   return unit_test_report(REPLACE, limit_status == 0 && is_right != 0, name);
 }
@@ -209,7 +209,7 @@ static int check_sync(void) {
  */
 static int check_folder_in_the_way(void) {
   int failure_count = check_refused_path(REPLACE_FOLDER, EISDIR, "a folder in the file's place");
-  int is_left = file_exists(REPLACE_FOLDER ".unfinished");
+  int is_left = unit_test_file_exists(REPLACE_FOLDER ".unfinished");
   return failure_count + unit_test_report(REPLACE, is_left == 0, "nothing is left beside the folder");
 }
 
