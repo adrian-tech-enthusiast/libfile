@@ -62,9 +62,10 @@
 
 /**
  * The lengths of the files that are written and read. The library reads 4096 bytes first,
- * and doubles its block whenever it is full.
+ * and doubles its block whenever it is full. The last one is far above a round number such as
+ * 1 MB: the functions that read a file without a limit promise that there is none.
  */
-static const size_t lengths[] = {0, 1, 300, 4095, 4096, 4097, 8192, 12289, 1048576};
+static const size_t lengths[] = {0, 1, 300, 4095, 4096, 4097, 8192, 12289, 1048576, 3000000};
 
 /**
  * Create a text in which each byte is one larger than the one before. After 255, it begins
