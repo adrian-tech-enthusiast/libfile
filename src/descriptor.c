@@ -1,7 +1,6 @@
 /**
  * @file descriptor.c
- * @brief Lock, unlock, compare and close an open file by the number that the system has for it,
- *   refuse what is no file, and close a stream after a failure.
+ * @brief Lock, unlock, compare and close an open file by the number that the system has for it.
  */
 
 #ifdef __linux__
@@ -15,7 +14,6 @@
 
 #include <errno.h>
 #include <stddef.h>
-#include <stdio.h>
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -76,19 +74,7 @@ enum file_place file_internal_descriptor_place(int descriptor, const char *path)
 }
 
 /** {@inheritdoc} */
-int file_internal_refuse_other_kinds(mode_t mode) {
-  if (S_ISREG(mode)) {
-    return 0;
-  }
-  errno = S_ISDIR(mode) ? EISDIR : EINVAL;
-  return 1;
-}
-
-/** {@inheritdoc} */
 void file_internal_descriptor_close_quietly(int descriptor) {
-  if (descriptor == NO_DESCRIPTOR) {
-    return;
-  }
   int reason = errno;
   (void)close(descriptor); // Nothing was left to write, so nothing can be lost.
   errno = reason;
@@ -97,14 +83,7 @@ void file_internal_descriptor_close_quietly(int descriptor) {
 /** {@inheritdoc} */
 void file_internal_descriptor_unlock_and_close(int descriptor) {
   int reason = errno;
-  (void)flock(descriptor, LOCK_UN); // Without a file or a lock, there is nothing to undo.
+  (void)flock(descriptor, LOCK_UN); // Without a lock, there is nothing to undo.
   errno = reason;
   file_internal_descriptor_close_quietly(descriptor);
-}
-
-/** {@inheritdoc} */
-void file_internal_stream_close_quietly(FILE *stream) {
-  int reason = errno;
-  (void)fclose(stream); // It can't change the result any more.
-  errno = reason;
 }

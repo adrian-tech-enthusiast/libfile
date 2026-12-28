@@ -150,6 +150,8 @@ static const struct extension_case extension_cases[] = {
   {"", ".csv", 0},
   {"a.csv", "", 0},
   {"a.csv", "csv", 0},
+  {"notes.", ".", 1},
+  {"notes.csv", ".", 0},
   {"results/table.csv", "/table.csv", 0},
   {"a.d/table", ".d/table", 0},
   {"", "", 0},

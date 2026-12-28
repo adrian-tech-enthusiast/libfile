@@ -77,6 +77,11 @@ enum system_call {
   CALL_LSEEK,
 
   /**
+   * open(), which opens a file by its descriptor.
+   */
+  CALL_OPEN,
+
+  /**
    * opendir(), which opens a folder.
    */
   CALL_OPENDIR,
@@ -153,6 +158,17 @@ void run_before_call(enum system_call call, step_function function, void *contex
  *   1 when it has to fail, with the error in errno; otherwise 0.
  */
 int has_to_fail(enum system_call call);
+
+/**
+ * Tell whether the last fsync() was for what a path leads to.
+ *
+ * @param const char *path
+ *   The path of a file or a folder.
+ *
+ * @return int
+ *   1 when it was; otherwise 0.
+ */
+int is_last_synced(const char *path);
 
 /**
  * Let the next answer of fstat() name another drive, as for a file with the same number

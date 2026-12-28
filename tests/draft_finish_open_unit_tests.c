@@ -236,7 +236,6 @@ struct failing_call {
  */
 static int check_failing_calls(void) {
   static const struct failing_call calls[] = {
-    {"when the file can't be synced", CALL_FSYNC, 0},
     {"when the end can't be found", CALL_FSEEK, 0},
     {"when the system can't say where the path leads", CALL_FSTAT, 1},
     {"when the file can't get its name", CALL_RENAME, 1},
@@ -269,11 +268,7 @@ static int check_refusals(void) {
   int is_right = is_refused(NULL, FILE_SYNCED, EINVAL);
   int failure_count = unit_test_report(FINISH_OPEN, prepare_status == 0 && is_right != 0, "without a draft");
   struct file_draft *draft = start_with_line();
-  is_right = is_refused(draft, (enum file_sync)2, EINVAL) && unit_test_file_exists(PARTS_UNFINISHED) == 0;
-  failure_count += unit_test_report(FINISH_OPEN, is_right, "a sync that is no value of the enum");
-
-  draft = start_with_line();
-  int limit_status = unit_test_limit_file_size(2);
+  int limit_status = unit_test_limit_file_size(DISK_ROOM);
   is_right = is_refused(draft, FILE_NOT_SYNCED, EFBIG) && unit_test_file_exists(PARTS_UNFINISHED) == 0;
   limit_status += unit_test_lift_file_limit();
   failure_count += unit_test_report(FINISH_OPEN, limit_status == 0 && is_right != 0, "a full disk");

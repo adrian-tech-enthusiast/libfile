@@ -9,6 +9,7 @@
 #include <test.h>
 #include "allocation_unit_tests.h"
 #include "draft_finish_open_unit_tests.h"
+#include "draft_sync_unit_tests.h"
 #include "draft_unit_tests.h"
 #include "error_text_unit_tests.h"
 #include "exists_unit_tests.h"
@@ -17,6 +18,7 @@
 #include "open_unit_tests.h"
 #include "paths_unit_tests.h"
 #include "read_line_unit_tests.h"
+#include "read_rest_unit_tests.h"
 #include "read_text_unit_tests.h"
 #include "spoiled_errno.h"
 #include "stream_close_unit_tests.h"
@@ -52,8 +54,10 @@ int main(void) {
     {"locks", run_stream_lock_unit_tests},
     {"the path of a stream", run_stream_is_at_unit_tests},
     {"lines", run_read_line_unit_tests},
+    {"the rest of a stream", run_read_rest_unit_tests},
     {"drafts", run_draft_unit_tests},
     {"drafts that stay open", run_draft_finish_open_unit_tests},
+    {"drafts that are synced", run_draft_sync_unit_tests},
     {"replaced files", run_whole_file_replace_unit_tests},
     {"missing memory", run_allocation_unit_tests},
   };

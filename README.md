@@ -15,6 +15,9 @@ with paths and folders.
   inside a file doesn't hide the rest. `file_get_contents()` refuses such a file.
 - **A limit for a whole text:** `file_read_text()` refuses a file that is longer than you allow, as
   soon as that is passed. So a path without an end, such as `/dev/zero`, can't take all the memory.
+- **All that is left of an open file:** `file_read_rest()` reads from the place of a stream to the
+  end, also with a limit. So a program that has locked its file reads this one, and not another one
+  that has taken its path meanwhile.
 - **Large files line by line:** `file_read_line()` gives the next line with its length, and says
   whether it was a line, the end or an error. You set how long a line may be, so a damaged file
   can't take all the memory.
@@ -72,12 +75,15 @@ The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libfile/releases). After the two libraries
 above, these commands install version 3.4.1:
 
-1. Download the library and its header:
+1. Download the library and its headers. The second one is only for gcc's static analyzer, see
+   [below](#gccs-static-analyzer):
 
    ```bash
    VERSION=v3.4.1
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libfile/releases/download/$VERSION/libfile.so -o /usr/local/lib/libfile.so
-   sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libfile/$VERSION/include/filehelper.h -o /usr/local/include/filehelper.h
+   for header in filehelper filehelper_analyzer; do
+     sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libfile/$VERSION/include/$header.h -o /usr/local/include/$header.h
+   done
    ```
 
 2. Tell the system where it is. The second command prints the path when it is found:
@@ -332,7 +338,7 @@ int main(void) {
     return EXIT_FAILURE;
   }
   if (!file_is_at(stream, path)) {
-    printf("The path leads to another file.\n");
+    printf("Nobody can say that the path still leads to the file.\n");
     (void)file_close(stream);
     return EXIT_FAILURE;
   }
@@ -346,6 +352,9 @@ int main(void) {
 ```
 
 It prints `The path still leads to the file.`
+
+A 0 of `file_is_at()` has two meanings: the path leads to another file, and `errno` is as it was; or
+there is no file, or the system can't answer, and `errno` says why. In both cases, don't write.
 
 ### Example 6: write a file under another name, until it is complete
 
@@ -548,11 +557,12 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 | `int file_is_at(FILE *stream, const char *path)` | returns 1 when the path still leads to the stream's file, otherwise 0; ask after `file_lock()`, before writing |
 | `int file_cut(FILE *stream, size_t length)` | shortens an open file to its first `length` bytes and goes to the new end; returns 0, or 1 with `errno` set |
 | `enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out)` | reads the next line, which the caller frees with `allocator_free()`; returns `FILE_LINE`, `FILE_END` or `FILE_FAILURE`, which also a stream gives that failed before |
+| `char* file_read_rest(FILE *stream, size_t max_length, size_t *length_out)` | returns everything from the stream's place to the end and writes its length, or returns NULL, with `EFBIG` in `errno` when more than `max_length` bytes are left; the caller frees it with `allocator_free()` |
 | `int file_close(FILE *stream)` | closes the file; returns 0, or 1 when a read, a write or the closing failed |
 | `struct file_draft* file_draft_start(const char *path)` | starts a file that is written to `<path>.unfinished`; returns the draft, or NULL, with `EWOULDBLOCK` in `errno` while another draft has the path |
 | `FILE* file_draft_stream(const struct file_draft *draft)` | returns the stream to write to, which the draft closes |
-| `int file_draft_finish(struct file_draft *draft, enum file_sync sync)` | gives the file its name when every write went well; returns 0 only then. When a write failed, the unfinished file is deleted, and it stays when only the name can't be given |
-| `FILE* file_draft_finish_open(struct file_draft *draft, enum file_sync sync)` | the same, and returns the stream, at the end of the file and with its lock, to go on writing; NULL when the file has no name |
+| `int file_draft_finish(struct file_draft *draft, enum file_sync sync)` | gives the file its name when every write went well; returns 0 only then. When a write failed, the unfinished file is deleted, and it stays when only the name can't be given. With `FILE_SYNCED`, a 0 also says that the name is on the disk |
+| `FILE* file_draft_finish_open(struct file_draft *draft, enum file_sync sync)` | the same, and returns the stream, at the end of the file and with its lock, to go on writing; NULL when `file_draft_finish()` would return 1 |
 | `int file_draft_abandon(struct file_draft *draft)` | gives up the draft and deletes its file; returns 0, or 1 with `errno` set |
 | `int file_delete_draft(const char *path)` | deletes the `<path>.unfinished` that a killed program has left, and never `path` itself; returns 0, or 1 with `errno` set |
 | `int file_delete(const char *path)` | deletes a file, and never a folder; returns 0, or 1 with `errno` set |
@@ -569,21 +579,24 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 
 ## How it is built
 
-Each file of `src/` is one part, and each one calls only those above it. The first two are only for
-the library itself:
+Each file of `src/` is one part, and each one calls only those above it. The first three and
+`folder_sync.c` are only for the library itself:
 
 | File | What it does |
 |---|---|
 | `buffer.c` | gives the blocks that the library fills: a buffer that grows, and a copy of a text |
 | `descriptor.c` | works with an open file by the number that the system has for it: locks it, and says whether a path still leads to it |
+| `file_kind.c` | looks at what a path or a descriptor leads to, and refuses what is no file |
 | `unfinished_file.c` | has the file that a draft writes to, beside the earlier one: its name, how it is opened so that no other draft has it, its permissions, its own name at the end, and its deletion. A program calls only `file_delete_draft()` of it |
 | `error_text.c` | says why the last call failed |
 | `paths.c` | works on the text of a path |
 | `folder.c` | creates a folder, and those above it, and says whether something has a path |
 | `folder_names.c` | goes through the names in a folder, and finds one of them |
-| `open.c` | opens a file in one of five ways |
+| `folder_sync.c` | opens the folder that a file is in, and waits until the names in it are on the disk |
 | `stream.c` | does what a program needs with an open file: locks it, compares it with a path, shortens it, closes it |
+| `open.c` | opens a file in one of five ways |
 | `read_line.c` | reads the next line |
+| `read_rest.c` | reads all that is left of a stream |
 | `draft.c` | starts a draft, and makes the file complete or gives it up |
 | `whole_file.c` | reads, writes, replaces or deletes a whole file by its path |
 
@@ -592,7 +605,10 @@ open the file beside the earlier one, with a lock and the same permissions, and 
 it. When the text is written, `draft.c` writes out what the stream still holds, waits for the disk
 when that is asked for, and closes the stream. Then `unfinished_file.c` gives the file its name.
 Before that, `descriptor.c` says whether the path still leads to this file: somebody can have
-deleted it, and another draft can have put its own there.
+deleted it, and another draft can have put its own there. This look and the new name are two steps.
+So the moment in which somebody can still step in between is small, but it is there. The name stands
+in the folder, and not in the file. So with `FILE_SYNCED`, `folder_sync.c` waits for the folder at
+the end.
 
 ## From version 2 to version 3
 

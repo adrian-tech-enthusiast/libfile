@@ -1,0 +1,37 @@
+/**
+ * @file folder_sync.h
+ * @brief Wait until the name of a file is on the disk. A name stands in its folder, and not in the
+ *   file: without this, a power cut can bring back the file that had the name before.
+ */
+
+#ifndef FOLDER_SYNC_H
+#define FOLDER_SYNC_H
+
+/**
+ * Open the folder that a file is in.
+ *
+ * It needs no memory, so a complete file gets its name also when none is left.
+ *
+ * @param char *path
+ *   The path of the file, which doesn't have to be there. It ends behind its last slash for a
+ *   moment, and is the same again afterwards.
+ *
+ * @return int
+ *   The descriptor, which the caller closes. NO_DESCRIPTOR with the reason in errno, such as
+ *   EACCES for a folder that may not be read.
+ */
+int file_internal_folder_open(char *path);
+
+/**
+ * Wait until the names in a folder are on the disk.
+ *
+ * @param int descriptor
+ *   The descriptor of the folder.
+ *
+ * @return int
+ *   0 when they are, and when the file system can't wait for a folder. 1 with the reason in
+ *   errno.
+ */
+int file_internal_folder_sync(int descriptor);
+
+#endif // FOLDER_SYNC_H

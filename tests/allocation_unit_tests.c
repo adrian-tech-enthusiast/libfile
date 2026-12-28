@@ -308,6 +308,26 @@ static int check_writing(void) {
   return unit_test_report("file_put_contents()", result == ALLOCATOR_JOB_DONE, "it needs no memory");
 }
 
+/**
+ * Finish a draft without any memory: a program can save its work also when none is left.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_finish(void) {
+  struct file_draft *draft = file_draft_start(JOB_FILE);
+  FILE *stream = file_draft_stream(draft);
+  if (stream != NULL) {
+    (void)fputs("the text", stream); // The finish says whether it went well.
+  }
+  struct allocator_counter *counter = allocator_counter_of_program();
+  allocator_counter_fail_from(counter, 1);
+  int status = file_draft_finish(draft, FILE_SYNCED);
+  allocator_counter_fail_none(counter);
+  int is_right = status == 0 && file_holds(JOB_FILE, "the text");
+  return unit_test_report("file_draft_finish()", is_right, "it needs no memory, also with a sync");
+}
+
 /** {@inheritdoc} */
 int run_allocation_unit_tests(void) {
   int failure_count = 0;
@@ -315,6 +335,7 @@ int run_allocation_unit_tests(void) {
     failure_count += check_memory(&memory_cases[i]);
   }
   failure_count += check_writing();
+  failure_count += check_finish();
   (void)remove(JOB_FILE);
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

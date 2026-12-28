@@ -45,12 +45,6 @@
 #define CLOSED_FILE CLOSED_FOLDER "/file.txt"
 
 /**
- * The device that is always full, and a text larger than a stream's buffer.
- */
-#define FULL_DEVICE "/dev/full"
-#define LARGE_LENGTH 1000000
-
-/**
  * A length that no call gives.
  */
 #define UNTOUCHED_LENGTH 4711
@@ -192,33 +186,6 @@ static int check_zero_byte(void) {
 }
 
 /**
- * A path that is refused.
- */
-struct refused_path {
-
-  /**
-   * The name of the check.
-   *
-   * @var const char *name.
-   */
-  const char *name;
-
-  /**
-   * The path.
-   *
-   * @var const char *path.
-   */
-  const char *path;
-
-  /**
-   * What errno has to be.
-   *
-   * @var int error.
-   */
-  int error;
-};
-
-/**
  * The paths that can't be read.
  */
 static const struct refused_path unreadable_paths[] = {
@@ -292,6 +259,11 @@ static int check_missing_arguments(void) {
   int is_refused = has_failed_with(contents == NULL, EINVAL);
   allocator_free(contents);
   int failure_count = unit_test_report(READ, prepare_status == 0 && is_refused != 0, "without a place for the length");
+  errno = 0;
+  contents = file_read(MISSING_FILE, NULL);
+  is_refused = has_failed_with(contents == NULL, EINVAL);
+  allocator_free(contents);
+  failure_count += unit_test_report(READ, is_refused, "without a place for the length, no file is looked for");
   errno = 0;
   int status = file_put_contents(WHOLE_FILE, NULL);
   is_refused = has_failed_with(status == 1, EINVAL);

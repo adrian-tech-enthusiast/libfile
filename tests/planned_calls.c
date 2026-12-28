@@ -61,6 +61,11 @@ struct call_plan {
 static struct call_plan plans[CALL_COUNT];
 
 /**
+ * What the last fsync() was for.
+ */
+static struct stat last_synced;
+
+/**
  * 1 when the next answer of fstat() names another drive, otherwise 0.
  */
 static int is_next_file_moved;
@@ -74,6 +79,15 @@ static int is_next_file_device;
  * The next answer of strerror_r(), or NULL for the system's own.
  */
 static const char *next_error_text;
+
+/** {@inheritdoc} */
+int is_last_synced(const char *path) {
+  struct stat information;
+  if (stat(path, &information) != 0) {
+    return 0;
+  }
+  return information.st_dev == last_synced.st_dev && information.st_ino == last_synced.st_ino;
+}
 
 /** {@inheritdoc} */
 void move_next_file(void) {
@@ -139,7 +153,7 @@ int has_to_fail(enum system_call call) {
 int __real_close(int descriptor);
 
 /**
- * Close a descriptor, or fail as planned.
+ * Close a descriptor, or fail as planned. The descriptor is closed then too, as Linux does it.
  *
  * @param int descriptor
  *   The descriptor.
@@ -151,7 +165,14 @@ int __wrap_close(int descriptor);
 
 /** {@inheritdoc} */
 int __wrap_close(int descriptor) {
-  return has_to_fail(CALL_CLOSE) ? -1 : __real_close(descriptor);
+  int is_refused = has_to_fail(CALL_CLOSE);
+  int error = errno;
+  int status = __real_close(descriptor);
+  if (is_refused == 0) {
+    return status;
+  }
+  errno = error;
+  return -1;
 }
 
 /**
@@ -396,7 +417,10 @@ int __wrap_fsync(int descriptor);
 
 /** {@inheritdoc} */
 int __wrap_fsync(int descriptor) {
-  return has_to_fail(CALL_FSYNC) ? -1 : __real_fsync(descriptor);
+  if (has_to_fail(CALL_FSYNC) || __real_fstat(descriptor, &last_synced) != 0) {
+    return -1;
+  }
+  return __real_fsync(descriptor);
 }
 
 /**
@@ -508,6 +532,41 @@ off_t __wrap_lseek(int descriptor, off_t offset, int origin);
 /** {@inheritdoc} */
 off_t __wrap_lseek(int descriptor, off_t offset, int origin) {
   return has_to_fail(CALL_LSEEK) ? -1 : __real_lseek(descriptor, offset, origin);
+}
+
+/**
+ * Call the real open().
+ *
+ * @param const char *path
+ *   The path.
+ * @param int flags
+ *   How to open it.
+ * @param mode_t permissions
+ *   The permissions of a new file. Only read when the flags ask for one.
+ *
+ * @return int
+ *   The descriptor, or -1.
+ */
+int __real_open(const char *path, int flags, mode_t permissions);
+
+/**
+ * Open a file, or fail as planned.
+ *
+ * @param const char *path
+ *   The path.
+ * @param int flags
+ *   How to open it.
+ * @param mode_t permissions
+ *   The permissions of a new file.
+ *
+ * @return int
+ *   The descriptor, or -1.
+ */
+int __wrap_open(const char *path, int flags, mode_t permissions);
+
+/** {@inheritdoc} */
+int __wrap_open(const char *path, int flags, mode_t permissions) {
+  return has_to_fail(CALL_OPEN) ? -1 : __real_open(path, flags, permissions);
 }
 
 /**

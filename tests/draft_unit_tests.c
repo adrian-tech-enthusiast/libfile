@@ -48,11 +48,9 @@
 #define OTHER_UNFINISHED OTHER_KIND ".unfinished"
 
 /**
- * How many bytes fit on a disk that is full, and the length of a text that is larger than
- * a stream's buffer.
+ * A file that somebody still needs, whatever name leads to it.
  */
-#define DISK_ROOM 2
-#define LARGE_LENGTH 1000000
+#define NEEDED_FILE DRAFT_FOLDER "/needed.txt"
 
 /**
  * After how many seconds a call that waits ends the tests.
@@ -361,6 +359,16 @@ static int check_second_draft(void) {
 }
 
 /**
+ * Do nothing: the second program only shares what is open in the first one.
+ *
+ * @return int
+ *   0.
+ */
+static int do_nothing(void) {
+  return 0;
+}
+
+/**
  * Finish a draft: what another program can do between the opening and the lock.
  *
  * @param void *context
@@ -392,6 +400,79 @@ static int check_finish_before_lock(void) {
   int status = file_draft_finish(second, FILE_NOT_SYNCED);
   is_right = write_status == 0 && status == 0 && file_holds(DRAFT_FILE, "the second text\n");
   return failure_count + unit_test_report(FINISH, is_right, "the draft that was opened again");
+}
+
+/**
+ * A child of fork() that starts just before a descriptor is closed.
+ */
+struct late_child {
+
+  /**
+   * How many descriptors were to be closed up to now.
+   *
+   * @var int close_count.
+   */
+  int close_count;
+
+  /**
+   * The child, or -1 as long as there is none.
+   *
+   * @var pid_t program.
+   */
+  pid_t program;
+};
+
+/**
+ * Start a child before the second descriptor is closed. The first one is that of the draft that
+ * finishes, and the second one leads to its file, which this program doesn't need any more.
+ *
+ * @param void *context
+ *   The child, a struct late_child.
+ */
+static void start_child(void *context) {
+  struct late_child *child = context;
+  child->close_count++;
+  if (child->close_count == 2) {
+    child->program = start_second_program(do_nothing);
+  }
+}
+
+/**
+ * Let a draft look again at its path, because another one has just finished, while a child of
+ * fork() has all descriptors. The child would keep a lock on the finished file.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_lock_of_the_first_try(void) {
+  struct late_child child = {.close_count = 0, .program = -1};
+  struct file_draft *first = start_with_text("the first text\n");
+  run_before_call(CALL_FLOCK, finish_other_draft, &first);
+  run_before_call(CALL_CLOSE, start_child, &child);
+  struct file_draft *second = file_draft_start(DRAFT_FILE);
+  run_before_call(CALL_CLOSE, NULL, NULL);
+  run_before_call(CALL_FLOCK, NULL, NULL);
+  FILE *stream = file_update(DRAFT_FILE);
+  int status = file_lock(stream);
+  status += file_close(stream);
+  int is_killed = kill_second_program(child.program);
+  status += file_draft_abandon(second);
+  return unit_test_report(START, status == 0 && is_killed != 0, "it keeps no lock on a file that has just got its name");
+}
+
+/**
+ * Let a start fail, and then the closing of its descriptor too. The first reason counts.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_failing_close(void) {
+  fail_call(CALL_FLOCK, 1, EIO);
+  fail_call(CALL_CLOSE, 1, EDQUOT);
+  int is_refused = is_start_refused(DRAFT_FILE, EIO);
+  int is_left = is_failure_left(CALL_CLOSE);
+  fail_call(CALL_CLOSE, 0, 0);
+  return unit_test_report(START, is_refused != 0 && is_left == 0, "the reason stays when the closing fails too");
 }
 
 /**
@@ -477,36 +558,226 @@ static void count_call(void *context) {
 }
 
 /**
- * Start a draft when the system doesn't answer a question about its file. The file is closed
- * once: a second time, the number can belong to a file that another thread has just opened.
+ * A start that fails before the draft has its file.
+ */
+struct early_failure {
+
+  /**
+   * The name of the check.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * What a killed program has left, or NULL when there is nothing.
+   *
+   * @var const char *left_text.
+   */
+  const char *left_text;
+
+  /**
+   * The call that fails.
+   *
+   * @var enum system_call call.
+   */
+  enum system_call call;
+
+  /**
+   * Which one of them fails, from 1.
+   *
+   * @var size_t number.
+   */
+  size_t number;
+
+  /**
+   * What it leaves in errno.
+   *
+   * @var int error.
+   */
+  int error;
+};
+
+/**
+ * The calls that can fail before the file is open and locked.
+ */
+static const struct early_failure early_failures[] = {
+  {"a new file that can't be locked", NULL, CALL_FLOCK, 1, EIO},
+  {"a new file, when the system can't say where the path leads", NULL, CALL_FSTAT, 1, EIO},
+  {"a file that a killed program has left, when the system can't say what it is", "half of", CALL_FSTAT, 1, EIO},
+  {"a file that a killed program has left, which can't be locked", "half of", CALL_FLOCK, 1, EIO},
+  {"a file that a killed program has left, when the system can't say where the path leads", "half of", CALL_FSTAT, 2, EIO},
+};
+
+/**
+ * Tell whether the unfinished name is as it was before a start.
  *
- * @param size_t number
- *   Which question it is, from 1.
+ * @param const char *left_text
+ *   What stood there, or NULL when nothing did.
+ *
+ * @return int
+ *   1 when it is; otherwise 0.
+ */
+static int is_left_as_before(const char *left_text) {
+  if (left_text == NULL) {
+    return unit_test_file_exists(DRAFT_UNFINISHED) == 0;
+  }
+  return file_holds(DRAFT_UNFINISHED, left_text);
+}
+
+/**
+ * Let each of these calls fail. A file that the start has made goes, and one that was there
+ * stays. The file is closed once: a second time, the number can belong to a file that another
+ * thread has just opened.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_early_failures(void) {
+  int failure_count = 0;
+  for (size_t i = 0; i < sizeof(early_failures) / sizeof(early_failures[0]); i++) {
+    const struct early_failure *test = &early_failures[i];
+    int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n") + file_prepare(DRAFT_UNFINISHED, test->left_text);
+    int close_count = 0;
+    run_before_call(CALL_CLOSE, count_call, &close_count);
+    fail_call(test->call, test->number, test->error);
+    int is_refused = is_start_refused(DRAFT_FILE, test->error);
+    fail_call(test->call, 0, 0);
+    run_before_call(CALL_CLOSE, NULL, NULL);
+    int is_unchanged = is_left_as_before(test->left_text) && file_holds(DRAFT_FILE, "the earlier text\n");
+    int is_right = is_refused != 0 && is_unchanged != 0 && close_count == 1;
+    failure_count += unit_test_report(START, prepare_status == 0 && is_right != 0, test->name);
+  }
+  return failure_count + file_prepare(DRAFT_UNFINISHED, NULL);
+}
+
+/**
+ * Another draft of the same path, which starts just before a call.
+ */
+struct late_draft {
+
+  /**
+   * Before which one of the calls it starts, from 1.
+   *
+   * @var int number.
+   */
+  int number;
+
+  /**
+   * How many calls there were up to now.
+   *
+   * @var int call_count.
+   */
+  int call_count;
+
+  /**
+   * The draft, or NULL as long as it hasn't started.
+   *
+   * @var struct file_draft *draft.
+   */
+  struct file_draft *draft;
+};
+
+/**
+ * Start the other draft when its moment has come.
+ *
+ * @param void *context
+ *   The draft, a struct late_draft.
+ */
+static void start_other_draft(void *context) {
+  struct late_draft *other = context;
+  other->call_count++;
+  if (other->call_count == other->number) {
+    other->draft = start_with_text("the other text\n");
+  }
+}
+
+/**
+ * Let another draft of the same path start in the middle of a start, which is refused then. The
+ * file belongs to the other one, and has to stay.
+ *
+ * @param enum system_call call
+ *   The call before which it starts.
+ * @param int number
+ *   Which one of them, from 1.
  * @param const char *name
  *   The name of the check.
  *
  * @return int
  *   The number of failures.
  */
-static int check_missing_answer(size_t number, const char *name) {
-  int close_count = 0;
-  run_before_call(CALL_CLOSE, count_call, &close_count);
-  fail_call(CALL_FSTAT, number, EIO);
-  int is_refused = is_start_refused(DRAFT_FILE, EIO);
-  run_before_call(CALL_CLOSE, NULL, NULL);
-  int delete_status = file_delete_draft(DRAFT_FILE);
-  return unit_test_report(START, is_refused != 0 && close_count == 1 && delete_status == 0, name);
+static int check_late_draft(enum system_call call, int number, const char *name) {
+  int prepare_status = file_prepare(DRAFT_UNFINISHED, NULL);
+  struct late_draft other = {.number = number, .call_count = 0, .draft = NULL};
+  run_before_call(call, start_other_draft, &other);
+  int is_refused = is_start_refused(DRAFT_FILE, EWOULDBLOCK);
+  run_before_call(call, NULL, NULL);
+  int is_there = file_holds(DRAFT_UNFINISHED, "the other text\n");
+  int status = file_draft_finish(other.draft, FILE_NOT_SYNCED);
+  int is_right = is_refused != 0 && is_there != 0 && file_holds(DRAFT_FILE, "the other text\n");
+  return unit_test_report(START, prepare_status + status == 0 && is_right != 0, name);
 }
 
 /**
- * Start drafts when the system can't say what the file is, or whether it is still there.
+ * A link that somebody puts at the unfinished name while a draft starts.
+ */
+struct late_link {
+
+  /**
+   * How many calls there were up to now.
+   *
+   * @var int call_count.
+   */
+  int call_count;
+
+  /**
+   * 0 when the link is there, otherwise -1.
+   *
+   * @var int status.
+   */
+  int status;
+};
+
+/**
+ * Put a link to a file that somebody still needs there, just before the second call.
+ *
+ * @param void *context
+ *   The link, a struct late_link.
+ */
+static void link_to_needed_file(void *context) {
+  struct late_link *late = context;
+  late->call_count++;
+  if (late->call_count == 2) {
+    late->status = symlink("needed.txt", DRAFT_UNFINISHED);
+  }
+}
+
+/**
+ * Let somebody put a link there after the start has seen that nothing has the unfinished name.
  *
  * @return int
  *   The number of failures.
  */
-static int check_missing_answers(void) {
-  int failure_count = check_missing_answer(1, "when the system can't say whether it is a file");
-  return failure_count + check_missing_answer(2, "when the system can't say where the path leads");
+static int check_late_link(void) {
+  int prepare_status = file_prepare(DRAFT_UNFINISHED, NULL) + file_prepare(NEEDED_FILE, "a good text\n");
+  struct late_link late = {.call_count = 0, .status = -1};
+  run_before_call(CALL_OPEN, link_to_needed_file, &late);
+  int is_refused = is_start_refused(DRAFT_FILE, ELOOP);
+  run_before_call(CALL_OPEN, NULL, NULL);
+  int is_right = late.status == 0 && is_refused != 0 && file_holds(NEEDED_FILE, "a good text\n");
+  int remove_status = remove(DRAFT_UNFINISHED) + remove(NEEDED_FILE);
+  return unit_test_report(START, prepare_status + remove_status == 0 && is_right != 0, "a link that comes just before the file is created isn't followed");
+}
+
+/**
+ * Let another draft start at the two moments that count.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_late_drafts(void) {
+  int failure_count = check_late_draft(CALL_FLOCK, 1, "a new file belongs to the draft that has locked it first");
+  return failure_count + check_late_draft(CALL_OPEN, 2, "another draft creates the file, just before this one does it");
 }
 
 /**
@@ -754,33 +1025,6 @@ static int check_too_many_files(void) {
 }
 
 /**
- * A path that is refused.
- */
-struct refused_path {
-
-  /**
-   * The name of the check.
-   *
-   * @var const char *name.
-   */
-  const char *name;
-
-  /**
-   * The path.
-   *
-   * @var const char *path.
-   */
-  const char *path;
-
-  /**
-   * What errno has to be.
-   *
-   * @var int error.
-   */
-  int error;
-};
-
-/**
  * The paths.
  */
 static const struct refused_path refused_paths[] = {
@@ -914,15 +1158,36 @@ static int check_unfinished_kinds(void) {
  *   The number of failures.
  */
 static int check_unfinished_link(void) {
-  const char *needed_path = DRAFT_FOLDER "/needed.txt";
-  int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n") + file_prepare(needed_path, "a good text\n") + symlink("needed.txt", DRAFT_UNFINISHED);
+  int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n") + file_prepare(NEEDED_FILE, "a good text\n") + symlink("needed.txt", DRAFT_UNFINISHED);
   int is_refused = is_start_refused(DRAFT_FILE, ELOOP);
-  int is_right = is_refused != 0 && file_holds(needed_path, "a good text\n");
+  int is_right = is_refused != 0 && file_holds(NEEDED_FILE, "a good text\n");
   int failure_count = unit_test_report(START, prepare_status == 0 && is_right != 0, "a link in place of the unfinished file isn't followed");
   int status = file_delete_draft(DRAFT_FILE);
-  is_right = file_holds(needed_path, "a good text\n") && is_as_before("the earlier text\n");
-  status += remove(needed_path);
+  is_right = file_holds(NEEDED_FILE, "a good text\n") && is_as_before("the earlier text\n");
+  status += remove(NEEDED_FILE);
   return failure_count + unit_test_report(DELETE, status == 0 && is_right != 0, "it deletes the link, and not the file behind it");
+}
+
+/**
+ * Start a draft whose unfinished name is a second name of a file that somebody still needs. The
+ * file must keep its contents and its permissions.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_second_name(void) {
+  int prepare_status = prepare_permissions(DRAFT_FILE, READ_BY_ALL) + prepare_permissions(NEEDED_FILE, OWNER_ONLY) + link(NEEDED_FILE, DRAFT_UNFINISHED);
+  int is_refused = is_start_refused(DRAFT_FILE, EMLINK);
+  int permissions = file_permissions(NEEDED_FILE);
+  int is_right = is_refused != 0 && permissions == OWNER_ONLY && file_holds(NEEDED_FILE, "earlier\n");
+  int failure_count = unit_test_report(START, prepare_status == 0 && is_right != 0, "a second name of another file, which stays as it is");
+  int status = file_delete_draft(DRAFT_FILE);
+  is_right = file_holds(NEEDED_FILE, "earlier\n") && is_as_before("earlier\n");
+  failure_count += unit_test_report(DELETE, status == 0 && is_right != 0, "it takes the second name away, and not the file");
+  struct file_draft *draft = start_with_text("the text\n");
+  status = file_draft_finish(draft, FILE_NOT_SYNCED) + remove(NEEDED_FILE);
+  is_right = file_holds(DRAFT_FILE, "the text\n");
+  return failure_count + unit_test_report(START, status == 0 && is_right != 0, "after that, the path is free");
 }
 
 /**
@@ -996,8 +1261,8 @@ static void delete_unfinished_file(void *context) {
 }
 
 /**
- * Let the start of a draft fail, while somebody deletes its unfinished file as well. The reason is that
- * of the first failure, and not that the file is gone.
+ * Let the start of a draft fail, while somebody deletes its unfinished file as well. The reason is
+ * that of the first failure, and not that the file is gone.
  *
  * @return int
  *   The number of failures.
@@ -1097,32 +1362,6 @@ static int check_abandon_failure(void) {
 }
 
 /**
- * Finish a draft whose sync fails, and one that isn't synced.
- *
- * @return int
- *   The number of failures.
- */
-static int check_sync(void) {
-  int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n");
-  struct file_draft *draft = start_with_text("the text\n");
-  fail_call(CALL_FSYNC, 1, EIO);
-  int is_refused = is_finish_refused(draft, FILE_SYNCED, EIO);
-  int is_right = prepare_status == 0 && is_refused != 0 && is_as_before("the earlier text\n");
-  int failure_count = unit_test_report(FINISH, is_right, "when the file can't be synced");
-  draft = start_with_text("the text\n");
-  fail_call(CALL_FSYNC, 1, EIO);
-  int status = file_draft_finish(draft, FILE_NOT_SYNCED);
-  int is_left = is_failure_left(CALL_FSYNC);
-  fail_call(CALL_FSYNC, 0, 0);
-  failure_count += unit_test_report(FINISH, status == 0 && is_left != 0, "without a sync, nobody waits for the disk");
-  prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n");
-  draft = start_with_text("the text\n");
-  is_refused = is_finish_refused(draft, (enum file_sync)2, EINVAL);
-  is_right = prepare_status == 0 && is_refused != 0 && is_as_before("the earlier text\n");
-  return failure_count + unit_test_report(FINISH, is_right, "a sync that is no value of the enum");
-}
-
-/**
  * Finish a draft whose closing fails, when all is written.
  *
  * @return int
@@ -1155,6 +1394,24 @@ static int check_unknown_place(void) {
   int is_there = file_holds(DRAFT_UNFINISHED, "the text\n");
   int status = file_delete_draft(DRAFT_FILE);
   return unit_test_report(FINISH, is_refused != 0 && is_there != 0 && status == 0, "when the system can't say where the path leads, the file stays");
+}
+
+/**
+ * Change the folder of the program while a draft with a relative path is there. The draft
+ * doesn't find its file any more.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_changed_folder(void) {
+  int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n");
+  struct file_draft *draft = start_with_text("the text\n");
+  int folder_status = chdir(DRAFT_FOLDER);
+  int is_refused = is_finish_refused(draft, FILE_NOT_SYNCED, ENOENT);
+  folder_status += chdir("..");
+  int is_right = is_refused != 0 && file_holds(DRAFT_FILE, "the earlier text\n") && file_holds(DRAFT_UNFINISHED, "the text\n");
+  int delete_status = file_delete_draft(DRAFT_FILE);
+  return unit_test_report(FINISH, prepare_status + folder_status + delete_status == 0 && is_right != 0, "after chdir(), a relative path doesn't lead to the file any more");
 }
 
 /**
@@ -1410,16 +1667,6 @@ static int check_killed_program(void) {
 }
 
 /**
- * Do nothing: the second program only shares what is open in the first one.
- *
- * @return int
- *   0.
- */
-static int do_nothing(void) {
-  return 0;
-}
-
-/**
  * Finish a draft while a child of fork() still shares its lock.
  *
  * @return int
@@ -1440,16 +1687,34 @@ static int check_shared_lock(void) {
  * Look at what a program gets that is started in the middle of a draft: with the file, it
  * would keep the lock when this program is killed.
  *
+ * @param const char *left_text
+ *   What a killed program has left in the unfinished file, or NULL when there is none.
+ * @param const char *line
+ *   What the check says.
+ *
  * @return int
  *   The number of failures.
  */
-static int check_started_program(void) {
+static int look_at_started_program(const char *left_text, const char *line) {
+  int prepare_status = file_prepare(DRAFT_UNFINISHED, left_text);
   int earlier_count = unit_test_count_inherited_files();
   struct file_draft *draft = start_with_text("the text\n");
   int count = unit_test_count_inherited_files();
   int is_same = earlier_count != -1 && count == earlier_count;
-  int status = file_draft_abandon(draft);
-  return unit_test_report(START, draft != NULL && status == 0 && is_same != 0, "a program that this one starts doesn't get the file");
+  int status = prepare_status + file_draft_abandon(draft);
+  return unit_test_report(START, draft != NULL && status == 0 && is_same != 0, line);
+}
+
+/**
+ * Look at what a started program gets: once with a new unfinished file, and once with one that
+ * was left.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_started_program(void) {
+  int failure_count = look_at_started_program(NULL, "a program that this one starts doesn't get the new file");
+  return failure_count + look_at_started_program("half of", "a program that this one starts doesn't get a file that was left");
 }
 
 /**
@@ -1479,10 +1744,14 @@ static const task_function checks[] = {
   check_two_paths,
   check_second_draft,
   check_finish_before_lock,
+  check_lock_of_the_first_try,
+  check_failing_close,
   check_file_that_never_stays,
   check_lock_until_the_name,
   check_no_locks,
-  check_missing_answers,
+  check_early_failures,
+  check_late_drafts,
+  check_late_link,
   check_permissions,
   check_first_permissions,
   check_unknown_permissions,
@@ -1492,6 +1761,7 @@ static const task_function checks[] = {
   check_other_kinds,
   check_unfinished_kinds,
   check_unfinished_link,
+  check_second_name,
   check_no_draft,
   check_delete,
   check_deleted_draft,
@@ -1499,9 +1769,9 @@ static const task_function checks[] = {
   check_two_failures_at_the_end,
   check_abandoned_late,
   check_abandon_failure,
-  check_sync,
   check_close_failure,
   check_unknown_place,
+  check_changed_folder,
   check_folder_in_the_way,
   check_full_disk,
   check_going_back,

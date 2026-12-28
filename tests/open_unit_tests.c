@@ -10,10 +10,13 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
+#include <fcntl.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
+#include <sys/types.h>
 #include <unistd.h>
 #include <test.h>
 #include "../include/filehelper.h"
@@ -42,6 +45,11 @@
 #define FILE_IN_MISSING_FOLDER OPEN_FOLDER "/missing/file.txt"
 
 /**
+ * The room for a text that comes out of the pipe.
+ */
+#define PIPE_ROOM 8
+
+/**
  * A folder that is closed for a while, and a file in it.
  */
 #define CLOSED_FOLDER OPEN_FOLDER "/closed"
@@ -60,7 +68,7 @@ typedef FILE* (*open_function)(const char *path);
 /**
  * A call that opens nothing.
  */
-struct refused_path {
+struct refused_opening {
 
   /**
    * The function's name.
@@ -101,7 +109,7 @@ struct refused_path {
 /**
  * The paths that no function may open.
  */
-static const struct refused_path refused_paths[] = {
+static const struct refused_opening refused_paths[] = {
   {OPEN, "a file that isn't there", file_open, MISSING_FILE, ENOENT},
   {OPEN, "without a path", file_open, NULL, EINVAL},
   {CREATE, "where a file is", file_create, OPEN_FILE, EEXIST},
@@ -126,7 +134,7 @@ static const struct refused_path refused_paths[] = {
 /**
  * The paths that the program has no right to.
  */
-static const struct refused_path closed_paths[] = {
+static const struct refused_opening closed_paths[] = {
   {OPEN, "a file that may not be read", file_open, CLOSED_FILE, EACCES},
   {OVERWRITE, "a file that may not be written", file_overwrite, CLOSED_FILE, EACCES},
   {UPDATE, "a file that may not be written", file_update, CLOSED_FILE, EACCES},
@@ -137,7 +145,7 @@ static const struct refused_path closed_paths[] = {
 /**
  * Open what can't be opened.
  *
- * @param const struct refused_path *paths
+ * @param const struct refused_opening *paths
  *   The calls.
  * @param size_t path_count
  *   How many there are.
@@ -145,7 +153,7 @@ static const struct refused_path closed_paths[] = {
  * @return int
  *   The number of failures.
  */
-static int check_refused_paths(const struct refused_path *paths, size_t path_count) {
+static int check_refused_paths(const struct refused_opening *paths, size_t path_count) {
   int failure_count = 0;
   for (size_t i = 0; i < path_count; i++) {
     errno = 0;
@@ -157,6 +165,47 @@ static int check_refused_paths(const struct refused_path *paths, size_t path_cou
     }
   }
   return failure_count;
+}
+
+/**
+ * Tell whether a pipe has a text, and take it out.
+ *
+ * @param int reading_end
+ *   The end of the pipe that reads.
+ * @param const char *text
+ *   The text.
+ *
+ * @return int
+ *   1 when it has this text, and nothing else; otherwise 0.
+ */
+static int is_in_pipe(int reading_end, const char *text) {
+  char bytes[PIPE_ROOM] = "";
+  ssize_t length = read(reading_end, bytes, sizeof(bytes) - 1);
+  return length > 0 && strcmp(bytes, text) == 0;
+}
+
+/**
+ * Write to a pipe: there is nothing to empty, and nothing to put in its place.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_pipe(void) {
+  int reading_end = open(PIPE, O_RDONLY | O_NONBLOCK);
+  if (reading_end == -1) {
+    return unit_test_report("open()", 0, "the pipe is there");
+  }
+  FILE *stream = file_overwrite(PIPE);
+  if (stream != NULL) {
+    (void)fputs("one\n", stream); // file_close() says whether it went well.
+  }
+  int status = file_close(stream);
+  int is_right = is_in_pipe(reading_end, "one\n");
+  int failure_count = unit_test_report(OVERWRITE, status == 0 && is_right != 0, "a text goes through a pipe");
+  status = file_put_contents(PIPE, "two\n");
+  is_right = is_in_pipe(reading_end, "two\n");
+  (void)close(reading_end);
+  return failure_count + unit_test_report("file_put_contents()", status == 0 && is_right != 0, "a text goes through a pipe");
 }
 
 /**
@@ -485,6 +534,7 @@ int run_open_unit_tests(void) {
   failure_count += check_failed_completion();
   failure_count += check_reading();
   failure_count += check_closed_folder();
+  failure_count += check_pipe();
   (void)remove(OPEN_FILE);
   (void)remove(PIPE);
   (void)remove(EMPTY_FOLDER);

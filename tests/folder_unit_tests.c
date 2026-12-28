@@ -4,8 +4,8 @@
  */
 
 /**
- * Asks the system's headers for POSIX, for stat(), chmod(), umask() and geteuid(): C has
- * nothing for folders and permissions.
+ * Asks the system's headers for POSIX, for stat(), chmod(), umask(), geteuid() and symlink(): C
+ * has nothing for folders, permissions and links.
  */
 #define _POSIX_C_SOURCE 200809L
 
@@ -93,6 +93,9 @@ static const struct folder_case folder_cases[] = {
  * Everything that the tests create, with the contents of a folder before it.
  */
 static const char *const created_paths[] = {
+  TEST_FOLDER "/link",
+  TEST_FOLDER "/linked/inside",
+  TEST_FOLDER "/linked",
   TEST_FOLDER "/closed",
   TEST_FOLDER "/permissions",
   TEST_FOLDER "/beside",
@@ -201,6 +204,26 @@ static int check_permissions(mode_t mask) {
 }
 
 /**
+ * Create folders where links are: one that leads to a folder, and one that leads to nothing.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_links(void) {
+  const char *link_path = TEST_FOLDER "/link";
+  int failure_count = check_folder("the folder behind a link", TEST_FOLDER "/linked", 0);
+  int link_status = symlink("linked", link_path);
+  failure_count += check_folder("a link to a folder", link_path, 0);
+  failure_count += check_folder("behind the link", TEST_FOLDER "/link/inside", 0);
+  int is_inside = is_folder(TEST_FOLDER "/linked/inside");
+  link_status += remove(TEST_FOLDER "/linked/inside") + remove(TEST_FOLDER "/linked");
+  failure_count += unit_test_report(CREATE_FOLDER, link_status == 0 && is_inside != 0, "the new folder is in the one behind the link");
+  failure_count += check_folder("a link to nothing", link_path, EEXIST);
+  int remove_status = remove(link_path);
+  return failure_count + unit_test_report(CREATE_FOLDER, remove_status == 0, "the link to nothing stays");
+}
+
+/**
  * Create a folder with a name that is too long for the file system.
  *
  * @return int
@@ -227,6 +250,7 @@ int run_folder_unit_tests(void) {
   failure_count += check_permissions(S_IWGRP | S_IWOTH);
   failure_count += check_permissions(S_IRWXG | S_IRWXO);
   failure_count += check_too_long_name();
+  failure_count += check_links();
   remove_test_folders();
   int is_left = is_folder(TEST_FOLDER);
   failure_count += unit_test_report("the folders for the tests", is_left == 0, "nothing else was in them");

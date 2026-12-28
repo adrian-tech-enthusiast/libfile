@@ -7,6 +7,9 @@
  * file that stays open behind other functions, or about a line that is never freed.
  * This header is only for that check, where it takes the place of filehelper.h, as
  * README.md shows. In a program it would go around the library.
+ *
+ * A stream or a draft that is NULL is refused here too, so that the analyzer doesn't report a
+ * program that leaves this question to the library.
  */
 
 #ifndef FILEHELPER_ANALYZER_H
@@ -98,6 +101,9 @@ static inline FILE* file_extend(const char *path) {
  *   0 on success, otherwise 1.
  */
 static inline int file_close(FILE *stream) {
+  if (stream == NULL) {
+    return 1;
+  }
   return (fclose(stream) == 0) ? 0 : 1;
 }
 
@@ -112,6 +118,9 @@ static inline int file_close(FILE *stream) {
  *   0 or 1.
  */
 static inline int file_lock(FILE *stream) {
+  if (stream == NULL) {
+    return 1;
+  }
   return (ferror(stream) == 0) ? 0 : 1;
 }
 
@@ -128,7 +137,9 @@ static inline int file_lock(FILE *stream) {
  *   1 or 0.
  */
 static inline int file_is_at(FILE *stream, const char *path) {
-  (void)path;
+  if (stream == NULL || path == NULL) {
+    return 0;
+  }
   return (ferror(stream) == 0) ? 1 : 0;
 }
 
@@ -146,6 +157,9 @@ static inline int file_is_at(FILE *stream, const char *path) {
  */
 static inline int file_cut(FILE *stream, size_t length) {
   (void)length;
+  if (stream == NULL) {
+    return 1;
+  }
   return (fseek(stream, 0, SEEK_END) == 0) ? 0 : 1;
 }
 
@@ -166,26 +180,59 @@ static inline int file_cut(FILE *stream, size_t length) {
  *   FILE_LINE, FILE_END or FILE_FAILURE.
  */
 static inline enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out) {
+  if (line_out == NULL || length_out == NULL) {
+    return FILE_FAILURE;
+  }
   *line_out = NULL;
   *length_out = 0;
-  char *line = allocator_allocate(2, sizeof(char));
+
+  // Without a stream, there is no line either.
+  char *line = (stream != NULL) ? allocator_allocate(2, sizeof(char)) : NULL;
   if (line == NULL) {
     return FILE_FAILURE;
   }
   int character = fgetc(stream);
-  if (character == EOF && ferror(stream) == 0) {
-    allocator_free(line);
-    return FILE_END;
-  }
   if (character == EOF || max_length == 0) {
     allocator_free(line);
-    return FILE_FAILURE;
+    return (character == EOF && ferror(stream) == 0) ? FILE_END : FILE_FAILURE;
   }
   line[0] = (char)character;
   line[1] = '\0';
   *line_out = line;
   *length_out = 1;
   return FILE_LINE;
+}
+
+/**
+ * Read from a stream and give a new block, as file_read_rest() does. The contents have at most
+ * one character: the analyzer only follows the stream and the block.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param size_t max_length
+ *   The largest number of bytes that may be left.
+ * @param size_t *length_out
+ *   Receives the number of bytes, on success only.
+ *
+ * @return char*
+ *   The contents, or NULL.
+ */
+static inline char* file_read_rest(FILE *stream, size_t max_length, size_t *length_out) {
+  if (stream == NULL || length_out == NULL) {
+    return NULL;
+  }
+  char *contents = allocator_allocate(2, sizeof(char));
+  if (contents == NULL) {
+    return NULL;
+  }
+  size_t length = fread(contents, sizeof(char), 1, stream);
+  if (ferror(stream) != 0 || length > max_length) {
+    allocator_free(contents);
+    return NULL;
+  }
+  contents[length] = '\0';
+  *length_out = length;
+  return contents;
 }
 
 /**
@@ -231,10 +278,10 @@ static inline struct file_draft* file_draft_start(const char *path) {
  *   The draft.
  *
  * @return FILE*
- *   The stream.
+ *   The stream, or NULL without a draft.
  */
 static inline FILE* file_draft_stream(const struct file_draft *draft) {
-  return draft->stream;
+  return (draft != NULL) ? draft->stream : NULL;
 }
 
 /**
@@ -250,6 +297,9 @@ static inline FILE* file_draft_stream(const struct file_draft *draft) {
  */
 static inline int file_draft_finish(struct file_draft *draft, enum file_sync sync) {
   (void)sync;
+  if (draft == NULL) {
+    return 1;
+  }
   int status = file_close(draft->stream);
   allocator_free(draft);
   return status;
@@ -268,6 +318,9 @@ static inline int file_draft_finish(struct file_draft *draft, enum file_sync syn
  */
 static inline FILE* file_draft_finish_open(struct file_draft *draft, enum file_sync sync) {
   (void)sync;
+  if (draft == NULL) {
+    return NULL;
+  }
   FILE *stream = draft->stream;
   allocator_free(draft);
   if (ferror(stream) != 0) {
@@ -287,6 +340,9 @@ static inline FILE* file_draft_finish_open(struct file_draft *draft, enum file_s
  *   0 or 1.
  */
 static inline int file_draft_abandon(struct file_draft *draft) {
+  if (draft == NULL) {
+    return 1;
+  }
   int status = file_close(draft->stream);
   allocator_free(draft);
   return status;

@@ -25,12 +25,6 @@
 #define NEW_FILE "stream_close_unit_tests.txt"
 
 /**
- * The device that is always full, and a text larger than a stream's buffer.
- */
-#define FULL_DEVICE "/dev/full"
-#define LARGE_LENGTH 1000000
-
-/**
  * Close a stream on a full disk.
  *
  * @param const char *text

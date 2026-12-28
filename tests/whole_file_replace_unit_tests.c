@@ -33,13 +33,6 @@
 #define NEW_TEXT "the new text\n"
 
 /**
- * How many bytes fit on a disk that is full, and the length of a text that is larger than
- * a stream's buffer.
- */
-#define DISK_ROOM 2
-#define LARGE_LENGTH 1000000
-
-/**
  * Tell whether the file holds a text, and nothing unfinished is left.
  *
  * @param const char *text
@@ -193,8 +186,14 @@ static int check_failing_disks(void) {
 static int check_sync(void) {
   fail_call(CALL_FSYNC, 1, EIO);
   int failure_count = check_failure(NEW_TEXT, FILE_SYNCED, EIO, "when the file can't be synced");
+  fail_call(CALL_FSYNC, 2, EIO);
+  errno = 0;
+  int status = file_replace_contents(REPLACE_FILE, "the synced text", FILE_SYNCED);
+  int is_refused = has_failed_with(status == 1, EIO);
+  int is_named = is_finished_with("the synced text");
+  failure_count += unit_test_report(REPLACE, is_refused != 0 && is_named != 0, "when the folder can't be synced, the text is in its place");
   fail_call(CALL_FSYNC, 1, EIO);
-  int status = file_replace_contents(REPLACE_FILE, NEW_TEXT, FILE_NOT_SYNCED);
+  status = file_replace_contents(REPLACE_FILE, NEW_TEXT, FILE_NOT_SYNCED);
   int is_left = is_failure_left(CALL_FSYNC);
   fail_call(CALL_FSYNC, 0, 0);
   int is_right = is_finished_with(NEW_TEXT);
