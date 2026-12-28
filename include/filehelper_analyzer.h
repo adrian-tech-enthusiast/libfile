@@ -204,6 +204,38 @@ static inline enum file_line_status file_read_line(FILE *stream, size_t max_leng
 }
 
 /**
+ * Read from a stream and give a new block, as file_read_rest() does. The contents have at most
+ * one character: the analyzer only follows the stream and the block.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param size_t max_length
+ *   The largest number of bytes that may be left.
+ * @param size_t *length_out
+ *   Receives the number of bytes, on success only.
+ *
+ * @return char*
+ *   The contents, or NULL.
+ */
+static inline char* file_read_rest(FILE *stream, size_t max_length, size_t *length_out) {
+  if (stream == NULL || length_out == NULL) {
+    return NULL;
+  }
+  char *contents = allocator_allocate(2, sizeof(char));
+  if (contents == NULL) {
+    return NULL;
+  }
+  size_t length = fread(contents, sizeof(char), 1, stream);
+  if (ferror(stream) != 0 || length > max_length) {
+    allocator_free(contents);
+    return NULL;
+  }
+  contents[length] = '\0';
+  *length_out = length;
+  return contents;
+}
+
+/**
  * A draft that has a stream, and nothing else that the analyzer follows.
  */
 struct file_draft {

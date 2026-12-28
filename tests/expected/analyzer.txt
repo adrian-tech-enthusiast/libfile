@@ -1,17 +1,23 @@
 create 0, create again 1, overwrite 0, update 0, extend 0
-without a path or a place: at its path 0, lines 0
+without a path or a place: at its path 0, lines 0, a rest 0
 no room: a failure, 0 byte, nothing
 no memory: a failure, 0 byte, nothing
 the next byte: a line, 1 byte, R
 a byte that was not changed: a line, 1 byte, i
+the rest, one byte: 1 byte, "t"
+the rest, no room: 0 byte, "nothing"
+the rest, no memory: 0 byte, "nothing"
 after the last byte: the end, 0 byte, nothing
+the rest, after the last byte: 0 byte, ""
 close 0
 lock 0, at its path 1, cut 0
 a stream to write: a failure, 0 byte, nothing
+the rest, a stream to write: 0 byte, "nothing"
 after a failure: lock 1, at its path 0
 drafts: finish 0, abandon 0, nothing left to delete 1
 open drafts: written 0, after a failure 1
 no draft without memory and without a folder, 0 blocks left
 without a stream: a failure, 0 byte, nothing
+the rest, without a stream: 0 byte, "nothing"
 without a stream: lock 1, at its path 0, cut 1, close 1
 without a draft: stream 0, finish 1, finish open 0, abandon 1

@@ -1261,8 +1261,8 @@ static void delete_unfinished_file(void *context) {
 }
 
 /**
- * Let the start of a draft fail, while somebody deletes its unfinished file as well. The reason is that
- * of the first failure, and not that the file is gone.
+ * Let the start of a draft fail, while somebody deletes its unfinished file as well. The reason is
+ * that of the first failure, and not that the file is gone.
  *
  * @return int
  *   The number of failures.

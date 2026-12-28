@@ -184,7 +184,8 @@ char* file_read_text(const char *path, size_t max_length);
  * a string. Zero bytes inside the file are kept.
  *
  * There is no limit: a path such as /dev/zero, which has no end, takes all the memory. For
- * a file that somebody else chooses, file_read_text() and file_read_line() have one.
+ * a file that somebody else chooses, file_read_text(), file_read_line() and file_read_rest()
+ * have one.
  *
  * A signal ends the reading of a pipe, with EINTR in errno, when the program has a handler
  * for it that was installed without SA_RESTART. So a program can stop at Ctrl+C.
@@ -406,6 +407,39 @@ int file_cut(FILE *stream, size_t length);
  *   on the stream had failed, because the reason is gone.
  */
 enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out);
+
+/**
+ * Read everything from the place of a stream to the end of its file.
+ *
+ * It is file_read() for a file that is open. A program that has locked its file with file_lock()
+ * and asked file_is_at() stays with this file. By the path, it would open the file a second time,
+ * and another one can stand there by then.
+ *
+ * The contents end with a zero byte that isn't counted. Zero bytes inside of them are kept.
+ *
+ * The stream is at the end of the file afterwards. After a failure, it can be anywhere behind its
+ * earlier place, so go back with fseek() before the next read. C also asks for fseek() before a
+ * write, see file_update().
+ *
+ * A stream on which a read or a write has failed gives nothing any more, as in file_read_line().
+ * And a signal can end the reading of a pipe, as in file_read().
+ *
+ * @param FILE *stream
+ *   The stream, such as one of file_open() or file_update().
+ * @param size_t max_length
+ *   The largest number of bytes that may be left. When there are more, the call stops at most one
+ *   block of the stream behind the limit. SIZE_MAX takes everything, and all the memory for a
+ *   stream without an end.
+ * @param size_t *length_out
+ *   Receives the number of bytes, on success only. It is 0 for a stream that is at the end already.
+ *
+ * @return char*
+ *   The contents, which the caller frees with allocator_free(). NULL when a pointer is NULL, the
+ *   stream can't be read, the memory is missing, or more than max_length bytes are left; errno is
+ *   EFBIG then. It is EIO when an earlier read or write on the stream had failed, because the
+ *   reason is gone.
+ */
+char* file_read_rest(FILE *stream, size_t max_length, size_t *length_out);
 
 /**
  * Close a file, and tell whether all went well with it.

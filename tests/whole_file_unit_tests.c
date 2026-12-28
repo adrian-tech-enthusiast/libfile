@@ -260,6 +260,11 @@ static int check_missing_arguments(void) {
   allocator_free(contents);
   int failure_count = unit_test_report(READ, prepare_status == 0 && is_refused != 0, "without a place for the length");
   errno = 0;
+  contents = file_read(MISSING_FILE, NULL);
+  is_refused = has_failed_with(contents == NULL, EINVAL);
+  allocator_free(contents);
+  failure_count += unit_test_report(READ, is_refused, "without a place for the length, no file is looked for");
+  errno = 0;
   int status = file_put_contents(WHOLE_FILE, NULL);
   is_refused = has_failed_with(status == 1, EINVAL);
   int is_unchanged = file_holds(WHOLE_FILE, "it must stay");

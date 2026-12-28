@@ -1,6 +1,7 @@
 /**
  * @file analyzer_main.c
- * @brief Use the functions of filehelper_analyzer.h, which gcc's analyzer reads in place of filehelper.h.
+ * @brief Use the functions of filehelper_analyzer.h, which gcc's analyzer reads in place of
+ *   filehelper.h.
  */
 
 #include <stdio.h>
@@ -65,7 +66,25 @@ static void print_missing_places(FILE *stream) {
   int is_at = file_is_at(stream, NULL);
   int is_line = (file_read_line(stream, 1, NULL, &length) == FILE_LINE);
   is_line += (file_read_line(stream, 1, &line, NULL) == FILE_LINE);
-  printf("without a path or a place: at its path %d, lines %d\n", is_at, is_line);
+  const char *rest = file_read_rest(stream, 1, NULL);
+  printf("without a path or a place: at its path %d, lines %d, a rest %d\n", is_at, is_line, rest != NULL);
+}
+
+/**
+ * Read the rest of a stream, and print what came of it.
+ *
+ * @param const char *detail
+ *   What is particular about the call.
+ * @param FILE *stream
+ *   The stream, or NULL.
+ * @param size_t max_length
+ *   The largest number of bytes that may be left.
+ */
+static void print_rest(const char *detail, FILE *stream, size_t max_length) {
+  size_t length = 0;
+  char *rest = file_read_rest(stream, max_length, &length);
+  printf("the rest, %s: %zu byte, \"%s\"\n", detail, length, (rest != NULL) ? rest : "nothing");
+  allocator_free(rest);
 }
 
 /**
@@ -86,8 +105,14 @@ static void print_lines(struct allocator_counter *counter) {
   allocator_counter_fail_none(counter);
   print_line("the next byte", stream, 1);
   print_line("a byte that was not changed", stream, 1);
+  print_rest("one byte", stream, 1);
+  print_rest("no room", stream, 0);
+  allocator_counter_fail_once(counter, 1);
+  print_rest("no memory", stream, 1);
+  allocator_counter_fail_none(counter);
   (void)fseek(stream, 0, SEEK_END);
   print_line("after the last byte", stream, 1);
+  print_rest("after the last byte", stream, 0);
   int close_status = file_close(stream);
   printf("close %d\n", close_status);
 }
@@ -105,6 +130,7 @@ static void print_written_file(void) {
   int cut_status = file_cut(stream, 0);
   printf("lock %d, at its path %d, cut %d\n", lock_status, is_at, cut_status);
   print_line("a stream to write", stream, 1);
+  print_rest("a stream to write", stream, 1);
   lock_status = file_lock(stream);
   is_at = file_is_at(stream, ANALYZER_FILE);
   printf("after a failure: lock %d, at its path %d\n", lock_status, is_at);
@@ -203,6 +229,7 @@ static void print_missing_things(void) {
     int is_at = file_is_at(stream, ANALYZER_FILE);
     int cut_status = file_cut(stream, 0);
     print_line("without a stream", stream, 1);
+    print_rest("without a stream", stream, 1);
     int close_status = file_close(stream);
     printf("without a stream: lock %d, at its path %d, cut %d, close %d\n", lock_status, is_at, cut_status, close_status);
   }

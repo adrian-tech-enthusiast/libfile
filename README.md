@@ -15,6 +15,9 @@ with paths and folders.
   inside a file doesn't hide the rest. `file_get_contents()` refuses such a file.
 - **A limit for a whole text:** `file_read_text()` refuses a file that is longer than you allow, as
   soon as that is passed. So a path without an end, such as `/dev/zero`, can't take all the memory.
+- **All that is left of an open file:** `file_read_rest()` reads from the place of a stream to the
+  end, also with a limit. So a program that has locked its file reads this one, and not another one
+  that has taken its path meanwhile.
 - **Large files line by line:** `file_read_line()` gives the next line with its length, and says
   whether it was a line, the end or an error. You set how long a line may be, so a damaged file
   can't take all the memory.
@@ -554,6 +557,7 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 | `int file_is_at(FILE *stream, const char *path)` | returns 1 when the path still leads to the stream's file, otherwise 0; ask after `file_lock()`, before writing |
 | `int file_cut(FILE *stream, size_t length)` | shortens an open file to its first `length` bytes and goes to the new end; returns 0, or 1 with `errno` set |
 | `enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out)` | reads the next line, which the caller frees with `allocator_free()`; returns `FILE_LINE`, `FILE_END` or `FILE_FAILURE`, which also a stream gives that failed before |
+| `char* file_read_rest(FILE *stream, size_t max_length, size_t *length_out)` | returns everything from the stream's place to the end and writes its length, or returns NULL, with `EFBIG` in `errno` when more than `max_length` bytes are left; the caller frees it with `allocator_free()` |
 | `int file_close(FILE *stream)` | closes the file; returns 0, or 1 when a read, a write or the closing failed |
 | `struct file_draft* file_draft_start(const char *path)` | starts a file that is written to `<path>.unfinished`; returns the draft, or NULL, with `EWOULDBLOCK` in `errno` while another draft has the path |
 | `FILE* file_draft_stream(const struct file_draft *draft)` | returns the stream to write to, which the draft closes |
@@ -592,6 +596,7 @@ Each file of `src/` is one part, and each one calls only those above it. The fir
 | `stream.c` | does what a program needs with an open file: locks it, compares it with a path, shortens it, closes it |
 | `open.c` | opens a file in one of five ways |
 | `read_line.c` | reads the next line |
+| `read_rest.c` | reads all that is left of a stream |
 | `draft.c` | starts a draft, and makes the file complete or gives it up |
 | `whole_file.c` | reads, writes, replaces or deletes a whole file by its path |
 
