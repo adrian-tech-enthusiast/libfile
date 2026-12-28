@@ -508,7 +508,7 @@ FILE* file_draft_stream(const struct file_draft *draft);
  * behind it.
  *
  * @param struct file_draft *draft
- *   The draft. It is gone after the call, in every case, and so is its stream.
+ *   The draft. It is gone after the call, in every case, and so is its stream. NULL is refused.
  * @param enum file_sync sync
  *   Whether to wait until the file is on the disk. Any other value is refused, and the
  *   unfinished file is deleted.
@@ -544,7 +544,7 @@ int file_draft_finish(struct file_draft *draft, enum file_sync sync);
  * name already.
  *
  * @param struct file_draft *draft
- *   The draft. It is gone after the call, in every case.
+ *   The draft. It is gone after the call, in every case. NULL is refused.
  * @param enum file_sync sync
  *   Whether to wait until the file is on the disk. What is written later isn't waited for.
  *   Any other value is refused, and the unfinished file is deleted.

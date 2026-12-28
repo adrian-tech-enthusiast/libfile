@@ -54,6 +54,21 @@ static void print_line(const char *detail, FILE *stream, size_t max_length) {
 }
 
 /**
+ * Leave out what a function needs beside its stream: every function refuses that.
+ *
+ * @param FILE *stream
+ *   The open stream.
+ */
+static void print_missing_places(FILE *stream) {
+  char *line = NULL;
+  size_t length = 0;
+  int is_at = file_is_at(stream, NULL);
+  int is_line = (file_read_line(stream, 1, NULL, &length) == FILE_LINE);
+  is_line += (file_read_line(stream, 1, &line, NULL) == FILE_LINE);
+  printf("without a path or a place: at its path %d, lines %d\n", is_at, is_line);
+}
+
+/**
  * Read the file byte by byte, and with calls that fail.
  *
  * @param struct allocator_counter *counter
@@ -64,6 +79,7 @@ static void print_lines(struct allocator_counter *counter) {
   if (stream == NULL) {
     return;
   }
+  print_missing_places(stream);
   print_line("no room", stream, 0);
   allocator_counter_fail_once(counter, 1);
   print_line("no memory", stream, 1);
@@ -177,6 +193,30 @@ static void print_refused_drafts(struct allocator_counter *counter) {
 }
 
 /**
+ * Hand on a stream and a draft that are missing, as after a start that failed. Every function
+ * refuses them, so the analyzer has nothing to report here.
+ */
+static void print_missing_things(void) {
+  FILE *stream = file_open("build/missing/file.txt");
+  if (stream == NULL) {
+    int lock_status = file_lock(stream);
+    int is_at = file_is_at(stream, ANALYZER_FILE);
+    int cut_status = file_cut(stream, 0);
+    print_line("without a stream", stream, 1);
+    int close_status = file_close(stream);
+    printf("without a stream: lock %d, at its path %d, cut %d, close %d\n", lock_status, is_at, cut_status, close_status);
+  }
+  struct file_draft *draft = file_draft_start("build/missing/file.txt");
+  if (draft == NULL) {
+    stream = file_draft_stream(draft);
+    int finish_status = file_draft_finish(draft, FILE_SYNCED);
+    const FILE *open_stream = file_draft_finish_open(draft, FILE_SYNCED);
+    int abandon_status = file_draft_abandon(draft);
+    printf("without a draft: stream %d, finish %d, finish open %d, abandon %d\n", stream != NULL, finish_status, open_stream != NULL, abandon_status);
+  }
+}
+
+/**
  * Write the file with each function that opens one.
  */
 static void print_openings(void) {
@@ -215,6 +255,7 @@ int main(void) {
   print_drafts();
   print_open_drafts();
   print_refused_drafts(&counter);
+  print_missing_things();
   (void)remove(ANALYZER_FILE);
   return EXIT_SUCCESS;
 }
