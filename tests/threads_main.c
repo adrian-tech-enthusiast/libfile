@@ -6,8 +6,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <threads.h>
 #include <allocator.h>
+#include <test.h>
 #include "../include/filehelper.h"
 
 /**
@@ -125,20 +125,16 @@ static int write_lines(void) {
  *   The stream, and the lines of all threads together.
  */
 static struct reading read_together(FILE *stream) {
-  thrd_t threads[THREAD_COUNT];
   struct reading readings[THREAD_COUNT];
-  int started_count = 0;
+  void *arguments[THREAD_COUNT];
   for (int i = 0; i < THREAD_COUNT; i++) {
     readings[i] = (struct reading){.stream = stream, .whole_count = 0, .torn_count = 0};
-    if (thrd_create(&threads[i], read_lines, &readings[i]) != thrd_success) {
-      break;
-    }
-    started_count++;
+    arguments[i] = &readings[i];
   }
-  printf("%d threads started\n", started_count);
+  size_t failed_count = unit_test_run_threads(read_lines, arguments, THREAD_COUNT);
+  printf("%zu threads failed\n", failed_count);
   struct reading sum = {.stream = stream, .whole_count = 0, .torn_count = 0};
-  for (int i = 0; i < started_count; i++) {
-    (void)thrd_join(threads[i], NULL);
+  for (int i = 0; i < THREAD_COUNT; i++) {
     sum.whole_count += readings[i].whole_count;
     sum.torn_count += readings[i].torn_count;
   }

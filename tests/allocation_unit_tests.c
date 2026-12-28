@@ -34,7 +34,7 @@
 /**
  * The most bytes of a check's name.
  */
-#define NAME_SIZE 160
+#define NAME_SIZE (ALLOCATOR_COUNTER_TEXT_SIZE + 40)
 
 /**
  * A job, and how often it asks for memory.
@@ -246,7 +246,7 @@ static enum allocator_job_result replace_file(void *context) {
   int status = file_replace_contents(JOB_FILE, "the new text", FILE_NOT_SYNCED);
   enum allocator_job_result result = job_result(status != 0, 1);
   const char *expected = (status == 0) ? "the new text" : "the earlier text";
-  int is_right = file_holds(JOB_FILE, expected) && file_exists(JOB_FILE ".unfinished") == 0;
+  int is_right = file_holds(JOB_FILE, expected) && unit_test_file_exists(JOB_FILE ".unfinished") == 0;
   return (is_right != 0) ? result : ALLOCATOR_JOB_WRONG;
 }
 
@@ -266,7 +266,28 @@ static const struct memory_case memory_cases[] = {
 };
 
 /**
- * Do a job again and again, and let another request fail each time.
+ * Report whether a job has told each time that its memory was missing.
+ *
+ * @param const struct memory_case *test
+ *   The job.
+ * @param const struct allocator_counter_report *report
+ *   What the counter has seen.
+ * @param const char *way
+ *   How the requests failed, for the line of the check.
+ *
+ * @return int
+ *   The number of failures: 0 or 1.
+ */
+static int report_failures(const struct memory_case *test, const struct allocator_counter_report *report, const char *way) {
+  char text[ALLOCATOR_COUNTER_TEXT_SIZE];
+  int is_right = allocator_counter_describe(report, test->request_count, text, sizeof(text));
+  char name[NAME_SIZE];
+  (void)snprintf(name, sizeof(name), "%s, each one %s", text, way);  // The room is enough for both.
+  return unit_test_report(test->name, is_right, name);
+}
+
+/**
+ * Do a job with too little memory in both ways. The last round of each has enough.
  *
  * @param const struct memory_case *test
  *   The job.
@@ -277,11 +298,10 @@ static const struct memory_case memory_cases[] = {
 static int check_memory(const struct memory_case *test) {
   struct allocator_counter *counter = allocator_counter_of_program();
   size_t letter_count = test->letter_count;
-  const struct allocator_counter_report report = allocator_counter_fail_each(counter, test->job, &letter_count, MOST_ROUNDS);
-  char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "it asks for memory %zu times (%zu)", test->request_count, report.failed_count);
-  int failure_count = unit_test_report(test->name, report.failed_count == test->request_count, name);
-  return failure_count + unit_test_report(test->name, report.wrong_count == 0, "it reports each request that fails, and leaves no block");
+  struct allocator_counter_report report = allocator_counter_fail_each(counter, test->job, &letter_count, MOST_ROUNDS);
+  int failure_count = report_failures(test, &report, "alone");
+  report = allocator_counter_fail_from_each(counter, test->job, &letter_count, MOST_ROUNDS);
+  return failure_count + report_failures(test, &report, "with all after it");
 }
 
 /**

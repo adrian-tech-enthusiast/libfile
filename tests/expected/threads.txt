@@ -1,2 +1,2 @@
-4 threads started
+0 threads failed
 20000 whole lines and 0 torn ones, close 0

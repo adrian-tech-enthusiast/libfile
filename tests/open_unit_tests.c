@@ -167,7 +167,7 @@ static int check_refused_paths(const struct refused_path *paths, size_t path_cou
  *   The number of failures.
  */
 static int check_unchanged_files(void) {
-  int is_created = file_exists(MISSING_FILE);
+  int is_created = unit_test_file_exists(MISSING_FILE);
   int failure_count = unit_test_report("a refused call", is_created == 0, "it creates no file");
   int is_unchanged = file_holds(OPEN_FILE, FIRST_TEXT);
   return failure_count + unit_test_report("a refused call", is_unchanged, "it leaves a file as it was");
@@ -413,9 +413,9 @@ static int check_failed_completion(void) {
   fail_call(CALL_PREAD, 1, EIO);
   is_refused = is_completion_refused(EIO);
   failure_count += unit_test_report(EXTEND, is_refused, "when the last byte can't be read");
-  int limit_status = limit_file_size(2);
+  int limit_status = unit_test_limit_file_size(2);
   is_refused = is_completion_refused(EFBIG);
-  limit_status += lift_file_limit();
+  limit_status += unit_test_lift_file_limit();
   (void)remove(NEW_FILE);
   return failure_count + unit_test_report(EXTEND, limit_status == 0 && is_refused != 0, "when there is no room for the line break");
 }

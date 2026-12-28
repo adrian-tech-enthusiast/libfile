@@ -4,12 +4,11 @@
  */
 
 /**
- * Asks the system's headers for POSIX, for stat(), setrlimit() and sigaction().
+ * Asks the system's headers for POSIX, for stat() and setrlimit().
  */
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
-#include <signal.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
@@ -19,51 +18,14 @@
 #include "test_files.h"
 
 /**
- * How long a file could become before limit_file_size().
- */
-static struct rlimit earlier_limit;
-
-/**
  * How many files the program could open before forbid_new_files().
  */
 static struct rlimit earlier_file_count;
 
 /** {@inheritdoc} */
-int file_exists(const char *path) {
-  FILE *stream = fopen(path, "rb");
-  if (stream == NULL) {
-    return 0;
-  }
-  (void)fclose(stream);
-  return 1;
-}
-
-/** {@inheritdoc} */
-int file_holds_bytes(const char *path, const char *bytes, size_t length) {
-  FILE *stream = fopen(path, "rb");
-  if (stream == NULL) {
-    return 0;
-  }
-  int is_same = unit_test_stream_holds(stream, bytes, length);
-  (void)fclose(stream);
-  return is_same;
-}
-
-/** {@inheritdoc} */
 int file_holds(const char *path, const char *text) {
   size_t length = strlen(text);
-  return file_holds_bytes(path, text, length);
-}
-
-/** {@inheritdoc} */
-int file_prepare_bytes(const char *path, const char *bytes, size_t length) {
-  FILE *stream = fopen(path, "wb");
-  if (stream == NULL) {
-    return 1;
-  }
-  size_t written_length = fwrite(bytes, 1, length, stream);
-  int close_status = fclose(stream);
-  return (written_length == length && close_status == 0) ? 0 : 1;
+  return unit_test_file_holds(path, text, length);
 }
 
 /** {@inheritdoc} */
@@ -72,7 +34,7 @@ int file_prepare(const char *path, const char *text) {
     return (remove(path) == 0 || errno == ENOENT) ? 0 : 1;
   }
   size_t length = strlen(text);
-  return file_prepare_bytes(path, text, length);
+  return unit_test_write_file(path, text, length);
 }
 
 /** {@inheritdoc} */
@@ -82,22 +44,6 @@ int file_permissions(const char *path) {
     return -1;
   }
   return (int)(information.st_mode & (S_ISUID | S_IRWXU | S_IRWXG | S_IRWXO));
-}
-
-/** {@inheritdoc} */
-int limit_file_size(size_t size) {
-  // Without this, the first byte too many ends the program.
-  struct sigaction ignored = {.sa_handler = SIG_IGN};
-  if (sigaction(SIGXFSZ, &ignored, NULL) != 0 || getrlimit(RLIMIT_FSIZE, &earlier_limit) != 0) {
-    return 1;
-  }
-  struct rlimit limit = {.rlim_cur = (rlim_t)size, .rlim_max = earlier_limit.rlim_max};
-  return (setrlimit(RLIMIT_FSIZE, &limit) == 0) ? 0 : 1;
-}
-
-/** {@inheritdoc} */
-int lift_file_limit(void) {
-  return (setrlimit(RLIMIT_FSIZE, &earlier_limit) == 0) ? 0 : 1;
 }
 
 /** {@inheritdoc} */
