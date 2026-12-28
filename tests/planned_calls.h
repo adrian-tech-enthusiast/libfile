@@ -27,6 +27,11 @@ enum system_call {
   CALL_CLOSE,
 
   /**
+   * closedir(), which closes a folder.
+   */
+  CALL_CLOSEDIR,
+
+  /**
    * fchmod(), which changes the permissions of a file.
    */
   CALL_FCHMOD,
@@ -72,9 +77,19 @@ enum system_call {
   CALL_LSEEK,
 
   /**
+   * opendir(), which opens a folder.
+   */
+  CALL_OPENDIR,
+
+  /**
    * pread(), which reads at a place of a file.
    */
   CALL_PREAD,
+
+  /**
+   * readdir(), which reads the next name of a folder.
+   */
+  CALL_READDIR,
 
   /**
    * rename(), which gives a file another name.

@@ -38,6 +38,11 @@ with paths and folders.
   folder of another one, such as a settings file.
 - **Folders for results:** `file_create_folder()` creates a folder with the ones above it, and
   `file_join_path()` puts a file's name behind it, with one slash and at any length.
+- **What a folder has in it:** `file_visit_folder()` gives each name to a function of yours, and
+  `file_find_name()` finds one, or says that the folder is empty. A folder that can't be read to its
+  end is a failure, and never looks like a small one.
+- **"No" and "nobody knows" are two answers:** `file_exists()` says that nothing has a path only
+  when the system says so. A folder that your program may not search is a failure.
 - **Every error is reported to the caller,** and the library prints nothing. `errno` says why a file
   can't be opened, read, written or closed, and `file_error_text()` makes a text of it.
 - **NULL is safe:** a NULL path or text is a failure, and no file is opened.
@@ -442,6 +447,57 @@ It prints:
 34
 ```
 
+### Example 8: count the names in a folder
+
+It writes two letters into the folder `letters`, and counts what is in there. The function
+`count_name()` gets each name, and stops the visit when there are too many:
+
+```c
+#include <filehelper.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+/**
+ * At how many names the program stops counting.
+ */
+#define MOST_NAMES 1000
+
+/**
+ * Count one more name. The context is the number of those before it.
+ */
+static int count_name(const char *name, void *context) {
+  (void)name;  // Every name counts.
+  size_t *count = context;
+  (*count)++;
+  return *count == MOST_NAMES;
+}
+
+int main(void) {
+  // Whatever fails here shows in the number of the names.
+  (void)file_create_folder("letters");
+  (void)file_put_contents("letters/anna.txt", "Dear Anna");
+  (void)file_put_contents("letters/berta.txt", "Dear Berta");
+
+  size_t count = 0;
+  enum file_visit_status status = file_visit_folder("letters", count_name, &count);
+  if (status == FILE_VISIT_FAILED) {
+    char reason[200];
+    (void)file_error_text("letters", reason, sizeof(reason));
+    printf("It didn't work: %s.\n", reason);
+    return EXIT_FAILURE;
+  }
+  if (status == FILE_VISIT_STOPPED) {
+    printf("There are %zu letters or more.\n", count);
+  } else {
+    printf("There are %zu letters.\n", count);
+  }
+  return EXIT_SUCCESS;
+}
+```
+
+It prints `There are 2 letters.`
+
 ### Compiling
 
 Save an example as `my_program.c`, and link it with the three libraries:
@@ -497,6 +553,9 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 | `char* file_join_path(const char *folder, const char *name)` | returns the path of a file in a folder, which the caller frees with `allocator_free()`, or NULL |
 | `int file_has_extension(const char *path, const char *extension)` | returns 1 when the file's name ends in the extension, such as `.csv`, otherwise 0 |
 | `int file_create_folder(const char *path)` | creates a folder and the missing ones above it; returns 0, or 1 with `errno` set |
+| `enum file_visit_status file_visit_folder(const char *folder, file_visitor_function visitor, void *context)` | gives each name in a folder to `visitor`, until it returns another number than 0; returns `FILE_VISIT_COMPLETE`, `FILE_VISIT_STOPPED` or `FILE_VISIT_FAILED` |
+| `enum file_search_status file_find_name(const char *folder, file_name_test_function test, const void *context, char **name_out)` | finds a name in a folder that passes the test, or any name without a test; the caller frees it with `allocator_free()`; returns `FILE_FOUND`, `FILE_NOT_FOUND` or `FILE_SEARCH_FAILED` |
+| `enum file_search_status file_exists(const char *path)` | says whether something has the path, also a folder or a link that leads to nothing; returns the same three answers |
 | `int file_put_contents(const char *path, const char *text)` | replaces the file's contents in place, so a full disk destroys an earlier text; returns 0, or 1 with `errno` set |
 | `int file_replace_contents(const char *path, const char *text, enum file_sync sync)` | the same through a draft: an earlier file stays as it was when anything fails; returns 0, or 1 with `errno` set |
 | `int file_error_text(const char *path, char *text, size_t size)` | writes why the last call failed, such as `No such file or directory: settings/main.ini`; returns 0, or 1 when the text was cut off |
@@ -513,7 +572,8 @@ the library itself:
 | `unfinished_file.c` | has the file that a draft writes to, beside the earlier one: its name, how it is opened so that no other draft has it, its permissions, its own name at the end, and its deletion. A program calls only `file_delete_draft()` of it |
 | `error_text.c` | says why the last call failed |
 | `paths.c` | works on the text of a path |
-| `folder.c` | creates a folder, and those above it |
+| `folder.c` | creates a folder, and those above it, and says whether something has a path |
+| `folder_names.c` | goes through the names in a folder, and finds one of them |
 | `open.c` | opens a file in one of five ways |
 | `stream.c` | does what a program needs with an open file: locks it, compares it with a path, shortens it, closes it |
 | `read_line.c` | reads the next line |

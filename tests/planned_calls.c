@@ -11,6 +11,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 
+#include <dirent.h>
 #include <errno.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -577,4 +578,92 @@ int __wrap_rename(const char *old_path, const char *new_path);
 /** {@inheritdoc} */
 int __wrap_rename(const char *old_path, const char *new_path) {
   return has_to_fail(CALL_RENAME) ? -1 : __real_rename(old_path, new_path);
+}
+
+/**
+ * Call the real opendir().
+ *
+ * @param const char *path
+ *   The path of the folder.
+ *
+ * @return DIR*
+ *   The open folder, or NULL.
+ */
+DIR* __real_opendir(const char *path);
+
+/**
+ * Open a folder, or fail as planned.
+ *
+ * @param const char *path
+ *   The path of the folder.
+ *
+ * @return DIR*
+ *   The open folder, or NULL.
+ */
+DIR* __wrap_opendir(const char *path);
+
+/** {@inheritdoc} */
+DIR* __wrap_opendir(const char *path) {
+  return has_to_fail(CALL_OPENDIR) ? NULL : __real_opendir(path);
+}
+
+/**
+ * Call the real readdir().
+ *
+ * @param DIR *directory
+ *   The open folder.
+ *
+ * @return struct dirent*
+ *   The next name, or NULL.
+ */
+struct dirent* __real_readdir(DIR *directory);
+
+/**
+ * Read the next name of a folder, or fail as planned.
+ *
+ * @param DIR *directory
+ *   The open folder.
+ *
+ * @return struct dirent*
+ *   The next name, or NULL.
+ */
+struct dirent* __wrap_readdir(DIR *directory);
+
+/** {@inheritdoc} */
+struct dirent* __wrap_readdir(DIR *directory) {
+  return has_to_fail(CALL_READDIR) ? NULL : __real_readdir(directory);
+}
+
+/**
+ * Call the real closedir().
+ *
+ * @param DIR *directory
+ *   The open folder.
+ *
+ * @return int
+ *   0, or -1.
+ */
+int __real_closedir(DIR *directory);
+
+/**
+ * Close a folder. When it has to fail, the folder is closed too, and nothing is left open.
+ *
+ * @param DIR *directory
+ *   The open folder.
+ *
+ * @return int
+ *   0, or -1.
+ */
+int __wrap_closedir(DIR *directory);
+
+/** {@inheritdoc} */
+int __wrap_closedir(DIR *directory) {
+  int is_refused = has_to_fail(CALL_CLOSEDIR);
+  int error = errno;
+  int status = __real_closedir(directory);
+  if (is_refused == 0) {
+    return status;
+  }
+  errno = error;
+  return -1;
 }
