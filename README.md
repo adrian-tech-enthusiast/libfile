@@ -70,12 +70,12 @@ that uses libfile doesn't need it:
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libfile/releases). After the two libraries
-above, these commands install version 3.3.0:
+above, these commands install version 3.4.0:
 
 1. Download the library and its header:
 
    ```bash
-   VERSION=v3.3.0
+   VERSION=v3.4.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libfile/releases/download/$VERSION/libfile.so -o /usr/local/lib/libfile.so
    sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libfile/$VERSION/include/filehelper.h -o /usr/local/include/filehelper.h
    ```
