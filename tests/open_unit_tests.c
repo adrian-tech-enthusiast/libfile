@@ -10,10 +10,13 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
+#include <fcntl.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
+#include <sys/types.h>
 #include <unistd.h>
 #include <test.h>
 #include "../include/filehelper.h"
@@ -40,6 +43,11 @@
 #define PIPE OPEN_FOLDER "/pipe"
 #define MISSING_FILE OPEN_FOLDER "/missing.txt"
 #define FILE_IN_MISSING_FOLDER OPEN_FOLDER "/missing/file.txt"
+
+/**
+ * The room for a text that comes out of the pipe.
+ */
+#define PIPE_ROOM 8
 
 /**
  * A folder that is closed for a while, and a file in it.
@@ -157,6 +165,47 @@ static int check_refused_paths(const struct refused_path *paths, size_t path_cou
     }
   }
   return failure_count;
+}
+
+/**
+ * Tell whether a pipe has a text, and take it out.
+ *
+ * @param int reading_end
+ *   The end of the pipe that reads.
+ * @param const char *text
+ *   The text.
+ *
+ * @return int
+ *   1 when it has this text, and nothing else; otherwise 0.
+ */
+static int is_in_pipe(int reading_end, const char *text) {
+  char bytes[PIPE_ROOM] = "";
+  ssize_t length = read(reading_end, bytes, sizeof(bytes) - 1);
+  return length > 0 && strcmp(bytes, text) == 0;
+}
+
+/**
+ * Write to a pipe: there is nothing to empty, and nothing to put in its place.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_pipe(void) {
+  int reading_end = open(PIPE, O_RDONLY | O_NONBLOCK);
+  if (reading_end == -1) {
+    return unit_test_report("open()", 0, "the pipe is there");
+  }
+  FILE *stream = file_overwrite(PIPE);
+  if (stream != NULL) {
+    (void)fputs("one\n", stream); // file_close() says whether it went well.
+  }
+  int status = file_close(stream);
+  int is_right = is_in_pipe(reading_end, "one\n");
+  int failure_count = unit_test_report(OVERWRITE, status == 0 && is_right != 0, "a text goes through a pipe");
+  status = file_put_contents(PIPE, "two\n");
+  is_right = is_in_pipe(reading_end, "two\n");
+  (void)close(reading_end);
+  return failure_count + unit_test_report("file_put_contents()", status == 0 && is_right != 0, "a text goes through a pipe");
 }
 
 /**
@@ -485,6 +534,7 @@ int run_open_unit_tests(void) {
   failure_count += check_failed_completion();
   failure_count += check_reading();
   failure_count += check_closed_folder();
+  failure_count += check_pipe();
   (void)remove(OPEN_FILE);
   (void)remove(PIPE);
   (void)remove(EMPTY_FOLDER);

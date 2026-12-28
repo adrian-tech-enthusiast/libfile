@@ -366,6 +366,16 @@ static int check_second_draft(void) {
 }
 
 /**
+ * Do nothing: the second program only shares what is open in the first one.
+ *
+ * @return int
+ *   0.
+ */
+static int do_nothing(void) {
+  return 0;
+}
+
+/**
  * Finish a draft: what another program can do between the opening and the lock.
  *
  * @param void *context
@@ -397,6 +407,79 @@ static int check_finish_before_lock(void) {
   int status = file_draft_finish(second, FILE_NOT_SYNCED);
   is_right = write_status == 0 && status == 0 && file_holds(DRAFT_FILE, "the second text\n");
   return failure_count + unit_test_report(FINISH, is_right, "the draft that was opened again");
+}
+
+/**
+ * A child of fork() that starts just before a descriptor is closed.
+ */
+struct late_child {
+
+  /**
+   * How many descriptors were to be closed up to now.
+   *
+   * @var int close_count.
+   */
+  int close_count;
+
+  /**
+   * The child, or -1 as long as there is none.
+   *
+   * @var pid_t program.
+   */
+  pid_t program;
+};
+
+/**
+ * Start a child before the second descriptor is closed. The first one is that of the draft that
+ * finishes, and the second one leads to its file, which this program doesn't need any more.
+ *
+ * @param void *context
+ *   The child, a struct late_child.
+ */
+static void start_child(void *context) {
+  struct late_child *child = context;
+  child->close_count++;
+  if (child->close_count == 2) {
+    child->program = start_second_program(do_nothing);
+  }
+}
+
+/**
+ * Let a draft look again at its path, because another one has just finished, while a child of
+ * fork() has all descriptors. The child would keep a lock on the finished file.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_lock_of_the_first_try(void) {
+  struct late_child child = {.close_count = 0, .program = -1};
+  struct file_draft *first = start_with_text("the first text\n");
+  run_before_call(CALL_FLOCK, finish_other_draft, &first);
+  run_before_call(CALL_CLOSE, start_child, &child);
+  struct file_draft *second = file_draft_start(DRAFT_FILE);
+  run_before_call(CALL_CLOSE, NULL, NULL);
+  run_before_call(CALL_FLOCK, NULL, NULL);
+  FILE *stream = file_update(DRAFT_FILE);
+  int status = file_lock(stream);
+  status += file_close(stream);
+  int is_killed = kill_second_program(child.program);
+  status += file_draft_abandon(second);
+  return unit_test_report(START, status == 0 && is_killed != 0, "it keeps no lock on a file that has just got its name");
+}
+
+/**
+ * Let a start fail, and then the closing of its descriptor too. The first reason counts.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_failing_close(void) {
+  fail_call(CALL_FLOCK, 1, EIO);
+  fail_call(CALL_CLOSE, 1, EDQUOT);
+  int is_refused = is_start_refused(DRAFT_FILE, EIO);
+  int is_left = is_failure_left(CALL_CLOSE);
+  fail_call(CALL_CLOSE, 0, 0);
+  return unit_test_report(START, is_refused != 0 && is_left == 0, "the reason stays when the closing fails too");
 }
 
 /**
@@ -1618,16 +1701,6 @@ static int check_killed_program(void) {
 }
 
 /**
- * Do nothing: the second program only shares what is open in the first one.
- *
- * @return int
- *   0.
- */
-static int do_nothing(void) {
-  return 0;
-}
-
-/**
  * Finish a draft while a child of fork() still shares its lock.
  *
  * @return int
@@ -1687,6 +1760,8 @@ static const task_function checks[] = {
   check_two_paths,
   check_second_draft,
   check_finish_before_lock,
+  check_lock_of_the_first_try,
+  check_failing_close,
   check_file_that_never_stays,
   check_lock_until_the_name,
   check_no_locks,

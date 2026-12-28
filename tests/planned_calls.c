@@ -153,7 +153,7 @@ int has_to_fail(enum system_call call) {
 int __real_close(int descriptor);
 
 /**
- * Close a descriptor, or fail as planned.
+ * Close a descriptor, or fail as planned. The descriptor is closed then too, as Linux does it.
  *
  * @param int descriptor
  *   The descriptor.
@@ -165,7 +165,14 @@ int __wrap_close(int descriptor);
 
 /** {@inheritdoc} */
 int __wrap_close(int descriptor) {
-  return has_to_fail(CALL_CLOSE) ? -1 : __real_close(descriptor);
+  int is_refused = has_to_fail(CALL_CLOSE);
+  int error = errno;
+  int status = __real_close(descriptor);
+  if (is_refused == 0) {
+    return status;
+  }
+  errno = error;
+  return -1;
 }
 
 /**

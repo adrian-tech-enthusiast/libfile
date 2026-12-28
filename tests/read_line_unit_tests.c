@@ -4,18 +4,20 @@
  */
 
 /**
- * Asks the system's headers for POSIX, for write(), close() and ftrylockfile(): C has no
- * stream that fails in the middle, and can't say whether one is locked.
+ * Asks the system's headers for POSIX, for pipes, signals from a timer, and ftrylockfile(): C has
+ * no stream that fails in the middle, and can't say whether one is locked.
  */
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
+#include <signal.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <threads.h>
+#include <time.h>
 #include <unistd.h>
 #include <allocator.h>
 #include <prng.h>
@@ -44,6 +46,11 @@
  * A length that no call gives.
  */
 #define UNTOUCHED_LENGTH 4711
+
+/**
+ * The time between two signals, in nanoseconds: ten milliseconds.
+ */
+#define SIGNAL_PAUSE 10000000
 
 /**
  * Bytes, of which some can be 0.
@@ -384,6 +391,66 @@ static int check_failure_in_a_line(void) {
 }
 
 /**
+ * Do nothing: a signal with a handler only ends the call that waits.
+ *
+ * @param int number
+ *   The signal.
+ */
+static void ignore_signal(int number) {
+  (void)number;
+}
+
+/**
+ * Read a line from a stream that has only its first half, while a signal comes again and again:
+ * one that comes before the read begins doesn't end it.
+ *
+ * @param FILE *stream
+ *   The stream.
+ *
+ * @return int
+ *   1 when the signal ends the read, and there is no line; otherwise 0.
+ */
+static int is_ended_by_signal(FILE *stream) {
+  struct sigaction action = {.sa_handler = ignore_signal};
+  struct sigaction earlier_action;
+  struct sigevent event = {.sigev_notify = SIGEV_SIGNAL, .sigev_signo = SIGALRM};
+  const struct timespec pause = {.tv_sec = 0, .tv_nsec = SIGNAL_PAUSE};
+  const struct itimerspec times = {.it_value = pause, .it_interval = pause};
+  timer_t timer;
+  if (sigaction(SIGALRM, &action, &earlier_action) != 0 || timer_create(CLOCK_MONOTONIC, &event, &timer) != 0) {
+    return 0;
+  }
+  int timer_status = timer_settime(timer, 0, &times, NULL);
+  int is_ended = timer_status == 0 && gives_no_line(stream, SIZE_MAX, FILE_FAILURE, EINTR);
+  timer_status += timer_delete(timer);
+  timer_status += sigaction(SIGALRM, &earlier_action, NULL);
+  return timer_status == 0 && is_ended != 0;
+}
+
+/**
+ * Let a signal end the reading of a pipe in the middle of a line.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_signal(void) {
+  int ends[2];
+  if (pipe(ends) != 0) {
+    return unit_test_report("pipe()", 0, "the pipe is there");
+  }
+  ssize_t written_length = write(ends[1], "one\ntw", 6);
+  FILE *stream = fdopen(ends[0], "rb");
+  int is_right = written_length == 6 && is_next_line(stream, "one\n", 4);
+  int failure_count = unit_test_report(READ_LINE, is_right, "the line before a signal");
+  is_right = is_ended_by_signal(stream);
+  failure_count += unit_test_report(READ_LINE, is_right, "a signal ends the read, and gives no half line");
+  (void)close(ends[1]);
+  is_right = gives_no_line(stream, SIZE_MAX, FILE_FAILURE, EIO);
+  (void)file_close(stream);
+  return failure_count + unit_test_report(READ_LINE, is_right, "after the signal, the stream gives no line any more");
+}
+
+/**
  * Lock a stream, as every call that reads from it does, and let go of it again. This is the
  * work of a second thread: the one that has the lock gets it again and again.
  *
@@ -461,6 +528,7 @@ int run_read_line_unit_tests(void) {
   failure_count += check_missing_pointers();
   failure_count += check_folder();
   failure_count += check_failure_in_a_line();
+  failure_count += check_signal();
   failure_count += check_unlocked_stream();
   failure_count += check_errno();
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
