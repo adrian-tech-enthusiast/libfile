@@ -6,7 +6,6 @@
 #ifndef TEST_FILES_H
 #define TEST_FILES_H
 
-#include <stddef.h>
 
 /**
  * Tell whether a file holds a text, and nothing else.

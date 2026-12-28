@@ -27,16 +27,6 @@
 #define MOST_LETTERS 9000
 
 /**
- * More rounds than any job needs.
- */
-#define MOST_ROUNDS 20
-
-/**
- * The most bytes of a check's name.
- */
-#define NAME_SIZE (ALLOCATOR_COUNTER_TEXT_SIZE + 40)
-
-/**
  * A job, and how often it asks for memory.
  */
 struct memory_case {
@@ -287,42 +277,21 @@ static const struct memory_case memory_cases[] = {
 };
 
 /**
- * Report whether a job has told each time that its memory was missing.
+ * Do a job with too little memory in both ways.
  *
  * @param const struct memory_case *test
  *   The job.
- * @param const struct allocator_counter_report *report
- *   What the counter has seen.
- * @param const char *way
- *   How the requests failed, for the line of the check.
  *
  * @return int
  *   The number of failures: 0 or 1.
  */
-static int report_failures(const struct memory_case *test, const struct allocator_counter_report *report, const char *way) {
-  char text[ALLOCATOR_COUNTER_TEXT_SIZE];
-  int is_right = allocator_counter_describe(report, test->request_count, text, sizeof(text));
-  char name[NAME_SIZE];
-  (void)snprintf(name, sizeof(name), "%s, each one %s", text, way);  // The room is enough for both.
-  return unit_test_report(test->name, is_right, name);
-}
-
-/**
- * Do a job with too little memory in both ways. The last round of each has enough.
- *
- * @param const struct memory_case *test
- *   The job.
- *
- * @return int
- *   The number of failures.
- */
 static int check_memory(const struct memory_case *test) {
   struct allocator_counter *counter = allocator_counter_of_program();
   size_t letter_count = test->letter_count;
-  struct allocator_counter_report report = allocator_counter_fail_each(counter, test->job, &letter_count, MOST_ROUNDS);
-  int failure_count = report_failures(test, &report, "alone");
-  report = allocator_counter_fail_from_each(counter, test->job, &letter_count, MOST_ROUNDS);
-  return failure_count + report_failures(test, &report, "with all after it");
+  const struct allocator_counter_job counted_job = {.run = test->job, .context = &letter_count, .request_count = test->request_count};
+  char text[ALLOCATOR_COUNTER_TEXT_SIZE];
+  int is_right = allocator_counter_fail_both_ways(counter, &counted_job, text, sizeof(text));
+  return unit_test_report(test->name, is_right, text);
 }
 
 /**
