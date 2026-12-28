@@ -128,7 +128,8 @@ static void print_drafts(void) {
     return;
   }
   int abandon_status = file_draft_abandon(draft);
-  printf("drafts: finish %d, abandon %d\n", finish_status, abandon_status);
+  int delete_status = file_delete_draft(ANALYZER_FILE);
+  printf("drafts: finish %d, abandon %d, nothing left to delete %d\n", finish_status, abandon_status, delete_status);
 }
 
 /**

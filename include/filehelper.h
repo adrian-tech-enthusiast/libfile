@@ -759,6 +759,8 @@ FILE* file_draft_finish_open(struct file_draft *draft, enum file_sync sync);
  */
 int file_draft_abandon(struct file_draft *draft);
 
+#endif // FILEHELPER_FOR_ANALYZER
+
 /**
  * Delete the unfinished file that a killed program has left.
  *
@@ -773,8 +775,6 @@ int file_draft_abandon(struct file_draft *draft);
  *   ENOENT when there is none.
  */
 int file_delete_draft(const char *path);
-
-#endif // FILEHELPER_FOR_ANALYZER
 
 /**
  * Delete a file. A folder is refused, also an empty one.
