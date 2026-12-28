@@ -56,6 +56,34 @@ static mode_t permissions_of(const struct stat *information) {
 }
 
 /**
+ * Refuse what a draft must not empty: something else than a file, and a file with a second name.
+ *
+ * @param int descriptor
+ *   The descriptor of what has the unfinished name.
+ *
+ * @return int
+ *   0 for a file that the draft can take. 1 with the reason in errno.
+ */
+static int refuse_needed_file(int descriptor) {
+  struct stat information;
+  if (fstat(descriptor, &information) != 0) {
+    return 1;
+  }
+
+  // A pipe that somebody reads opens at once.
+  if (file_internal_refuse_other_kinds(information.st_mode) != 0) {
+    return 1;
+  }
+
+  // Under its other name, the file can be one that somebody still needs.
+  if (information.st_nlink > 1) {
+    errno = EMLINK;
+    return 1;
+  }
+  return 0;
+}
+
+/**
  * Open an unfinished file to write to it, or create it. Its contents stay as they are.
  *
  * @param const char *unfinished
@@ -65,7 +93,7 @@ static mode_t permissions_of(const struct stat *information) {
  *
  * @return int
  *   The descriptor. NO_DESCRIPTOR with the reason in errno, also when something else than a
- *   file is there, which stays as it was.
+ *   file is there, or a file with a second name, which stay as they were.
  */
 static int open_once(const char *unfinished, mode_t permissions) {
   // Behind a link, there can be a file that somebody still needs. A program that this one
@@ -76,10 +104,7 @@ static int open_once(const char *unfinished, mode_t permissions) {
     errno = (errno == ENXIO) ? EINVAL : errno;
     return NO_DESCRIPTOR;
   }
-
-  // A pipe that somebody reads opens at once.
-  struct stat information;
-  if (fstat(descriptor, &information) != 0 || file_internal_refuse_other_kinds(information.st_mode) != 0) {
+  if (refuse_needed_file(descriptor) != 0) {
     file_internal_descriptor_close_quietly(descriptor);
     return NO_DESCRIPTOR;
   }

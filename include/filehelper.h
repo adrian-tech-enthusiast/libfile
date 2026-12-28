@@ -631,7 +631,9 @@ int file_cut(FILE *stream, size_t length);
  * - **One draft for a path at a time.** The draft has the lock of file_lock() on the
  *   unfinished file, and a second one is refused, in this program or in another. On a
  *   drive that has no locks, nobody is refused, and two programs spoil each other's file.
- * - **What a killed program has left** is emptied, and used again.
+ * - **What a killed program has left** is emptied, and used again. But a file at the unfinished
+ *   name that has a second name, as link() gives one, is refused and stays as it is: under its
+ *   other name, somebody can still need it.
  * - **The permissions** are those of an earlier file with this path, from before the first
  *   byte. When the system can't say which ones it has, no draft is started. Its owner and
  *   its group are not kept. Without an earlier file, a new file has the permissions of every
@@ -657,8 +659,10 @@ int file_cut(FILE *stream, size_t length);
  *   path, EISDIR for a folder and EINVAL for a pipe or a device, at the path or at the
  *   unfinished name, or what the system said, such as ENAMETOOLONG for a name that is too
  *   long with the ending. EACCES can mean that a killed program has left an unfinished
- *   file which may only be read, as the earlier file, and ELOOP that the unfinished name
- *   is a symbolic link, which isn't followed; file_delete_draft() takes both away.
+ *   file which may only be read, as the earlier file. ELOOP means that the unfinished name
+ *   is a symbolic link, which isn't followed, and EMLINK that its file has a second name.
+ *   file_delete_draft() takes the unfinished name away in all three cases, and leaves what
+ *   the link leads to, and the second name, as they are.
  */
 struct file_draft* file_draft_start(const char *path);
 

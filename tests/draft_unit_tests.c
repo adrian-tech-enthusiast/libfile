@@ -48,6 +48,11 @@
 #define OTHER_UNFINISHED OTHER_KIND ".unfinished"
 
 /**
+ * A file that somebody still needs, whatever name leads to it.
+ */
+#define NEEDED_FILE DRAFT_FOLDER "/needed.txt"
+
+/**
  * How many bytes fit on a disk that is full, and the length of a text that is larger than
  * a stream's buffer.
  */
@@ -914,15 +919,36 @@ static int check_unfinished_kinds(void) {
  *   The number of failures.
  */
 static int check_unfinished_link(void) {
-  const char *needed_path = DRAFT_FOLDER "/needed.txt";
-  int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n") + file_prepare(needed_path, "a good text\n") + symlink("needed.txt", DRAFT_UNFINISHED);
+  int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n") + file_prepare(NEEDED_FILE, "a good text\n") + symlink("needed.txt", DRAFT_UNFINISHED);
   int is_refused = is_start_refused(DRAFT_FILE, ELOOP);
-  int is_right = is_refused != 0 && file_holds(needed_path, "a good text\n");
+  int is_right = is_refused != 0 && file_holds(NEEDED_FILE, "a good text\n");
   int failure_count = unit_test_report(START, prepare_status == 0 && is_right != 0, "a link in place of the unfinished file isn't followed");
   int status = file_delete_draft(DRAFT_FILE);
-  is_right = file_holds(needed_path, "a good text\n") && is_as_before("the earlier text\n");
-  status += remove(needed_path);
+  is_right = file_holds(NEEDED_FILE, "a good text\n") && is_as_before("the earlier text\n");
+  status += remove(NEEDED_FILE);
   return failure_count + unit_test_report(DELETE, status == 0 && is_right != 0, "it deletes the link, and not the file behind it");
+}
+
+/**
+ * Start a draft whose unfinished name is a second name of a file that somebody still needs. The
+ * file must keep its contents and its permissions.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_second_name(void) {
+  int prepare_status = prepare_permissions(DRAFT_FILE, READ_BY_ALL) + prepare_permissions(NEEDED_FILE, OWNER_ONLY) + link(NEEDED_FILE, DRAFT_UNFINISHED);
+  int is_refused = is_start_refused(DRAFT_FILE, EMLINK);
+  int permissions = file_permissions(NEEDED_FILE);
+  int is_right = is_refused != 0 && permissions == OWNER_ONLY && file_holds(NEEDED_FILE, "earlier\n");
+  int failure_count = unit_test_report(START, prepare_status == 0 && is_right != 0, "a second name of another file, which stays as it is");
+  int status = file_delete_draft(DRAFT_FILE);
+  is_right = file_holds(NEEDED_FILE, "earlier\n") && is_as_before("earlier\n");
+  failure_count += unit_test_report(DELETE, status == 0 && is_right != 0, "it takes the second name away, and not the file");
+  struct file_draft *draft = start_with_text("the text\n");
+  status = file_draft_finish(draft, FILE_NOT_SYNCED) + remove(NEEDED_FILE);
+  is_right = file_holds(DRAFT_FILE, "the text\n");
+  return failure_count + unit_test_report(START, status == 0 && is_right != 0, "after that, the path is free");
 }
 
 /**
@@ -1492,6 +1518,7 @@ static const task_function checks[] = {
   check_other_kinds,
   check_unfinished_kinds,
   check_unfinished_link,
+  check_second_name,
   check_no_draft,
   check_delete,
   check_deleted_draft,
