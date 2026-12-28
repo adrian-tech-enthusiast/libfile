@@ -551,8 +551,8 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 | `int file_close(FILE *stream)` | closes the file; returns 0, or 1 when a read, a write or the closing failed |
 | `struct file_draft* file_draft_start(const char *path)` | starts a file that is written to `<path>.unfinished`; returns the draft, or NULL, with `EWOULDBLOCK` in `errno` while another draft has the path |
 | `FILE* file_draft_stream(const struct file_draft *draft)` | returns the stream to write to, which the draft closes |
-| `int file_draft_finish(struct file_draft *draft, enum file_sync sync)` | gives the file its name when every write went well; returns 0 only then. When a write failed, the unfinished file is deleted, and it stays when only the name can't be given |
-| `FILE* file_draft_finish_open(struct file_draft *draft, enum file_sync sync)` | the same, and returns the stream, at the end of the file and with its lock, to go on writing; NULL when the file has no name |
+| `int file_draft_finish(struct file_draft *draft, enum file_sync sync)` | gives the file its name when every write went well; returns 0 only then. When a write failed, the unfinished file is deleted, and it stays when only the name can't be given. With `FILE_SYNCED`, a 0 also says that the name is on the disk |
+| `FILE* file_draft_finish_open(struct file_draft *draft, enum file_sync sync)` | the same, and returns the stream, at the end of the file and with its lock, to go on writing; NULL when `file_draft_finish()` would return 1 |
 | `int file_draft_abandon(struct file_draft *draft)` | gives up the draft and deletes its file; returns 0, or 1 with `errno` set |
 | `int file_delete_draft(const char *path)` | deletes the `<path>.unfinished` that a killed program has left, and never `path` itself; returns 0, or 1 with `errno` set |
 | `int file_delete(const char *path)` | deletes a file, and never a folder; returns 0, or 1 with `errno` set |
@@ -569,8 +569,8 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 
 ## How it is built
 
-Each file of `src/` is one part, and each one calls only those above it. The first three are only
-for the library itself:
+Each file of `src/` is one part, and each one calls only those above it. The first three and
+`folder_sync.c` are only for the library itself:
 
 | File | What it does |
 |---|---|
@@ -582,6 +582,7 @@ for the library itself:
 | `paths.c` | works on the text of a path |
 | `folder.c` | creates a folder, and those above it, and says whether something has a path |
 | `folder_names.c` | goes through the names in a folder, and finds one of them |
+| `folder_sync.c` | opens the folder that a file is in, and waits until the names in it are on the disk |
 | `stream.c` | does what a program needs with an open file: locks it, compares it with a path, shortens it, closes it |
 | `open.c` | opens a file in one of five ways |
 | `read_line.c` | reads the next line |
@@ -593,7 +594,8 @@ open the file beside the earlier one, with a lock and the same permissions, and 
 it. When the text is written, `draft.c` writes out what the stream still holds, waits for the disk
 when that is asked for, and closes the stream. Then `unfinished_file.c` gives the file its name.
 Before that, `descriptor.c` says whether the path still leads to this file: somebody can have
-deleted it, and another draft can have put its own there.
+deleted it, and another draft can have put its own there. The name stands in the folder, and not in
+the file. So with `FILE_SYNCED`, `folder_sync.c` waits for the folder at the end.
 
 ## From version 2 to version 3
 

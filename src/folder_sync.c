@@ -1,0 +1,55 @@
+/**
+ * @file folder_sync.c
+ * @brief Wait until the name of a file is on the disk.
+ */
+
+/**
+ * Asks the system's headers for POSIX: C has no folders, and can't wait for the disk.
+ */
+#define _POSIX_C_SOURCE 200809L
+
+#include <errno.h>
+#include <fcntl.h>
+#include <stddef.h>
+#include <string.h>
+#include <unistd.h>
+#include "folder_sync.h"
+
+/**
+ * Open a folder to wait for it.
+ *
+ * @param const char *folder
+ *   Its path.
+ *
+ * @return int
+ *   The descriptor. NO_DESCRIPTOR with the reason in errno.
+ */
+static int open_folder(const char *folder) {
+  return open(folder, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+}
+
+/** {@inheritdoc} */
+int file_internal_folder_open(char *path) {
+  const char *last_slash = strrchr(path, '/');
+  if (last_slash == NULL) {
+    return open_folder(".");
+  }
+
+  // The slash stays: for a file in the folder "/", nothing else would be left.
+  size_t folder_length = (size_t)(last_slash - path) + 1;
+  char first_letter = path[folder_length];
+  path[folder_length] = '\0';
+  int descriptor = open_folder(path);
+  path[folder_length] = first_letter;
+  return descriptor;
+}
+
+/** {@inheritdoc} */
+int file_internal_folder_sync(int descriptor) {
+  if (fsync(descriptor) == 0) {
+    return 0;
+  }
+
+  // With EINVAL, a file system says that it doesn't do this for a folder.
+  return (errno == EINVAL) ? 0 : 1;
+}

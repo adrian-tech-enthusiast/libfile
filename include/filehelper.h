@@ -34,8 +34,10 @@ enum file_sync {
   FILE_NOT_SYNCED = 0,
 
   /**
-   * Wait, before the file gets its name: a power cut then leaves the earlier file or
-   * the new one.
+   * Wait for the file before it gets its name, and then for the name, which stands in its
+   * folder. A power cut leaves the earlier file or the new one, and after an answer of 0 the
+   * new one. The folder has to be one that the program may read. Some file systems can't wait
+   * for a folder: there, a power cut can still bring back the earlier file.
    */
   FILE_SYNCED = 1,
 };
@@ -388,7 +390,9 @@ int file_put_contents(const char *path, const char *text);
  * @return int
  *   0 only when the whole text is in the file. 1 otherwise, with the reason in errno, such
  *   as ENOSPC for a full disk, and the earlier file is as it was. When only the name
- *   could not be given, the unfinished file stays, for file_delete_draft().
+ *   could not be given, the unfinished file stays, for file_delete_draft(). There is one
+ *   failure after which the new text is in its place: with FILE_SYNCED, when the file has its
+ *   name, and the folder can't be synced.
  */
 int file_replace_contents(const char *path, const char *text, enum file_sync sync);
 
@@ -703,9 +707,14 @@ FILE* file_draft_stream(const struct file_draft *draft);
  * @return int
  *   0 only when the file has its name. 1 otherwise, with the reason in errno: that of the
  *   write that failed, such as ENOSPC, or EIO when it can't be found out any more; or
- *   ENOENT when somebody has deleted the unfinished file. The unfinished file is deleted
- *   but in one case: when all is written and only the name can't be given, it stays, so
- *   that nothing is lost. file_delete_draft() deletes it then.
+ *   ENOENT when somebody has deleted the unfinished file. What is there after a failure:
+ *   - When something isn't written, the unfinished file is deleted, and an earlier file is as
+ *     it was.
+ *   - When all is written and only the name can't be given, both stay, so that nothing is lost.
+ *     file_delete_draft() deletes the unfinished file then. With FILE_SYNCED, this is also the
+ *     answer for a folder that can't be opened, such as one that may not be read.
+ *   - With FILE_SYNCED, when the folder can't be synced, the file is complete and has its name
+ *     already. But a power cut can still bring back the earlier file.
  */
 int file_draft_finish(struct file_draft *draft, enum file_sync sync);
 
@@ -732,9 +741,9 @@ int file_draft_finish(struct file_draft *draft, enum file_sync sync);
  *   Any other value is refused, and the unfinished file is deleted.
  *
  * @return FILE*
- *   The stream, which the caller closes with file_close(). NULL when the file doesn't have its
- *   name, with the reason in errno, and with the unfinished file deleted or not, as
- *   file_draft_finish() has it.
+ *   The stream, which the caller closes with file_close(). NULL with the reason in errno, when
+ *   file_draft_finish() would have returned 1. The files are then as it says there, and nothing
+ *   is open any more.
  */
 FILE* file_draft_finish_open(struct file_draft *draft, enum file_sync sync);
 

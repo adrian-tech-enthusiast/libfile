@@ -160,6 +160,17 @@ void run_before_call(enum system_call call, step_function function, void *contex
 int has_to_fail(enum system_call call);
 
 /**
+ * Tell whether the last fsync() was for what a path leads to.
+ *
+ * @param const char *path
+ *   The path of a file or a folder.
+ *
+ * @return int
+ *   1 when it was; otherwise 0.
+ */
+int is_last_synced(const char *path);
+
+/**
  * Let the next answer of fstat() name another drive, as for a file with the same number
  * there.
  */

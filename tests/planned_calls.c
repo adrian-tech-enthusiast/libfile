@@ -61,6 +61,11 @@ struct call_plan {
 static struct call_plan plans[CALL_COUNT];
 
 /**
+ * What the last fsync() was for.
+ */
+static struct stat last_synced;
+
+/**
  * 1 when the next answer of fstat() names another drive, otherwise 0.
  */
 static int is_next_file_moved;
@@ -74,6 +79,15 @@ static int is_next_file_device;
  * The next answer of strerror_r(), or NULL for the system's own.
  */
 static const char *next_error_text;
+
+/** {@inheritdoc} */
+int is_last_synced(const char *path) {
+  struct stat information;
+  if (stat(path, &information) != 0) {
+    return 0;
+  }
+  return information.st_dev == last_synced.st_dev && information.st_ino == last_synced.st_ino;
+}
 
 /** {@inheritdoc} */
 void move_next_file(void) {
@@ -396,7 +410,10 @@ int __wrap_fsync(int descriptor);
 
 /** {@inheritdoc} */
 int __wrap_fsync(int descriptor) {
-  return has_to_fail(CALL_FSYNC) ? -1 : __real_fsync(descriptor);
+  if (has_to_fail(CALL_FSYNC) || __real_fstat(descriptor, &last_synced) != 0) {
+    return -1;
+  }
+  return __real_fsync(descriptor);
 }
 
 /**

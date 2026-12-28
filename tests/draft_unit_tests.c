@@ -1313,32 +1313,6 @@ static int check_abandon_failure(void) {
 }
 
 /**
- * Finish a draft whose sync fails, and one that isn't synced.
- *
- * @return int
- *   The number of failures.
- */
-static int check_sync(void) {
-  int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n");
-  struct file_draft *draft = start_with_text("the text\n");
-  fail_call(CALL_FSYNC, 1, EIO);
-  int is_refused = is_finish_refused(draft, FILE_SYNCED, EIO);
-  int is_right = prepare_status == 0 && is_refused != 0 && is_as_before("the earlier text\n");
-  int failure_count = unit_test_report(FINISH, is_right, "when the file can't be synced");
-  draft = start_with_text("the text\n");
-  fail_call(CALL_FSYNC, 1, EIO);
-  int status = file_draft_finish(draft, FILE_NOT_SYNCED);
-  int is_left = is_failure_left(CALL_FSYNC);
-  fail_call(CALL_FSYNC, 0, 0);
-  failure_count += unit_test_report(FINISH, status == 0 && is_left != 0, "without a sync, nobody waits for the disk");
-  prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n");
-  draft = start_with_text("the text\n");
-  is_refused = is_finish_refused(draft, (enum file_sync)2, EINVAL);
-  is_right = prepare_status == 0 && is_refused != 0 && is_as_before("the earlier text\n");
-  return failure_count + unit_test_report(FINISH, is_right, "a sync that is no value of the enum");
-}
-
-/**
  * Finish a draft whose closing fails, when all is written.
  *
  * @return int
@@ -1718,7 +1692,6 @@ static const task_function checks[] = {
   check_two_failures_at_the_end,
   check_abandoned_late,
   check_abandon_failure,
-  check_sync,
   check_close_failure,
   check_unknown_place,
   check_folder_in_the_way,

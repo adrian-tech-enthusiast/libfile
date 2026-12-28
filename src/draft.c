@@ -18,6 +18,7 @@
 #include "../include/filehelper.h"
 #include "buffer.h"
 #include "descriptor.h"
+#include "folder_sync.h"
 #include "stream.h"
 #include "unfinished_file.h"
 
@@ -227,6 +228,37 @@ static int draft_close_stream(struct file_draft *draft) {
   return (fclose(stream) == 0) ? 0 : 1;
 }
 
+/**
+ * Give the file of a draft its name, and wait until the name is on the disk when that is asked
+ * for.
+ *
+ * @param const struct file_draft *draft
+ *   The draft, whose file is complete.
+ * @param enum file_sync sync
+ *   Whether to wait.
+ *
+ * @return int
+ *   0 on success. 1 with the reason in errno: the file is still the unfinished one then. But when
+ *   only the folder can't be synced, it has its name.
+ */
+static int draft_give_name(const struct file_draft *draft, enum file_sync sync) {
+  if (sync == FILE_NOT_SYNCED) {
+    return file_internal_unfinished_rename(draft->descriptor, draft->unfinished, draft->path);
+  }
+
+  // The folder comes first: when it can't be opened, nothing has changed yet.
+  int folder = file_internal_folder_open(draft->path);
+  if (folder == NO_DESCRIPTOR) {
+    return 1;
+  }
+  int status = file_internal_unfinished_rename(draft->descriptor, draft->unfinished, draft->path);
+  if (status == 0) {
+    status = file_internal_folder_sync(folder);
+  }
+  file_internal_descriptor_close_quietly(folder);
+  return status;
+}
+
 /** {@inheritdoc} */
 struct file_draft* file_draft_start(const char *path) {
   struct file_draft *draft = draft_create(path);
@@ -281,8 +313,8 @@ int file_draft_finish(struct file_draft *draft, enum file_sync sync) {
   }
 
   // The second end: the file is complete, and can't get its name. It stays, so nothing is lost.
-  // And the third one: it has its name.
-  int status = file_internal_unfinished_rename(draft->descriptor, draft->unfinished, draft->path);
+  // And the third one: it has its name, which is on the disk too when that was asked for.
+  int status = draft_give_name(draft, sync);
   draft_destroy(draft);
   return status;
 }
@@ -301,7 +333,7 @@ FILE* file_draft_finish_open(struct file_draft *draft, enum file_sync sync) {
     draft_destroy(draft);
     return NULL;
   }
-  if (file_internal_unfinished_rename(draft->descriptor, draft->unfinished, draft->path) != 0) {
+  if (draft_give_name(draft, sync) != 0) {
     draft_destroy(draft);
     return NULL;
   }
