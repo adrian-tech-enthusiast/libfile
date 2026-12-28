@@ -14,7 +14,8 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include "../include/filehelper.h"
-#include "descriptor.h"
+#include "file_kind.h"
+#include "stream.h"
 
 /**
  * Open a file.
@@ -73,10 +74,7 @@ static int read_last_byte(int descriptor, char *last_byte) {
  */
 static int complete_last_line(int descriptor) {
   struct stat information;
-  if (fstat(descriptor, &information) != 0) {
-    return 1;
-  }
-  if (file_internal_refuse_other_kinds(information.st_mode) != 0) {
+  if (file_internal_look_at_descriptor(descriptor, &information) != 0) {
     return 1;
   }
   char last_byte = '\n';

@@ -21,6 +21,7 @@
 #include "../include/filehelper.h"
 #include "buffer.h"
 #include "descriptor.h"
+#include "file_kind.h"
 #include "unfinished_file.h"
 
 /**
@@ -106,12 +107,9 @@ static mode_t permissions_of(const struct stat *information) {
  */
 static int refuse_needed_file(int descriptor) {
   struct stat information;
-  if (fstat(descriptor, &information) != 0) {
-    return 1;
-  }
 
   // A pipe that somebody reads opens at once.
-  if (file_internal_refuse_other_kinds(information.st_mode) != 0) {
+  if (file_internal_look_at_descriptor(descriptor, &information) != 0) {
     return 1;
   }
 
@@ -258,11 +256,8 @@ char* file_internal_unfinished_path(const char *path) {
 int file_internal_find_earlier_file(const char *path, struct earlier_file *earlier) {
   *earlier = (struct earlier_file){.is_there = 0, .permissions = NEW_FILE_PERMISSIONS};
   struct stat information;
-  if (stat(path, &information) != 0) {
+  if (file_internal_look_at_path(path, &information) != 0) {
     return (errno == ENOENT) ? 0 : 1;
-  }
-  if (file_internal_refuse_other_kinds(information.st_mode) != 0) {
-    return 1;
   }
   earlier->is_there = 1;
   earlier->permissions = permissions_of(&information);

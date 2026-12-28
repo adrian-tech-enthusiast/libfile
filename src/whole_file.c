@@ -19,7 +19,7 @@
 #include <allocator.h>
 #include "../include/filehelper.h"
 #include "buffer.h"
-#include "descriptor.h"
+#include "stream.h"
 
 /**
  * What the library assumes about the machine. A compiler that has it otherwise
@@ -30,7 +30,7 @@ _Static_assert(CHAR_BIT == 8, "libfile needs bytes of 8 bits: a file's length is
 /**
  * The room for the first bytes of a file: one page of memory on most machines.
  */
-#define FIRST_CAPACITY 4096
+#define FIRST_FILE_CAPACITY 4096
 
 /**
  * Read as many bytes as a buffer has room for, and at most one more than the limit: that one
@@ -76,7 +76,9 @@ static int fill_contents(FILE *stream, size_t max_length, struct file_buffer *co
  *   or when the memory is missing, with the reason in errno.
  */
 static int read_to_end(FILE *stream, size_t max_length, struct file_buffer *contents) {
-  while (fill_contents(stream, max_length, contents)) {
+  // A read that gives fewer bytes than there was room for was the last one.
+  int may_have_more = fill_contents(stream, max_length, contents);
+  while (may_have_more != 0) {
     if (contents->length > max_length) {
       errno = EFBIG;
       return 1;
@@ -84,6 +86,7 @@ static int read_to_end(FILE *stream, size_t max_length, struct file_buffer *cont
     if (file_internal_buffer_make_room(contents) != 0) {
       return 1;
     }
+    may_have_more = fill_contents(stream, max_length, contents);
   }
   return (ferror(stream) == 0) ? 0 : 1;
 }
@@ -103,7 +106,7 @@ static int read_to_end(FILE *stream, size_t max_length, struct file_buffer *cont
  */
 static char* read_stream(FILE *stream, size_t max_length, size_t *length_out) {
   struct file_buffer contents;
-  if (file_internal_buffer_start(&contents, FIRST_CAPACITY) != 0) {
+  if (file_internal_buffer_start(&contents, FIRST_FILE_CAPACITY) != 0) {
     return NULL;
   }
   if (read_to_end(stream, max_length, &contents) != 0) {
@@ -128,12 +131,12 @@ static char* read_stream(FILE *stream, size_t max_length, size_t *length_out) {
  * @return char*
  *   The contents, which the caller frees. NULL on a failure, with the reason in errno.
  */
-static char* read_file(const char *path, size_t max_length, size_t *length_out) {
-  if (path == NULL || length_out == NULL) {
+static char* open_and_read(const char *path, size_t max_length, size_t *length_out) {
+  if (length_out == NULL) {
     errno = EINVAL;
     return NULL;
   }
-  FILE *stream = fopen(path, "rb");
+  FILE *stream = file_open(path);
   if (stream == NULL) {
     return NULL;
   }
@@ -144,13 +147,13 @@ static char* read_file(const char *path, size_t max_length, size_t *length_out) 
 
 /** {@inheritdoc} */
 char* file_read(const char *path, size_t *length_out) {
-  return read_file(path, SIZE_MAX, length_out);
+  return open_and_read(path, SIZE_MAX, length_out);
 }
 
 /** {@inheritdoc} */
 char* file_read_text(const char *path, size_t max_length) {
   size_t length = 0;
-  char *text = read_file(path, max_length, &length);
+  char *text = open_and_read(path, max_length, &length);
   if (text == NULL) {
     return NULL;
   }
@@ -171,11 +174,12 @@ char* file_get_contents(const char *path) {
 
 /** {@inheritdoc} */
 int file_put_contents(const char *path, const char *text) {
-  if (path == NULL || text == NULL) {
+  // file_overwrite() refuses the path.
+  if (text == NULL) {
     errno = EINVAL;
     return 1;
   }
-  FILE *stream = fopen(path, "w");
+  FILE *stream = file_overwrite(path);
   if (stream == NULL) {
     return 1;
   }

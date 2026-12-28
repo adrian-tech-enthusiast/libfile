@@ -569,20 +569,21 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 
 ## How it is built
 
-Each file of `src/` is one part, and each one calls only those above it. The first two are only for
-the library itself:
+Each file of `src/` is one part, and each one calls only those above it. The first three are only
+for the library itself:
 
 | File | What it does |
 |---|---|
 | `buffer.c` | gives the blocks that the library fills: a buffer that grows, and a copy of a text |
 | `descriptor.c` | works with an open file by the number that the system has for it: locks it, and says whether a path still leads to it |
+| `file_kind.c` | looks at what a path or a descriptor leads to, and refuses what is no file |
 | `unfinished_file.c` | has the file that a draft writes to, beside the earlier one: its name, how it is opened so that no other draft has it, its permissions, its own name at the end, and its deletion. A program calls only `file_delete_draft()` of it |
 | `error_text.c` | says why the last call failed |
 | `paths.c` | works on the text of a path |
 | `folder.c` | creates a folder, and those above it, and says whether something has a path |
 | `folder_names.c` | goes through the names in a folder, and finds one of them |
-| `open.c` | opens a file in one of five ways |
 | `stream.c` | does what a program needs with an open file: locks it, compares it with a path, shortens it, closes it |
+| `open.c` | opens a file in one of five ways |
 | `read_line.c` | reads the next line |
 | `draft.c` | starts a draft, and makes the file complete or gives it up |
 | `whole_file.c` | reads, writes, replaces or deletes a whole file by its path |

@@ -19,7 +19,7 @@
 /**
  * The room for the first bytes of a line: enough for most lines of a text.
  */
-#define FIRST_CAPACITY 128
+#define FIRST_LINE_CAPACITY 128
 
 /**
  * Add one byte to a line.
@@ -117,8 +117,8 @@ static int read_locked_bytes(FILE *stream, size_t max_length, struct file_buffer
  * @return enum file_line_status
  *   What file_read_line() returns.
  */
-static enum file_line_status read_line(FILE *stream, size_t max_length, struct file_buffer *line) {
-  if (file_internal_buffer_start(line, FIRST_CAPACITY) != 0) {
+static enum file_line_status fill_new_block(FILE *stream, size_t max_length, struct file_buffer *line) {
+  if (file_internal_buffer_start(line, FIRST_LINE_CAPACITY) != 0) {
     return FILE_FAILURE;
   }
   if (read_locked_bytes(stream, max_length, line) != 0) {
@@ -142,7 +142,7 @@ enum file_line_status file_read_line(FILE *stream, size_t max_length, char **lin
     return FILE_FAILURE;
   }
   struct file_buffer line;
-  enum file_line_status status = read_line(stream, max_length, &line);
+  enum file_line_status status = fill_new_block(stream, max_length, &line);
   if (status != FILE_LINE) {
     allocator_free(line.bytes);
     return status;

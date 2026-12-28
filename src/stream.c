@@ -16,6 +16,7 @@
 #include <unistd.h>
 #include "../include/filehelper.h"
 #include "descriptor.h"
+#include "stream.h"
 
 /**
  * Shorten the file behind a descriptor.
@@ -103,4 +104,11 @@ int file_close(FILE *stream) {
     return 1;
   }
   return 0;
+}
+
+/** {@inheritdoc} */
+void file_internal_stream_close_quietly(FILE *stream) {
+  int reason = errno;
+  (void)fclose(stream); // It can't change the result any more.
+  errno = reason;
 }

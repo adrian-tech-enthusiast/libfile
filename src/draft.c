@@ -18,6 +18,7 @@
 #include "../include/filehelper.h"
 #include "buffer.h"
 #include "descriptor.h"
+#include "stream.h"
 #include "unfinished_file.h"
 
 /**
