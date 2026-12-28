@@ -157,13 +157,32 @@ typedef int (*file_name_test_function)(const char *name, const void *context);
 char* file_get_contents(const char *path);
 
 /**
+ * Read a whole file as a text, when it isn't longer than a limit.
+ *
+ * It is file_get_contents() for a file that somebody else chooses: a file that is much too
+ * large, or a path such as /dev/zero, which has no end, is refused as soon as the limit is
+ * passed. At most one block of the stream is read behind it.
+ *
+ * @param const char *path
+ *   The path of the file.
+ * @param size_t max_length
+ *   The largest number of bytes that the file may have. SIZE_MAX takes every file.
+ *
+ * @return char*
+ *   The text, which the caller frees with allocator_free(). NULL when the path is NULL,
+ *   the file can't be opened or read, or the memory is missing; errno is EFBIG for a file
+ *   that is longer than max_length, and EILSEQ for a file with a zero byte that isn't.
+ */
+char* file_read_text(const char *path, size_t max_length);
+
+/**
  * Read a whole file, and give the number of its bytes.
  *
  * The contents end with a zero byte that isn't counted, so a text can be used as
  * a string. Zero bytes inside the file are kept.
  *
  * There is no limit: a path such as /dev/zero, which has no end, takes all the memory. For
- * a file that somebody else chooses, file_read_line() has one.
+ * a file that somebody else chooses, file_read_text() and file_read_line() have one.
  *
  * A signal ends the reading of a pipe, with EINTR in errno, when the program has a handler
  * for it that was installed without SA_RESTART. So a program can stop at Ctrl+C.

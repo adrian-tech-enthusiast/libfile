@@ -3,6 +3,7 @@ file_read() of a folder: refused 1, with the right reason 1
 file_read() without a path: refused 1, with the right reason 1
 file_read() without a place for the length: refused 1, with the right reason 1
 file_get_contents() without a path: refused 1, with the right reason 1
+file_read_text() of a text that is too long: refused 1, with the right reason 1
 file_put_contents() without a path: refused 1, with the right reason 1
 file_put_contents() without a text: refused 1, with the right reason 1
 file_put_contents() into a missing folder: refused 1, with the right reason 1

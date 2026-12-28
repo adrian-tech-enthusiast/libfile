@@ -12,6 +12,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -32,19 +33,26 @@ _Static_assert(CHAR_BIT == 8, "libfile needs bytes of 8 bits: a file's length is
 #define FIRST_CAPACITY 4096
 
 /**
- * Read as many bytes as a buffer has room for.
+ * Read as many bytes as a buffer has room for, and at most one more than the limit: that one
+ * says that the file is too long.
  *
  * @param FILE *stream
  *   The stream.
+ * @param size_t max_length
+ *   The limit for all bytes of the file.
  * @param struct file_buffer *contents
- *   The buffer, which isn't full.
+ *   The buffer, which isn't full, and has no more bytes than the limit.
  *
  * @return int
- *   1 when the buffer is full now, so more bytes may follow. 0 at the end of the file,
- *   and after a failure.
+ *   1 when all of them were there, so more bytes may follow. 0 at the end of the file, and
+ *   after a failure.
  */
-static int fill_contents(FILE *stream, struct file_buffer *contents) {
+static int fill_contents(FILE *stream, size_t max_length, struct file_buffer *contents) {
   size_t room = contents->capacity - contents->length;
+  size_t bytes_to_limit = max_length - contents->length;
+  if (bytes_to_limit < room) {
+    room = bytes_to_limit + 1;
+  }
   size_t byte_count = fread(&contents->bytes[contents->length], sizeof(char), room, stream);
   contents->length += byte_count;
   return byte_count == room;
@@ -58,15 +66,21 @@ static int fill_contents(FILE *stream, struct file_buffer *contents) {
  *
  * @param FILE *stream
  *   The stream.
+ * @param size_t max_length
+ *   The most bytes that it may have.
  * @param struct file_buffer *contents
  *   The buffer. Afterwards it has room for one more byte at least.
  *
  * @return int
- *   0 on success. 1 when a read failed, such as that of a folder, or when the memory is
- *   missing, with the reason in errno.
+ *   0 on success. 1 when a read failed, such as that of a folder, when the file is too long,
+ *   or when the memory is missing, with the reason in errno.
  */
-static int read_to_end(FILE *stream, struct file_buffer *contents) {
-  while (fill_contents(stream, contents)) {
+static int read_to_end(FILE *stream, size_t max_length, struct file_buffer *contents) {
+  while (fill_contents(stream, max_length, contents)) {
+    if (contents->length > max_length) {
+      errno = EFBIG;
+      return 1;
+    }
     if (file_internal_buffer_make_room(contents) != 0) {
       return 1;
     }
@@ -79,18 +93,20 @@ static int read_to_end(FILE *stream, struct file_buffer *contents) {
  *
  * @param FILE *stream
  *   The stream, which stays open.
+ * @param size_t max_length
+ *   The most bytes that it may have.
  * @param size_t *length_out
  *   Receives the number of bytes, on success only.
  *
  * @return char*
  *   The string, which the caller frees. NULL on a failure, with the reason in errno.
  */
-static char* read_stream(FILE *stream, size_t *length_out) {
+static char* read_stream(FILE *stream, size_t max_length, size_t *length_out) {
   struct file_buffer contents;
   if (file_internal_buffer_start(&contents, FIRST_CAPACITY) != 0) {
     return NULL;
   }
-  if (read_to_end(stream, &contents) != 0) {
+  if (read_to_end(stream, max_length, &contents) != 0) {
     allocator_free(contents.bytes);
     return NULL;
   }
@@ -99,8 +115,20 @@ static char* read_stream(FILE *stream, size_t *length_out) {
   return contents.bytes;
 }
 
-/** {@inheritdoc} */
-char* file_read(const char *path, size_t *length_out) {
+/**
+ * Read a whole file, when it isn't longer than a limit.
+ *
+ * @param const char *path
+ *   The path of the file.
+ * @param size_t max_length
+ *   The most bytes that it may have.
+ * @param size_t *length_out
+ *   Receives the number of its bytes, on success only.
+ *
+ * @return char*
+ *   The contents, which the caller frees. NULL on a failure, with the reason in errno.
+ */
+static char* read_file(const char *path, size_t max_length, size_t *length_out) {
   if (path == NULL || length_out == NULL) {
     errno = EINVAL;
     return NULL;
@@ -109,15 +137,20 @@ char* file_read(const char *path, size_t *length_out) {
   if (stream == NULL) {
     return NULL;
   }
-  char *contents = read_stream(stream, length_out);
+  char *contents = read_stream(stream, max_length, length_out);
   file_internal_stream_close_quietly(stream);
   return contents;
 }
 
 /** {@inheritdoc} */
-char* file_get_contents(const char *path) {
+char* file_read(const char *path, size_t *length_out) {
+  return read_file(path, SIZE_MAX, length_out);
+}
+
+/** {@inheritdoc} */
+char* file_read_text(const char *path, size_t max_length) {
   size_t length = 0;
-  char *text = file_read(path, &length);
+  char *text = read_file(path, max_length, &length);
   if (text == NULL) {
     return NULL;
   }
@@ -128,6 +161,11 @@ char* file_get_contents(const char *path) {
     return NULL;
   }
   return text;
+}
+
+/** {@inheritdoc} */
+char* file_get_contents(const char *path) {
+  return file_read_text(path, SIZE_MAX);
 }
 
 /** {@inheritdoc} */
