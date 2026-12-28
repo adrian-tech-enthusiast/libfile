@@ -263,6 +263,7 @@ static int write_file(const struct write_case *test) {
   if (stream == NULL) {
     return 1;
   }
+
   // file_close() says whether all of it went well.
   (void)fseek(stream, test->offset, SEEK_SET);
   (void)fputs(test->text, stream);
@@ -339,10 +340,10 @@ static int check_place_of_new_lines(void) {
     int wrong_count = file_prepare(NEW_FILE, cases[i].earlier_text);
     FILE *stream = file_extend(NEW_FILE);
     if (stream != NULL) {
-      wrong_count += ftell(stream) != cases[i].expected_end;
-      wrong_count += fgetc(stream) != EOF;
-      wrong_count += fseek(stream, 0, SEEK_SET) != 0;
-      wrong_count += fgetc(stream) != cases[i].first_byte;
+      wrong_count += (ftell(stream) != cases[i].expected_end);
+      wrong_count += (fgetc(stream) != EOF);
+      wrong_count += (fseek(stream, 0, SEEK_SET) != 0);
+      wrong_count += (fgetc(stream) != cases[i].first_byte);
     }
     wrong_count += file_close(stream);
     failure_count += unit_test_report(EXTEND, wrong_count == 0, cases[i].name);
@@ -364,9 +365,9 @@ static int check_two_writers(void) {
   if (stream != NULL && other_stream != NULL) {
     // Each line goes to the file when its stream is flushed or closed.
     (void)fputs("first\n", stream);
-    failure_count += fflush(stream) != 0;
+    failure_count += (fflush(stream) != 0);
     (void)fputs("second\n", other_stream);
-    failure_count += fflush(other_stream) != 0;
+    failure_count += (fflush(other_stream) != 0);
     (void)fputs("third\n", stream);
   }
   failure_count += file_close(stream);
@@ -469,11 +470,12 @@ static int check_closed_folder(void) {
 int run_open_unit_tests(void) {
   int prepare_status = file_create_folder(EMPTY_FOLDER);
   prepare_status += file_prepare(OPEN_FILE, FIRST_TEXT);
+
   // An earlier run that was stopped can have left these.
   prepare_status += file_prepare(NEW_FILE, NULL);
   prepare_status += file_prepare(MISSING_FILE, NULL);
   (void)remove(PIPE);
-  prepare_status += mkfifo(PIPE, S_IRUSR | S_IWUSR) != 0;
+  prepare_status += (mkfifo(PIPE, S_IRUSR | S_IWUSR) != 0);
   int failure_count = unit_test_report("the files to open", prepare_status == 0, "they are there");
   failure_count += check_refused_paths(refused_paths, sizeof(refused_paths) / sizeof(refused_paths[0]));
   failure_count += check_unchanged_files();

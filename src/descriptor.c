@@ -69,6 +69,7 @@ enum file_place file_internal_descriptor_place(int descriptor, const char *path)
   if (stat(path, &file_at_path) != 0) {
     return (errno == ENOENT) ? FILE_NOT_AT_PATH : FILE_PLACE_UNKNOWN;
   }
+
   // One file has one number on its drive, whatever its names are.
   int is_same_file = file.st_dev == file_at_path.st_dev && file.st_ino == file_at_path.st_ino;
   return (is_same_file != 0) ? FILE_AT_PATH : FILE_NOT_AT_PATH;

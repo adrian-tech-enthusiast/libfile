@@ -154,6 +154,7 @@ char* file_read_text(const char *path, size_t max_length) {
   if (text == NULL) {
     return NULL;
   }
+
   // The caller doesn't get the length, and would miss what stands behind a zero byte.
   if (memchr(text, '\0', length) != NULL) {
     allocator_free(text);
@@ -182,6 +183,7 @@ int file_put_contents(const char *path, const char *text) {
     file_internal_stream_close_quietly(stream);
     return 1;
   }
+
   // The last bytes are written only now, so a full disk can show here for the first time.
   return (fclose(stream) == 0) ? 0 : 1;
 }

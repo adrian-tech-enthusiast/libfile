@@ -34,6 +34,7 @@ static int cut_descriptor(int descriptor, size_t length) {
   if (fstat(descriptor, &information) != 0) {
     return 1;
   }
+
   // A length that is too large for off_t becomes negative here, and ftruncate() refuses
   // that with EINVAL.
   off_t new_size = (off_t)length;
@@ -71,6 +72,7 @@ int file_cut(FILE *stream, size_t length) {
     errno = EINVAL;
     return 1;
   }
+
   // What the stream still holds belongs to the file too.
   if (fflush(stream) != 0) {
     return 1;
@@ -79,6 +81,7 @@ int file_cut(FILE *stream, size_t length) {
   if (cut_descriptor(descriptor, length) != 0) {
     return 1;
   }
+
   // From the end, the new place needs no cast of the length.
   return (fseek(stream, 0, SEEK_END) == 0) ? 0 : 1;
 }
@@ -89,6 +92,7 @@ int file_close(FILE *stream) {
     errno = EINVAL;
     return 1;
   }
+
   // fclose() says nothing about a call that failed earlier.
   int earlier_failure = ferror(stream);
   if (fclose(stream) != 0) {

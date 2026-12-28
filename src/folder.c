@@ -45,6 +45,7 @@ static int create_one_folder(const char *path) {
     return 0;
   }
   int reason = errno;
+
   // It can be there already: from before, or from another program just now.
   if (is_folder(path)) {
     return 0;

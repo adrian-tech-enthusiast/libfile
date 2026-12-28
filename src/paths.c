@@ -64,6 +64,7 @@ char* file_join_path(const char *folder, const char *name) {
   }
   size_t slash_count = strspn(name, "/");
   const char *inner_name = &name[slash_count];
+
   // An empty folder is the current one. A slash would make it the folder "/".
   if (folder[0] == '\0') {
     return file_internal_copy_text(inner_name);
@@ -99,6 +100,7 @@ int file_has_extension(const char *path, const char *extension) {
   if (extension_length >= path_length) {
     return 0;
   }
+
   // The file's name needs a character of its own before the extension.
   const char *ending = &path[path_length - extension_length];
   if (ending[-1] == '/') {

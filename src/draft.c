@@ -331,6 +331,7 @@ FILE* file_draft_finish_open(struct file_draft *draft, enum file_sync sync) {
   if (draft_complete_or_give_up(draft, sync) != 0) {
     return NULL;
   }
+
   // The program can have gone back to an earlier place.
   if (fseek(draft->stream, 0, SEEK_END) != 0) {
     draft_give_up(draft);

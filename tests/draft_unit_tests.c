@@ -1068,6 +1068,7 @@ static int check_abandoned_late(void) {
 static int is_closed_folder_noticed(mode_t permissions) {
   struct file_draft *draft = start_with_text("the text\n");
   int status = chmod(DRAFT_FOLDER, permissions);
+
   // The closing comes after it, and its reason doesn't count.
   fail_call(CALL_FCLOSE, 1, EIO);
   int is_refused = is_abandon_refused(draft, EACCES);
@@ -1089,6 +1090,7 @@ static int check_abandon_failure(void) {
   }
   int is_right = is_closed_folder_noticed(S_IRUSR | S_IXUSR);
   int failure_count = unit_test_report(ABANDON, is_right, "when the file can't be deleted");
+
   // Without the right to search the folder, nobody can say where the path leads.
   is_right = is_closed_folder_noticed(S_IRUSR);
   return failure_count + unit_test_report(ABANDON, is_right, "when nobody can say whether it is there");
@@ -1193,7 +1195,7 @@ static int check_full_disk_with(const char *text, int is_written, const char *na
   FILE *stream = file_draft_stream(draft);
   int limit_status = unit_test_limit_file_size(DISK_ROOM);
   int write_status = (stream != NULL) ? fputs(text, stream) : 0;
-  int is_as_expected = (write_status != EOF) == is_written;
+  int is_as_expected = ((write_status != EOF) == is_written);
 
   // The reason of a write that failed is long gone from errno: is_finish_refused() clears it.
   int is_refused = is_finish_refused(draft, FILE_SYNCED, EFBIG);

@@ -8,6 +8,7 @@
  * This header is only for that check, where it takes the place of filehelper.h, as
  * README.md shows. In a program it would go around the library.
  */
+
 #ifndef FILEHELPER_ANALYZER_H
 #define FILEHELPER_ANALYZER_H
 

@@ -133,6 +133,7 @@ enum file_line_status file_read_line(FILE *stream, size_t max_length, char **lin
     errno = EINVAL;
     return FILE_FAILURE;
   }
+
   // The caller has freed the line before, and must not find it here again.
   *line_out = NULL;
   *length_out = 0;

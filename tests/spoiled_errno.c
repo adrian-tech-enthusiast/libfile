@@ -71,6 +71,7 @@ int spoiled_errno_start(void) {
   if (allocator_counter_start(counter, NULL) != 0) {
     return 1;
   }
+
   // The functions have to stay as long as the program uses memory.
   static struct allocator counting_functions;
   counting_functions = allocator_counter_functions(counter);
@@ -78,7 +79,7 @@ int spoiled_errno_start(void) {
     .allocate = allocate_and_spoil_errno,
     .resize = resize_and_spoil_errno,
     .release = release_and_spoil_errno,
-    .context = &counting_functions
+    .context = &counting_functions,
   };
   return allocator_set(&spoiling_functions);
 }

@@ -122,8 +122,8 @@ static int check_reason(const struct reason_case *test) {
   char text[TEXT_SIZE] = UNTOUCHED;
   errno = test->error;
   int status = file_error_text(test->path, text, test->size);
-  int is_kept = errno == test->error;
-  int is_same = strcmp(text, test->expected_text) == 0;
+  int is_kept = (errno == test->error);
+  int is_same = (strcmp(text, test->expected_text) == 0);
   const char *shown_path = (test->path != NULL) ? test->path : "NULL";
   char name[NAME_SIZE];
   (void)snprintf(name, sizeof(name), "errno %d, the path \"%s\" and size %zu give %d and \"%s\" (%d and \"%s\")", test->error, shown_path, test->size, test->expected_status, test->expected_text, status, text);
@@ -145,7 +145,7 @@ static int check_path_in_the_text(size_t offset) {
   memcpy(path, "settings/main.ini", sizeof("settings/main.ini"));
   errno = EISDIR;
   int status = file_error_text(path, text, sizeof(text));
-  int is_same = strcmp(text, "Is a directory: settings/main.ini") == 0;
+  int is_same = (strcmp(text, "Is a directory: settings/main.ini") == 0);
   char name[NAME_SIZE];
   (void)snprintf(name, sizeof(name), "a path at byte %zu of the text itself", offset);
   return unit_test_report(ERROR_TEXT, status == 0 && is_same != 0, name);
@@ -216,6 +216,7 @@ int run_error_text_unit_tests(void) {
   for (size_t i = 0; i < sizeof(reason_cases) / sizeof(reason_cases[0]); i++) {
     failure_count += check_reason(&reason_cases[i]);
   }
+
   // The reason and what stands behind it have 16 bytes.
   static const size_t offsets[] = {0, 1, 15, 16, 17, 40};
   for (size_t i = 0; i < sizeof(offsets) / sizeof(offsets[0]); i++) {

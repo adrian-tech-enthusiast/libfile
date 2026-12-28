@@ -51,6 +51,7 @@ int forbid_new_files(void) {
   if (getrlimit(RLIMIT_NOFILE, &earlier_file_count) != 0) {
     return 1;
   }
+
   // The standard input is the one. With 0, the system calls the question itself wrong.
   struct rlimit limit = {.rlim_cur = 1, .rlim_max = earlier_file_count.rlim_max};
   return (setrlimit(RLIMIT_NOFILE, &limit) == 0) ? 0 : 1;

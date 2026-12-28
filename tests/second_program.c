@@ -33,6 +33,7 @@ static void run_second_program(task_function prepare, int answer_end) {
     pid_t itself = getpid();
     (void)kill(itself, SIGKILL);
   }
+
   // It comes back after a signal that is handled, and always with -1. So nothing leads this
   // program back into the tests.
   int pause_status = -1;
@@ -47,6 +48,7 @@ pid_t start_second_program(task_function prepare) {
   if (pipe(ends) != 0) {
     return -1;
   }
+
   // Otherwise both programs would print what still waits.
   (void)fflush(NULL);
   pid_t program = fork();

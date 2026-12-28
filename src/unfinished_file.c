@@ -76,6 +76,7 @@ static int open_once(const char *unfinished, mode_t permissions) {
     errno = (errno == ENXIO) ? EINVAL : errno;
     return NO_DESCRIPTOR;
   }
+
   // A pipe that somebody reads opens at once.
   struct stat information;
   if (fstat(descriptor, &information) != 0 || file_internal_refuse_other_kinds(information.st_mode) != 0) {
@@ -116,6 +117,7 @@ char* file_internal_unfinished_path(const char *path) {
     errno = EINVAL;
     return NULL;
   }
+
   // With the ending, the system would take an empty path for a file's name.
   if (path[0] == '\0') {
     errno = ENOENT;
@@ -178,6 +180,7 @@ int file_internal_unfinished_prepare(int descriptor, const struct earlier_file *
   if (ftruncate(descriptor, 0) != 0) {
     return 1;
   }
+
   // Some file systems can't change them, so they are only changed when they differ.
   mode_t permissions = permissions_of(&information);
   if (earlier->is_there == 0 || permissions == earlier->permissions) {
@@ -192,6 +195,7 @@ int file_internal_unfinished_delete(int descriptor, const char *unfinished) {
   if (place == FILE_AT_PATH) {
     return file_delete(unfinished);
   }
+
   // What is there now belongs to another draft, and has to stay.
   return (place == FILE_NOT_AT_PATH) ? 0 : 1;
 }
