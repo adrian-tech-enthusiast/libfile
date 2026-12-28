@@ -482,36 +482,226 @@ static void count_call(void *context) {
 }
 
 /**
- * Start a draft when the system doesn't answer a question about its file. The file is closed
- * once: a second time, the number can belong to a file that another thread has just opened.
+ * A start that fails before the draft has its file.
+ */
+struct early_failure {
+
+  /**
+   * The name of the check.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * What a killed program has left, or NULL when there is nothing.
+   *
+   * @var const char *left_text.
+   */
+  const char *left_text;
+
+  /**
+   * The call that fails.
+   *
+   * @var enum system_call call.
+   */
+  enum system_call call;
+
+  /**
+   * Which one of them fails, from 1.
+   *
+   * @var size_t number.
+   */
+  size_t number;
+
+  /**
+   * What it leaves in errno.
+   *
+   * @var int error.
+   */
+  int error;
+};
+
+/**
+ * The calls that can fail before the file is open and locked.
+ */
+static const struct early_failure early_failures[] = {
+  {"a new file that can't be locked", NULL, CALL_FLOCK, 1, EIO},
+  {"a new file, when the system can't say where the path leads", NULL, CALL_FSTAT, 1, EIO},
+  {"a file that a killed program has left, when the system can't say what it is", "half of", CALL_FSTAT, 1, EIO},
+  {"a file that a killed program has left, which can't be locked", "half of", CALL_FLOCK, 1, EIO},
+  {"a file that a killed program has left, when the system can't say where the path leads", "half of", CALL_FSTAT, 2, EIO},
+};
+
+/**
+ * Tell whether the unfinished name is as it was before a start.
  *
- * @param size_t number
- *   Which question it is, from 1.
+ * @param const char *left_text
+ *   What stood there, or NULL when nothing did.
+ *
+ * @return int
+ *   1 when it is; otherwise 0.
+ */
+static int is_left_as_before(const char *left_text) {
+  if (left_text == NULL) {
+    return unit_test_file_exists(DRAFT_UNFINISHED) == 0;
+  }
+  return file_holds(DRAFT_UNFINISHED, left_text);
+}
+
+/**
+ * Let each of these calls fail. A file that the start has made goes, and one that was there
+ * stays. The file is closed once: a second time, the number can belong to a file that another
+ * thread has just opened.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_early_failures(void) {
+  int failure_count = 0;
+  for (size_t i = 0; i < sizeof(early_failures) / sizeof(early_failures[0]); i++) {
+    const struct early_failure *test = &early_failures[i];
+    int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n") + file_prepare(DRAFT_UNFINISHED, test->left_text);
+    int close_count = 0;
+    run_before_call(CALL_CLOSE, count_call, &close_count);
+    fail_call(test->call, test->number, test->error);
+    int is_refused = is_start_refused(DRAFT_FILE, test->error);
+    fail_call(test->call, 0, 0);
+    run_before_call(CALL_CLOSE, NULL, NULL);
+    int is_unchanged = is_left_as_before(test->left_text) && file_holds(DRAFT_FILE, "the earlier text\n");
+    int is_right = is_refused != 0 && is_unchanged != 0 && close_count == 1;
+    failure_count += unit_test_report(START, prepare_status == 0 && is_right != 0, test->name);
+  }
+  return failure_count + file_prepare(DRAFT_UNFINISHED, NULL);
+}
+
+/**
+ * Another draft of the same path, which starts just before a call.
+ */
+struct late_draft {
+
+  /**
+   * Before which one of the calls it starts, from 1.
+   *
+   * @var int number.
+   */
+  int number;
+
+  /**
+   * How many calls there were up to now.
+   *
+   * @var int call_count.
+   */
+  int call_count;
+
+  /**
+   * The draft, or NULL as long as it hasn't started.
+   *
+   * @var struct file_draft *draft.
+   */
+  struct file_draft *draft;
+};
+
+/**
+ * Start the other draft when its moment has come.
+ *
+ * @param void *context
+ *   The draft, a struct late_draft.
+ */
+static void start_other_draft(void *context) {
+  struct late_draft *other = context;
+  other->call_count++;
+  if (other->call_count == other->number) {
+    other->draft = start_with_text("the other text\n");
+  }
+}
+
+/**
+ * Let another draft of the same path start in the middle of a start, which is refused then. The
+ * file belongs to the other one, and has to stay.
+ *
+ * @param enum system_call call
+ *   The call before which it starts.
+ * @param int number
+ *   Which one of them, from 1.
  * @param const char *name
  *   The name of the check.
  *
  * @return int
  *   The number of failures.
  */
-static int check_missing_answer(size_t number, const char *name) {
-  int close_count = 0;
-  run_before_call(CALL_CLOSE, count_call, &close_count);
-  fail_call(CALL_FSTAT, number, EIO);
-  int is_refused = is_start_refused(DRAFT_FILE, EIO);
-  run_before_call(CALL_CLOSE, NULL, NULL);
-  int delete_status = file_delete_draft(DRAFT_FILE);
-  return unit_test_report(START, is_refused != 0 && close_count == 1 && delete_status == 0, name);
+static int check_late_draft(enum system_call call, int number, const char *name) {
+  int prepare_status = file_prepare(DRAFT_UNFINISHED, NULL);
+  struct late_draft other = {.number = number, .call_count = 0, .draft = NULL};
+  run_before_call(call, start_other_draft, &other);
+  int is_refused = is_start_refused(DRAFT_FILE, EWOULDBLOCK);
+  run_before_call(call, NULL, NULL);
+  int is_there = file_holds(DRAFT_UNFINISHED, "the other text\n");
+  int status = file_draft_finish(other.draft, FILE_NOT_SYNCED);
+  int is_right = is_refused != 0 && is_there != 0 && file_holds(DRAFT_FILE, "the other text\n");
+  return unit_test_report(START, prepare_status + status == 0 && is_right != 0, name);
 }
 
 /**
- * Start drafts when the system can't say what the file is, or whether it is still there.
+ * A link that somebody puts at the unfinished name while a draft starts.
+ */
+struct late_link {
+
+  /**
+   * How many calls there were up to now.
+   *
+   * @var int call_count.
+   */
+  int call_count;
+
+  /**
+   * 0 when the link is there, otherwise -1.
+   *
+   * @var int status.
+   */
+  int status;
+};
+
+/**
+ * Put a link to a file that somebody still needs there, just before the second call.
+ *
+ * @param void *context
+ *   The link, a struct late_link.
+ */
+static void link_to_needed_file(void *context) {
+  struct late_link *late = context;
+  late->call_count++;
+  if (late->call_count == 2) {
+    late->status = symlink("needed.txt", DRAFT_UNFINISHED);
+  }
+}
+
+/**
+ * Let somebody put a link there after the start has seen that nothing has the unfinished name.
  *
  * @return int
  *   The number of failures.
  */
-static int check_missing_answers(void) {
-  int failure_count = check_missing_answer(1, "when the system can't say whether it is a file");
-  return failure_count + check_missing_answer(2, "when the system can't say where the path leads");
+static int check_late_link(void) {
+  int prepare_status = file_prepare(DRAFT_UNFINISHED, NULL) + file_prepare(NEEDED_FILE, "a good text\n");
+  struct late_link late = {.call_count = 0, .status = -1};
+  run_before_call(CALL_OPEN, link_to_needed_file, &late);
+  int is_refused = is_start_refused(DRAFT_FILE, ELOOP);
+  run_before_call(CALL_OPEN, NULL, NULL);
+  int is_right = late.status == 0 && is_refused != 0 && file_holds(NEEDED_FILE, "a good text\n");
+  int remove_status = remove(DRAFT_UNFINISHED) + remove(NEEDED_FILE);
+  return unit_test_report(START, prepare_status + remove_status == 0 && is_right != 0, "a link that comes just before the file is created isn't followed");
+}
+
+/**
+ * Let another draft start at the two moments that count.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_late_drafts(void) {
+  int failure_count = check_late_draft(CALL_FLOCK, 1, "a new file belongs to the draft that has locked it first");
+  return failure_count + check_late_draft(CALL_OPEN, 2, "another draft creates the file, just before this one does it");
 }
 
 /**
@@ -1508,7 +1698,9 @@ static const task_function checks[] = {
   check_file_that_never_stays,
   check_lock_until_the_name,
   check_no_locks,
-  check_missing_answers,
+  check_early_failures,
+  check_late_drafts,
+  check_late_link,
   check_permissions,
   check_first_permissions,
   check_unknown_permissions,

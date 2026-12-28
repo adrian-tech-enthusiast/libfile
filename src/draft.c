@@ -152,18 +152,6 @@ static int draft_open_stream(struct file_draft *draft) {
 }
 
 /**
- * Delete the unfinished file of a draft after a failure, whose reason stays in errno.
- *
- * @param const struct file_draft *draft
- *   The draft, whose file is open.
- */
-static void draft_delete_file_quietly(const struct file_draft *draft) {
-  int reason = errno;
-  (void)file_internal_unfinished_delete(draft->descriptor, draft->unfinished); // The first reason is the one that counts.
-  errno = reason;
-}
-
-/**
  * Find the reason of a write that failed, long after it: errno has another one by now.
  *
  * One more byte meets the same reason again. It does no harm, because the file gets
@@ -269,7 +257,7 @@ static int draft_close_stream(const struct file_draft *draft) {
   if (fclose(draft->stream) == 0) {
     return 0;
   }
-  draft_delete_file_quietly(draft);
+  file_internal_unfinished_delete_quietly(draft->descriptor, draft->unfinished);
   return 1;
 }
 
@@ -285,7 +273,7 @@ struct file_draft* file_draft_start(const char *path) {
     return NULL;
   }
   if (file_internal_unfinished_prepare(draft->descriptor, &earlier) != 0 || draft_open_stream(draft) != 0) {
-    draft_delete_file_quietly(draft);
+    file_internal_unfinished_delete_quietly(draft->descriptor, draft->unfinished);
     draft_destroy(draft);
     return NULL;
   }

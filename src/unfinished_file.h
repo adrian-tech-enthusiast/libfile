@@ -65,7 +65,8 @@ int file_internal_find_earlier_file(const char *path, struct earlier_file *earli
  *
  * @return int
  *   The descriptor, also when the file system has no locks. NO_DESCRIPTOR with the reason in
- *   errno: EWOULDBLOCK when another draft has the file.
+ *   errno: EWOULDBLOCK when another draft has the file. A file that this call has created is
+ *   gone again then, and one that was there stays.
  */
 int file_internal_unfinished_open(const char *unfinished, mode_t permissions);
 
@@ -95,6 +96,16 @@ int file_internal_unfinished_prepare(int descriptor, const struct earlier_file *
  *   errno.
  */
 int file_internal_unfinished_delete(int descriptor, const char *unfinished);
+
+/**
+ * Delete the unfinished file after a failure, whose reason stays in errno.
+ *
+ * @param int descriptor
+ *   The descriptor of the unfinished file.
+ * @param const char *unfinished
+ *   Its path.
+ */
+void file_internal_unfinished_delete_quietly(int descriptor, const char *unfinished);
 
 /**
  * Give the unfinished file its own name, in place of the earlier file.

@@ -662,7 +662,8 @@ int file_cut(FILE *stream, size_t length);
  *   file which may only be read, as the earlier file. ELOOP means that the unfinished name
  *   is a symbolic link, which isn't followed, and EMLINK that its file has a second name.
  *   file_delete_draft() takes the unfinished name away in all three cases, and leaves what
- *   the link leads to, and the second name, as they are.
+ *   the link leads to, and the second name, as they are. A start that fails deletes the
+ *   unfinished file again when it has created it.
  */
 struct file_draft* file_draft_start(const char *path);
 

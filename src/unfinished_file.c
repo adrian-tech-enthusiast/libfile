@@ -37,10 +37,52 @@
 #define NEW_FILE_PERMISSIONS (S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH | S_IWOTH)
 
 /**
- * How often a draft opens its file again, because another draft has just finished with it.
- * More than one time in a row is rare already.
+ * How often a draft opens its file again, because another draft has just finished with it, or
+ * has just created it. More than one time in a row is rare already.
  */
 #define OPEN_LIMIT 100
+
+/**
+ * What came of one try to open the unfinished file with a lock.
+ */
+enum open_status {
+
+  /**
+   * It is open, and the draft has it.
+   */
+  OPEN_DONE,
+
+  /**
+   * Another draft was faster, and the path leads to another file by now. So it is worth another
+   * try.
+   */
+  OPEN_AGAIN,
+
+  /**
+   * It can't be opened, for the reason in errno.
+   */
+  OPEN_FAILED,
+};
+
+/**
+ * An unfinished file that is open, and may not have a lock yet.
+ */
+struct opened_file {
+
+  /**
+   * Its descriptor.
+   *
+   * @var int descriptor.
+   */
+  int descriptor;
+
+  /**
+   * 1 when this call has created the file, and 0 when it was there before.
+   *
+   * @var int is_new.
+   */
+  int is_new;
+};
 
 /**
  * Give the permissions of a file: who may read, write and run it.
@@ -84,21 +126,19 @@ static int refuse_needed_file(int descriptor) {
 }
 
 /**
- * Open an unfinished file to write to it, or create it. Its contents stay as they are.
+ * Open the file that has the unfinished name already. Its contents stay as they are.
  *
  * @param const char *unfinished
  *   Its path.
- * @param mode_t permissions
- *   The permissions of the file when it is new.
  *
  * @return int
- *   The descriptor. NO_DESCRIPTOR with the reason in errno, also when something else than a
- *   file is there, or a file with a second name, which stay as they were.
+ *   The descriptor. NO_DESCRIPTOR with the reason in errno: ENOENT when there is none. Something
+ *   else than a file, and a file with a second name, are refused and stay as they were.
  */
-static int open_once(const char *unfinished, mode_t permissions) {
+static int open_left_file(const char *unfinished) {
   // Behind a link, there can be a file that somebody still needs. A program that this one
   // starts would keep the lock. And a pipe would wait for somebody who reads it.
-  int descriptor = open(unfinished, O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, permissions);
+  int descriptor = open(unfinished, O_WRONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
   if (descriptor == NO_DESCRIPTOR) {
     // "No such device or address" is what the system says for a pipe that nobody reads.
     errno = (errno == ENXIO) ? EINVAL : errno;
@@ -112,28 +152,85 @@ static int open_once(const char *unfinished, mode_t permissions) {
 }
 
 /**
- * Open the unfinished file, and lock it. Its contents stay as they are: they can be those of
- * another draft, which has the lock.
+ * Open the unfinished file, or create it when there is none.
  *
  * @param const char *unfinished
  *   Its path.
  * @param mode_t permissions
  *   The permissions of the file when it is new.
+ * @param struct opened_file *file
+ *   Receives the file.
  *
  * @return int
- *   The descriptor, also when the file system has no locks. NO_DESCRIPTOR with the reason in
- *   errno.
+ *   0 on success. 1 with the reason in errno: EEXIST when another draft has created it in the
+ *   meantime.
  */
-static int open_and_lock(const char *unfinished, mode_t permissions) {
-  int descriptor = open_once(unfinished, permissions);
-  if (descriptor == NO_DESCRIPTOR) {
-    return NO_DESCRIPTOR;
+static int open_or_create(const char *unfinished, mode_t permissions, struct opened_file *file) {
+  *file = (struct opened_file){.descriptor = NO_DESCRIPTOR, .is_new = 0};
+  file->descriptor = open_left_file(unfinished);
+  if (file->descriptor == NO_DESCRIPTOR && errno == ENOENT) {
+    // O_EXCL refuses a file that is there by now. So a new file is really that of this call.
+    file->descriptor = open(unfinished, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, permissions);
+    file->is_new = 1;
   }
+  return (file->descriptor == NO_DESCRIPTOR) ? 1 : 0;
+}
+
+/**
+ * Lock the unfinished file, and look whether its path still leads to it. Another draft can
+ * finish between the opening and the lock. The descriptor leads to its finished file then,
+ * which must stay as it is.
+ *
+ * @param int descriptor
+ *   The descriptor of the file.
+ * @param const char *unfinished
+ *   Its path.
+ *
+ * @return enum open_status
+ *   OPEN_DONE when the draft has the file, also when the file system has no locks.
+ */
+static enum open_status lock_at_path(int descriptor, const char *unfinished) {
   if (file_internal_descriptor_lock(descriptor) != 0 && errno != ENOLCK) {
-    file_internal_descriptor_close_quietly(descriptor);
-    return NO_DESCRIPTOR;
+    return OPEN_FAILED;
   }
-  return descriptor;
+  enum file_place place = file_internal_descriptor_place(descriptor, unfinished);
+  if (place == FILE_PLACE_UNKNOWN) {
+    return OPEN_FAILED;
+  }
+  return (place == FILE_AT_PATH) ? OPEN_DONE : OPEN_AGAIN;
+}
+
+/**
+ * Try once to open the unfinished file with a lock. Its contents stay as they are: they can be
+ * those of another draft, which has the lock.
+ *
+ * @param const char *unfinished
+ *   Its path.
+ * @param mode_t permissions
+ *   The permissions of the file when it is new.
+ * @param int *descriptor_out
+ *   Receives the descriptor for OPEN_DONE.
+ *
+ * @return enum open_status
+ *   What came of it. After a failure, a file that this call has created is gone again.
+ */
+static enum open_status try_to_open(const char *unfinished, mode_t permissions, int *descriptor_out) {
+  struct opened_file file;
+  if (open_or_create(unfinished, permissions, &file) != 0) {
+    return (errno == EEXIST) ? OPEN_AGAIN : OPEN_FAILED;
+  }
+  enum open_status status = lock_at_path(file.descriptor, unfinished);
+  if (status == OPEN_DONE) {
+    *descriptor_out = file.descriptor;
+    return OPEN_DONE;
+  }
+
+  // When another draft has the lock, it has found the new file, and writes to it.
+  if (status == OPEN_FAILED && file.is_new != 0 && errno != EWOULDBLOCK) {
+    file_internal_unfinished_delete_quietly(file.descriptor, unfinished);
+  }
+  file_internal_descriptor_unlock_and_close(file.descriptor);
+  return status;
 }
 
 /** {@inheritdoc} */
@@ -176,20 +273,11 @@ int file_internal_find_earlier_file(const char *path, struct earlier_file *earli
 
 /** {@inheritdoc} */
 int file_internal_unfinished_open(const char *unfinished, mode_t permissions) {
-  // Another draft can finish between the opening and the lock. The descriptor leads to its
-  // finished file then, which must stay as it is. So the path is looked at again.
   for (int i = 0; i < OPEN_LIMIT; i++) {
-    int descriptor = open_and_lock(unfinished, permissions);
-    if (descriptor == NO_DESCRIPTOR) {
-      return NO_DESCRIPTOR;
-    }
-    enum file_place place = file_internal_descriptor_place(descriptor, unfinished);
-    if (place == FILE_AT_PATH) {
+    int descriptor = NO_DESCRIPTOR;
+    enum open_status status = try_to_open(unfinished, permissions, &descriptor);
+    if (status != OPEN_AGAIN) {
       return descriptor;
-    }
-    file_internal_descriptor_unlock_and_close(descriptor);
-    if (place == FILE_PLACE_UNKNOWN) {
-      return NO_DESCRIPTOR;
     }
   }
   errno = EWOULDBLOCK;
@@ -223,6 +311,13 @@ int file_internal_unfinished_delete(int descriptor, const char *unfinished) {
 
   // What is there now belongs to another draft, and has to stay.
   return (place == FILE_NOT_AT_PATH) ? 0 : 1;
+}
+
+/** {@inheritdoc} */
+void file_internal_unfinished_delete_quietly(int descriptor, const char *unfinished) {
+  int reason = errno;
+  (void)file_internal_unfinished_delete(descriptor, unfinished); // The first reason is the one that counts.
+  errno = reason;
 }
 
 /** {@inheritdoc} */

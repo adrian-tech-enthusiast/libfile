@@ -511,6 +511,41 @@ off_t __wrap_lseek(int descriptor, off_t offset, int origin) {
 }
 
 /**
+ * Call the real open().
+ *
+ * @param const char *path
+ *   The path.
+ * @param int flags
+ *   How to open it.
+ * @param mode_t permissions
+ *   The permissions of a new file. Only read when the flags ask for one.
+ *
+ * @return int
+ *   The descriptor, or -1.
+ */
+int __real_open(const char *path, int flags, mode_t permissions);
+
+/**
+ * Open a file, or fail as planned.
+ *
+ * @param const char *path
+ *   The path.
+ * @param int flags
+ *   How to open it.
+ * @param mode_t permissions
+ *   The permissions of a new file.
+ *
+ * @return int
+ *   The descriptor, or -1.
+ */
+int __wrap_open(const char *path, int flags, mode_t permissions);
+
+/** {@inheritdoc} */
+int __wrap_open(const char *path, int flags, mode_t permissions) {
+  return has_to_fail(CALL_OPEN) ? -1 : __real_open(path, flags, permissions);
+}
+
+/**
  * Call the real pread().
  *
  * @param int descriptor

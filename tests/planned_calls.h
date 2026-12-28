@@ -77,6 +77,11 @@ enum system_call {
   CALL_LSEEK,
 
   /**
+   * open(), which opens a file by its descriptor.
+   */
+  CALL_OPEN,
+
+  /**
    * opendir(), which opens a folder.
    */
   CALL_OPENDIR,
