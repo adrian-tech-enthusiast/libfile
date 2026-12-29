@@ -9,7 +9,8 @@
  * README.md shows. In a program it would go around the library.
  *
  * A stream or a draft that is NULL is refused here too, so that the analyzer doesn't report a
- * program that leaves this question to the library.
+ * program that leaves this question to the library. It doesn't report a function either that
+ * gets a stream or a draft from its caller, and doesn't ask whether it is there.
  */
 
 #ifndef FILEHELPER_ANALYZER_H
@@ -186,9 +187,10 @@ static inline enum file_line_status file_read_line(FILE *stream, size_t max_leng
   *line_out = NULL;
   *length_out = 0;
 
-  // Without a stream, there is no line either.
-  char *line = (stream != NULL) ? allocator_allocate(2, sizeof(char)) : NULL;
-  if (line == NULL) {
+  // One answer for both: with one of its own for NULL, the analyzer goes on without a stream.
+  char *line = allocator_allocate(2, sizeof(char));
+  if (line == NULL || stream == NULL) {
+    allocator_free(line);
     return FILE_FAILURE;
   }
   int character = fgetc(stream);
@@ -218,7 +220,8 @@ static inline enum file_line_status file_read_line(FILE *stream, size_t max_leng
  *   The contents, or NULL.
  */
 static inline char* file_read_rest(FILE *stream, size_t max_length, size_t *length_out) {
-  if (stream == NULL || length_out == NULL) {
+  // One answer for all three: the analyzer goes on without a stream otherwise.
+  if (length_out == NULL || stream == NULL || ferror(stream) != 0) {
     return NULL;
   }
   char *contents = allocator_allocate(2, sizeof(char));
@@ -272,7 +275,9 @@ static inline struct file_draft* file_draft_start(const char *path) {
 }
 
 /**
- * Give the stream of a draft, as filehelper.h says.
+ * Give the stream of a draft, as filehelper.h says. The answer comes from a table and not from
+ * a branch: the analyzer follows a branch without a draft into every function that gets its
+ * draft from a caller, and reports the first write there.
  *
  * @param const struct file_draft *draft
  *   The draft.
@@ -281,7 +286,10 @@ static inline struct file_draft* file_draft_start(const char *path) {
  *   The stream, or NULL without a draft.
  */
 static inline FILE* file_draft_stream(const struct file_draft *draft) {
-  return (draft != NULL) ? draft->stream : NULL;
+  const struct file_draft missing_draft = {.stream = NULL};
+  const struct file_draft *drafts[] = {&missing_draft, draft};
+  int is_there = (draft != NULL);
+  return drafts[is_there]->stream;
 }
 
 /**

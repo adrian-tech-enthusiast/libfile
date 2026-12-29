@@ -130,7 +130,10 @@ static void print_written_file(void) {
   int cut_status = file_cut(stream, 0);
   printf("lock %d, at its path %d, cut %d\n", lock_status, is_at, cut_status);
   print_line("a stream to write", stream, 1);
+  print_line("a stream that failed before", stream, 1);
+  clearerr(stream);
   print_rest("a stream to write", stream, 1);
+  print_rest("a stream that failed before", stream, 1);
   lock_status = file_lock(stream);
   is_at = file_is_at(stream, ANALYZER_FILE);
   printf("after a failure: lock %d, at its path %d\n", lock_status, is_at);
@@ -281,8 +284,8 @@ int main(void) {
   print_written_file();
   print_drafts();
   print_open_drafts();
-  print_refused_drafts(&counter);
   print_missing_things();
+  print_refused_drafts(&counter);
   (void)remove(ANALYZER_FILE);
   return EXIT_SUCCESS;
 }
