@@ -389,7 +389,9 @@ int file_cut(FILE *stream, size_t length);
  * a handler for it that was installed without SA_RESTART.
  *
  * @param FILE *stream
- *   The stream, such as one of file_open().
+ *   The stream, such as one of file_open(). It has to be a stream of bytes, as these are. One
+ *   that was set to wide characters gives no byte, so it reads like an empty file, and nothing
+ *   says so.
  * @param size_t max_length
  *   The largest number of bytes that a line may have, with its line break. It keeps
  *   a damaged file from taking all the memory. SIZE_MAX takes every line.
@@ -425,7 +427,8 @@ enum file_line_status file_read_line(FILE *stream, size_t max_length, char **lin
  * And a signal can end the reading of a pipe, as in file_read().
  *
  * @param FILE *stream
- *   The stream, such as one of file_open() or file_update().
+ *   The stream, such as one of file_open() or file_update(). It has to be a stream of bytes, as for
+ *   file_read_line().
  * @param size_t max_length
  *   The largest number of bytes that may be left. When there are more, the call stops at most one
  *   block of the stream behind the limit. SIZE_MAX takes everything, and all the memory for a

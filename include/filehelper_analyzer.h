@@ -168,6 +168,11 @@ static inline int file_cut(FILE *stream, size_t length) {
  * Read from a stream and give a new block, as file_read_line() does. The line has
  * one character: the analyzer only follows the stream and the block.
  *
+ * It knows this length. So it reports line[4] in strncmp(line, "key=", 4) == 0 && line[4] == '\0',
+ * because it doesn't know that an answer of 0 means four characters. Ask for the length first, with
+ * length > 4 in front of the two, and it reports nothing. What stands behind this question isn't
+ * checked then, because a line of one character never gets there.
+ *
  * @param FILE *stream
  *   The stream.
  * @param size_t max_length
@@ -207,7 +212,8 @@ static inline enum file_line_status file_read_line(FILE *stream, size_t max_leng
 
 /**
  * Read from a stream and give a new block, as file_read_rest() does. The contents have at most
- * one character: the analyzer only follows the stream and the block.
+ * one character: the analyzer only follows the stream and the block. For a comparison of the
+ * contents, the same holds as for the line of file_read_line().
  *
  * @param FILE *stream
  *   The stream.
