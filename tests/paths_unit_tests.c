@@ -101,6 +101,42 @@ static const struct path_case resolve_cases[] = {
 };
 
 /**
+ * A path, and the name of its file.
+ */
+struct name_case {
+
+  /**
+   * The path.
+   *
+   * @var const char *path.
+   */
+  const char *path;
+
+  /**
+   * Where the name begins in it.
+   *
+   * @var size_t start.
+   */
+  size_t start;
+};
+
+/**
+ * The cases of file_base_name().
+ */
+static const struct name_case name_cases[] = {
+  {"a.txt", 0},
+  {"folder/a.txt", 7},
+  {"/a.txt", 1},
+  {"one/two/a.txt", 8},
+  {"folder//a.txt", 8},
+  {"../a.txt", 3},
+  {"folder/..", 7},
+  {"folder/", 7},
+  {"/", 1},
+  {"", 0},
+};
+
+/**
  * A path, an extension, and the answer.
  */
 struct extension_case {
@@ -230,6 +266,31 @@ static int check_long_path(void) {
 }
 
 /**
+ * Take the name out of each path. It has to be a part of the path itself, and no copy.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_names(void) {
+  int failure_count = 0;
+  for (size_t i = 0; i < sizeof(name_cases) / sizeof(name_cases[0]); i++) {
+    const char *path = name_cases[i].path;
+    const char *expected = &path[name_cases[i].start];
+    errno = 0;
+    const char *base_name = file_base_name(path);
+    int is_errno_alone = (errno == 0);
+    char name[NAME_SIZE];
+    (void)snprintf(name, sizeof(name), "file_base_name() of \"%s\"", path);
+    failure_count += unit_test_text(name, base_name, expected);
+    failure_count += unit_test_report(name, base_name == expected && is_errno_alone != 0, "the name is a part of the path, and errno stays");
+  }
+  errno = 0;
+  const char *missing_name = file_base_name(NULL);
+  int is_refused = has_failed_with(missing_name == NULL, EINVAL);
+  return failure_count + unit_test_report("file_base_name()", is_refused, "without a path");
+}
+
+/**
  * Ask for the extension in each case.
  *
  * @return int
@@ -258,6 +319,7 @@ int run_paths_unit_tests(void) {
   failure_count += check_missing_path("file_join_path()", file_join_path);
   failure_count += check_missing_path("file_resolve_path()", file_resolve_path);
   failure_count += check_long_path();
+  failure_count += check_names();
   failure_count += check_extensions();
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

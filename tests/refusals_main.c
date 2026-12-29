@@ -253,6 +253,17 @@ static int resolve_without_path(void) {
 }
 
 /**
+ * Take the name of a file without its path.
+ *
+ * @return int
+ *   1 when it is refused, otherwise 0.
+ */
+static int name_without_path(void) {
+  const char *base_name = file_base_name(NULL);
+  return base_name == NULL;
+}
+
+/**
  * Create a folder where a file is.
  *
  * @return int
@@ -796,6 +807,7 @@ static const struct refused_call calls[] = {
   {"file_join_path() without a name", join_without_name, EINVAL, 0},
   {"file_resolve_path() without the first file", resolve_without_base_file, EINVAL, 0},
   {"file_resolve_path() without a path", resolve_without_path, EINVAL, 0},
+  {"file_base_name() without a path", name_without_path, EINVAL, 0},
   {"file_create_folder() on a file", create_folder_on_file, EEXIST, 0},
   {"file_create_folder() without a path", create_folder_without_path, EINVAL, 0},
   {"file_visit_folder() of a file", visit_file, ENOTDIR, 0},
