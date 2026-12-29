@@ -12,6 +12,7 @@ file_join_path() without a folder: refused 1, with the right reason 1
 file_join_path() without a name: refused 1, with the right reason 1
 file_resolve_path() without the first file: refused 1, with the right reason 1
 file_resolve_path() without a path: refused 1, with the right reason 1
+file_base_name() without a path: refused 1, with the right reason 1
 file_create_folder() on a file: refused 1, with the right reason 1
 file_create_folder() without a path: refused 1, with the right reason 1
 file_visit_folder() of a file: refused 1, with the right reason 1

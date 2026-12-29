@@ -43,6 +43,8 @@ with paths and folders.
   folder of another one, such as a settings file.
 - **Folders for results:** `file_create_folder()` creates a folder with the ones above it, and
   `file_join_path()` puts a file's name behind it, with one slash and at any length.
+- **The name without its folders:** `file_base_name()` gives `table.csv` of `results/table.csv`. It
+  copies nothing, and a path without a folder is its own name.
 - **What a folder has in it:** `file_visit_folder()` gives each name to a function of yours, and
   `file_find_name()` finds one, or says that the folder is empty. A folder that can't be read to its
   end is a failure, and never looks like a small one.
@@ -571,6 +573,7 @@ The functions are described in [`include/filehelper.h`](include/filehelper.h):
 | `int file_delete(const char *path)` | deletes a file, and never a folder; returns 0, or 1 with `errno` set |
 | `char* file_resolve_path(const char *base_file, const char *path)` | returns the path of a file that `base_file` names, which the caller frees with `allocator_free()`, or NULL |
 | `char* file_join_path(const char *folder, const char *name)` | returns the path of a file in a folder, which the caller frees with `allocator_free()`, or NULL |
+| `const char* file_base_name(const char *path)` | returns the name of a file without its folders, as a part of `path` that nobody frees: the part behind the last slash, or the whole path without one; NULL with `EINVAL` in `errno` for NULL |
 | `int file_has_extension(const char *path, const char *extension)` | returns 1 when the file's name ends in the extension, such as `.csv`, otherwise 0 |
 | `int file_create_folder(const char *path)` | creates a folder and the missing ones above it; returns 0, or 1 with `errno` set |
 | `enum file_visit_status file_visit_folder(const char *folder, file_visitor_function visitor, void *context)` | gives each name in a folder to `visitor`, until it returns another number than 0; returns `FILE_VISIT_COMPLETE`, `FILE_VISIT_STOPPED` or `FILE_VISIT_FAILED` |

@@ -1,6 +1,7 @@
 /**
  * @file paths.c
- * @brief Work on the text of a path: join two of them, and look at the end of one.
+ * @brief Work on the text of a path: join two of them, take the name out of one, and look at its
+ * extension.
  */
 
 #include <errno.h>
@@ -79,12 +80,22 @@ char* file_resolve_path(const char *base_file, const char *path) {
     errno = EINVAL;
     return NULL;
   }
-  const char *last_slash = strrchr(base_file, '/');
-  if (path[0] == '/' || last_slash == NULL) {
+  const char *base_name = file_base_name(base_file);
+  if (path[0] == '/' || base_name == base_file) {
     return file_internal_copy_text(path);
   }
-  size_t folder_length = (size_t)(last_slash - base_file);
+  size_t folder_length = (size_t)(base_name - base_file);
   return join_folder(base_file, folder_length, path);
+}
+
+/** {@inheritdoc} */
+const char* file_base_name(const char *path) {
+  if (path == NULL) {
+    errno = EINVAL;
+    return NULL;
+  }
+  const char *last_slash = strrchr(path, '/');
+  return (last_slash == NULL) ? path : last_slash + 1;
 }
 
 /** {@inheritdoc} */

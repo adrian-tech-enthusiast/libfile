@@ -11,8 +11,8 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stddef.h>
-#include <string.h>
 #include <unistd.h>
+#include "../include/filehelper.h"
 #include "folder_sync.h"
 
 /**
@@ -30,13 +30,13 @@ static int open_folder(const char *folder) {
 
 /** {@inheritdoc} */
 int file_internal_folder_open(char *path) {
-  const char *last_slash = strrchr(path, '/');
-  if (last_slash == NULL) {
+  const char *base_name = file_base_name(path);
+  if (base_name == path) {
     return open_folder(".");
   }
 
   // The slash stays: for a file in the folder "/", nothing else would be left.
-  size_t folder_length = (size_t)(last_slash - path) + 1;
+  size_t folder_length = (size_t)(base_name - path);
   char first_letter = path[folder_length];
   path[folder_length] = '\0';
   int descriptor = open_folder(path);

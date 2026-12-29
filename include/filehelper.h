@@ -677,6 +677,22 @@ char* file_resolve_path(const char *base_file, const char *path);
 char* file_join_path(const char *folder, const char *name);
 
 /**
+ * Give the name of a file without its folders: "power.csv" of "reports/power.csv".
+ *
+ * It is the part behind the last slash. Without a slash it is the whole path. Behind a slash at
+ * the end it is the empty text, because such a path names a folder. The function only works on the
+ * text, and doesn't ask whether the file exists.
+ *
+ * @param const char *path
+ *   The path of the file.
+ *
+ * @return const char*
+ *   The name. It is a part of the path, so it is there as long as the path, and nobody frees it.
+ *   NULL without a path, with EINVAL in errno.
+ */
+const char* file_base_name(const char *path);
+
+/**
  * Tell whether a file's name ends in an extension.
  *
  * The name needs something before the extension: "a.csv" has the extension ".csv", but
