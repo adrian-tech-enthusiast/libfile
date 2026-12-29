@@ -8,6 +8,7 @@
 #include <allocator_counter.h>
 #include <test.h>
 #include "allocation_unit_tests.h"
+#include "analyzer_unit_tests.h"
 #include "draft_finish_open_unit_tests.h"
 #include "draft_sync_unit_tests.h"
 #include "draft_unit_tests.h"
@@ -59,6 +60,7 @@ int main(void) {
     {"drafts that stay open", run_draft_finish_open_unit_tests},
     {"drafts that are synced", run_draft_sync_unit_tests},
     {"replaced files", run_whole_file_replace_unit_tests},
+    {"the header for the analyzer", run_analyzer_unit_tests},
     {"missing memory", run_allocation_unit_tests},
   };
 
