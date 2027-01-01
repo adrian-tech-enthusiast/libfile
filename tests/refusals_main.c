@@ -604,17 +604,14 @@ static bool extend_device(int *system_error_out) {
 static bool lock_file_in_use(int *system_error_out) {
   FILE *first = NULL;
   FILE *second = NULL;
-  (void)file_open(PRESENT_FILE, &first, NULL); // Without a stream, its lock fails.
-  (void)file_open(PRESENT_FILE, &second, NULL);
-  enum file_status first_status = file_lock(first, NULL);
-  enum file_status second_status = file_lock(second, system_error_out);
-  (void)file_close(first, NULL); // Nothing went through the two.
-  (void)file_close(second, NULL);
-  return first_status == FILE_OK && second_status == FILE_IN_USE;
+  enum file_status first_status = file_update_locked(PRESENT_FILE, &first, NULL);
+  enum file_status second_status = file_update_locked(PRESENT_FILE, &second, system_error_out);
+  (void)file_close(first, NULL); // Nothing went through it.
+  return first_status == FILE_OK && second_status == FILE_IN_USE && is_not_opened(second_status, second);
 }
 
 /**
- * Lock no stream.
+ * Lock a device.
  *
  * @param int *system_error_out
  *   Receives the number of the reason.
@@ -622,8 +619,10 @@ static bool lock_file_in_use(int *system_error_out) {
  * @return bool
  *   True when it was refused.
  */
-static bool lock_without_stream(int *system_error_out) {
-  return file_lock(NULL, system_error_out) != FILE_OK;
+static bool lock_device(int *system_error_out) {
+  FILE *stream = NULL;
+  enum file_status status = file_update_locked(FULL_DEVICE, &stream, system_error_out);
+  return is_not_opened(status, stream);
 }
 
 /**
@@ -1005,8 +1004,8 @@ static const struct refused_call calls[] = {
   {"file_overwrite() of a folder", overwrite_folder, EISDIR, 0},
   {"file_update() of a missing file", update_missing_file, ENOENT, 0},
   {"file_extend() of a device", extend_device, EINVAL, 0},
-  {"file_lock() of a file that is in use", lock_file_in_use, EWOULDBLOCK, 0},
-  {"file_lock() without a stream", lock_without_stream, EINVAL, 0},
+  {"file_update_locked() of a file that is in use", lock_file_in_use, EWOULDBLOCK, 0},
+  {"file_update_locked() of a device", lock_device, EINVAL, 0},
   {"file_close() without a stream", close_without_stream, EINVAL, 0},
   {"file_close() after a read that failed", close_after_failed_read, EIO, 0},
   {"file_read_line() of a line that is too long", read_too_long_line, EMSGSIZE, 0},

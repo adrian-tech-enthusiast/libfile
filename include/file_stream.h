@@ -100,6 +100,8 @@ enum file_status file_overwrite(const char *path, FILE **stream_out, int *system
  * a read, and fseek() or fflush() before a read that follows a write. rewind() isn't for it, see
  * file_close().
  *
+ * A program that must be the only one at the file takes file_update_locked().
+ *
  * @param const char *path
  *   The path of the file.
  * @param FILE **stream_out
@@ -115,36 +117,43 @@ enum file_status file_overwrite(const char *path, FILE **stream_out, int *system
 enum file_status file_update(const char *path, FILE **stream_out, int *system_error_out);
 
 /**
- * Lock an open file for its stream, so that no other stream gets the lock. It doesn't wait for a
- * lock that another one has.
+ * Open a file that is there to read it and to change it, as the only one that has its lock.
  *
- * The lock only keeps away those who ask for it: a program that doesn't call this function can
- * still read and write the file. It belongs to the file, and not to its path: a new file that takes
- * the same path isn't locked. After the lock, ask with file_compare_place() whether the path still
- * leads to this file, and only write when it does: another program may have deleted the file and
- * created a new one at the same path while it was open.
+ * It does three steps in the order that they need: it opens the file as file_update() does, takes
+ * the lock without waiting for one that another has, and then asks whether the path still leads
+ * to the file that it has locked. Another program can delete the file and create a new one at the
+ * same path between the opening and the lock, and a program that stops after the lock writes into
+ * a file that has no name any more. So the library has no call for the lock alone.
  *
- * The lock ends when the stream is closed, and when the program ends or is killed, so nobody has to
- * delete it. A child that fork() makes shares it, also when it runs another program: then the lock
- * ends when the last of them has closed the stream or is gone.
+ * The lock only keeps away those who ask for it: a program that opens the file in another way can
+ * still read and write it. It belongs to the file, and not to its path: a new file that takes the
+ * same path isn't locked.
+ *
+ * The lock ends with file_close(), and when the program ends or is killed, so nobody has to delete
+ * it. A child that fork() makes shares it, also when it runs another program: then the lock ends
+ * when the last of them has closed the stream or is gone.
  *
  * A signal doesn't end the call: it asks for the lock again. It needs flock(), which isn't part of
  * POSIX. Linux, macOS and the BSDs have it.
  *
- * @param FILE *stream
- *   The stream, such as one of file_update(). It may only read, but some network drives refuse the
- *   lock then, with EBADF as the number.
+ * @param const char *path
+ *   The path of the file.
+ * @param FILE **stream_out
+ *   Receives the stream at the start of the file, which has the lock. It receives NULL when the
+ *   answer isn't FILE_OK, and nothing is open then.
  * @param int *system_error_out
  *   Receives the number of the reason, or 0. It may be NULL.
  *
  * @return enum file_status
- *   FILE_OK when the stream has the lock, also when it had it before. FILE_IN_USE when another
- *   stream or program has it. FILE_NO_LOCKS when the system can't give one: some network drives
- *   have no locks, and a program that goes on then isn't noticed by another one that does the
- *   same. FILE_WRITE_FAILED when the system refuses the lock, and FILE_BAD_ARGUMENT for a stream
- *   that is NULL.
+ *   FILE_OK for a stream that has the lock of the file at the path. FILE_MISSING when nothing
+ *   stands at the path: no file is created. FILE_WRONG_KIND for a folder, a pipe or a device.
+ *   FILE_IN_USE when another stream or program has the lock. FILE_REPLACED when another file took
+ *   the path meanwhile: a second call opens that one. FILE_NO_LOCKS when the drive gives none: a
+ *   program that wants to go on without a lock opens the file with file_update(), and isn't
+ *   noticed by another one that does the same. FILE_WRITE_FAILED when the system refuses the file
+ *   or the lock, and FILE_BAD_ARGUMENT for a path or a place that is NULL.
  */
-enum file_status file_lock(FILE *stream, int *system_error_out);
+enum file_status file_update_locked(const char *path, FILE **stream_out, int *system_error_out);
 
 /**
  * Open a text file to add lines at its end, or create it. A last line without a line break gets
@@ -155,11 +164,11 @@ enum file_status file_lock(FILE *stream, int *system_error_out);
  * when another program has added something meanwhile.
  *
  * A line that a stop has cut off gets its line break too, and stays as a line of its own. To drop
- * such a line, open the file with file_update(), and shorten it with file_cut().
+ * such a line, open the file with file_update_locked(), and shorten it with file_cut().
  *
  * It asks for no lock. When another program is in the middle of a line, that line gets the line
- * break there. So let one program at a time add to a file: each of them locks a stream of
- * file_update() first, and keeps it open until it has closed this one.
+ * break there. So let one program at a time add to a file: each of them opens it with
+ * file_update_locked() first, and keeps that stream open until it has closed this one.
  *
  * @param const char *path
  *   The path of the file. Its folder has to be there.
@@ -185,7 +194,7 @@ enum file_status file_extend(const char *path, FILE **stream_out, int *system_er
  * system: C has no function of its own that shortens a file.
  *
  * @param FILE *stream
- *   The stream, such as one of file_update().
+ *   The stream, such as one of file_update_locked().
  * @param size_t length
  *   The number of bytes that the file must have.
  * @param int *system_error_out
@@ -241,8 +250,9 @@ enum file_line_status file_read_line(FILE *stream, size_t max_length, char **lin
 /**
  * Read everything from the place of a stream to the end of its file.
  *
- * It is file_read() for a file that is open. A program that has locked its file stays with this
- * file. By the path, it would open the file a second time, and another one can stand there by then.
+ * It is file_read() for a file that is open. A program that has opened its file with
+ * file_update_locked() stays with this file. By the path, it would open the file a second time,
+ * and another one can stand there by then.
  *
  * The contents end with a zero byte that isn't counted. Zero bytes inside of them are kept.
  *
@@ -254,8 +264,8 @@ enum file_line_status file_read_line(FILE *stream, size_t max_length, char **lin
  * And a signal can end the reading of a pipe, as in file_read().
  *
  * @param FILE *stream
- *   The stream, such as one of file_open() or file_update(). It has to be a stream of bytes, as
- *   for file_read_line().
+ *   The stream, such as one of file_open() or file_update_locked(). It has to be a stream of
+ *   bytes, as for file_read_line().
  * @param size_t max_length
  *   The largest number of bytes that may be left. When there are more, the call stops at most one
  *   block of the stream behind the limit. FILE_NO_LIMIT takes everything, and all the memory for a

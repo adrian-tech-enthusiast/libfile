@@ -32,7 +32,8 @@ last parameter may be `NULL`. The compiler finds each of these places:
 | `file_replace_contents(path, text, sync)` | `file_put_contents(path, text, sync, &system_error)` |
 | `file_put_contents(path, text)`, which wrote in place | `file_put_contents(path, text, FILE_NOT_SYNCED, &system_error)`, which doesn't. See below |
 | `stream = file_open(path)`, and the same for `file_create()`, `file_overwrite()`, `file_update()` and `file_extend()` | `status = file_open(path, &stream, &system_error)` |
-| `file_lock()`, `file_cut()`, `file_close()`, `file_delete()`, `file_create_folder()`, `file_delete_draft()`, which returned 0 or 1 | the same with `&system_error` at the end, and a status. `FILE_OK` is 0 |
+| `file_update()`, `file_lock()` and `file_is_at()`, in this order | `file_update_locked(path, &stream, &system_error)`. See below |
+| `file_cut()`, `file_close()`, `file_delete()`, `file_create_folder()`, `file_delete_draft()`, which returned 0 or 1 | the same with `&system_error` at the end, and a status. `FILE_OK` is 0 |
 | `file_read_line(stream, max_length, &line, &length)` | `file_read_line(stream, max_length, &line, &length, &system_error)` |
 | `FILE_FAILURE` | `FILE_LINE_TOO_LONG` for a line above the limit, and `FILE_LINE_FAILED` for everything else |
 | `file_is_at(stream, path)`, 1 or 0 | `file_compare_place(stream, path, &system_error)`: `FILE_SAME_PLACE`, `FILE_OTHER_PLACE` or `FILE_PLACE_UNKNOWN` |
@@ -50,7 +51,7 @@ Where a program read `errno`, the status has the answer:
 |---|---|
 | `errno == ENOENT` | `FILE_MISSING` |
 | `errno == EEXIST` | `FILE_ALREADY_THERE` |
-| `errno == EWOULDBLOCK` after `file_lock()` or `file_draft_start()` | `FILE_IN_USE` |
+| `errno == EWOULDBLOCK` after `file_lock()` or `file_draft_start()`, and now after `file_update_locked()` | `FILE_IN_USE` |
 | `errno == ENOLCK` | `FILE_NO_LOCKS` |
 | `errno == EFBIG` after `file_read_text()` or `file_read_rest()`, and now after `file_read()` too | `FILE_TOO_LARGE` |
 | `errno == EMSGSIZE` after `file_read_line()` | `FILE_LINE_TOO_LONG` |
@@ -75,6 +76,19 @@ is different then:
 
 To write in place as before, call `file_overwrite()`, write, and ask `file_close()` whether it went
 well.
+
+### One call for a file with its lock
+
+`file_lock()` is gone. A program had to open the file, lock it, and then ask whether the path still
+leads to it, in this order. One that left out the last step wrote into a file that had no name any
+more. `file_update_locked()` does the three steps. What is different:
+
+- It refuses a folder, a pipe and a device with `FILE_WRONG_KIND`.
+- It gives `FILE_REPLACED` when another file took the path between the opening and the lock. Call it
+  a second time then. It is the one status for which the number is 0.
+- After `FILE_NO_LOCKS`, nothing is open. A program that went on without a lock opens the file with
+  `file_update()` now.
+- It opens the file to read and to write. A stream that only reads gets no lock any more.
 
 ### What the compiler doesn't find
 

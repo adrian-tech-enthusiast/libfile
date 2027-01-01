@@ -24,7 +24,9 @@
  * - The last parameter, system_error_out, takes the number of the reason, as errno has it. It may
  *   be NULL. It receives 0 with a good answer. With every other answer it receives the number of
  *   the system, or the one that errno had in version 3 where the library itself has refused:
- *   enum file_status says which one. file_error_text() makes a text of the two.
+ *   enum file_status says which one. FILE_REPLACED has no number that would tell the truth, and
+ *   gives 0. file_error_text() takes the status and the number, so it has a sentence for each
+ *   failure.
  * - errno is no part of an answer. What it holds after a call is not promised.
  * - What a call gives through a pointer is there with a good answer only. After any other answer,
  *   a pointer is NULL and a length is 0.
@@ -106,6 +108,12 @@ enum file_status {
    * The drive gives no locks, as some network drives. The number is ENOLCK.
    */
   FILE_NO_LOCKS = 12,
+
+  /**
+   * Another file took the path while this one was opened. The number is 0: the system refused
+   * nothing.
+   */
+  FILE_REPLACED = 13,
 };
 
 /**

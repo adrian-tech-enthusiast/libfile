@@ -204,13 +204,9 @@ static enum file_status lock_at_path(int descriptor, const char *unfinished, int
   if (status != FILE_OK && status != FILE_NO_LOCKS) {
     return status;
   }
-  int system_error = 0;
-  enum file_place_status place = file_internal_descriptor_place(descriptor, unfinished, &system_error);
-  if (place == FILE_PLACE_UNKNOWN && system_error != ENOENT) {
-    return file_internal_refuse(FILE_WRITE_FAILED, system_error, system_error_out);
-  }
-  file_internal_give_error(0, system_error_out);
-  return (place == FILE_SAME_PLACE) ? FILE_OK : FILE_ALREADY_THERE;
+  status = file_internal_descriptor_confirm(descriptor, unfinished, system_error_out);
+  bool has_lost_path = status == FILE_REPLACED || status == FILE_MISSING;
+  return has_lost_path ? FILE_ALREADY_THERE : status;
 }
 
 /**

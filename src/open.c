@@ -32,6 +32,7 @@
 #include "../include/file_status_codes.h"
 #include "../include/file_stream.h"
 #include "answer.h"
+#include "descriptor.h"
 #include "file_kind.h"
 
 /**
@@ -123,6 +124,51 @@ static enum file_status complete_last_line(int descriptor, int *system_error_out
   return FILE_OK;
 }
 
+/**
+ * Lock a file that was just opened, when it is one that can have a lock and still has its path.
+ *
+ * @param int descriptor
+ *   The descriptor of the file.
+ * @param const char *path
+ *   The path with which it was opened.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
+ *
+ * @return enum file_status
+ *   FILE_OK when the descriptor has the lock of the file at the path.
+ */
+static enum file_status lock_opened_file(int descriptor, const char *path, int *system_error_out) {
+  struct stat information;
+  enum file_status status = file_internal_look_at_descriptor(descriptor, &information, system_error_out);
+  if (status != FILE_OK) {
+    return status;
+  }
+  status = file_internal_descriptor_lock(descriptor, system_error_out);
+  if (status != FILE_OK) {
+    return status;
+  }
+  return file_internal_descriptor_confirm(descriptor, path, system_error_out);
+}
+
+/**
+ * Close a stream again when a step after its opening has failed.
+ *
+ * @param enum file_status status
+ *   How the step ended.
+ * @param FILE **stream
+ *   The address of the pointer to the stream, which is NULL after a failure.
+ *
+ * @return enum file_status
+ *   The status.
+ */
+static enum file_status close_after_failure(enum file_status status, FILE **stream) {
+  if (status != FILE_OK) {
+    (void)fclose(*stream); // Nothing went through the stream, so nothing can be lost.
+    *stream = NULL;
+  }
+  return status;
+}
+
 /** {@inheritdoc} */
 enum file_status file_open(const char *path, FILE **stream_out, int *system_error_out) {
   return open_stream(path, "rb", FILE_READ_FAILED, stream_out, system_error_out);
@@ -145,6 +191,17 @@ enum file_status file_update(const char *path, FILE **stream_out, int *system_er
 }
 
 /** {@inheritdoc} */
+enum file_status file_update_locked(const char *path, FILE **stream_out, int *system_error_out) {
+  enum file_status status = file_update(path, stream_out, system_error_out);
+  if (status != FILE_OK) {
+    return status;
+  }
+  int descriptor = fileno(*stream_out);
+  status = lock_opened_file(descriptor, path, system_error_out);
+  return close_after_failure(status, stream_out);
+}
+
+/** {@inheritdoc} */
 enum file_status file_extend(const char *path, FILE **stream_out, int *system_error_out) {
   // It has to read too, to see the last byte.
   enum file_status status = open_stream(path, "a+b", FILE_WRITE_FAILED, stream_out, system_error_out);
@@ -153,9 +210,5 @@ enum file_status file_extend(const char *path, FILE **stream_out, int *system_er
   }
   int descriptor = fileno(*stream_out);
   status = complete_last_line(descriptor, system_error_out);
-  if (status != FILE_OK) {
-    (void)fclose(*stream_out); // Nothing went through the stream, so nothing can be lost.
-    *stream_out = NULL;
-  }
-  return status;
+  return close_after_failure(status, stream_out);
 }

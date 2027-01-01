@@ -161,6 +161,24 @@ static inline enum file_status file_update(const char *path, FILE **stream_out, 
 }
 
 /**
+ * Open a file that is there, as the only one that has its lock. It locks nothing: the analyzer only
+ * follows the stream.
+ *
+ * @param const char *path
+ *   The path of the file.
+ * @param FILE **stream_out
+ *   Receives the stream, or NULL.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
+ *
+ * @return enum file_status
+ *   FILE_OK for a stream.
+ */
+static inline enum file_status file_update_locked(const char *path, FILE **stream_out, int *system_error_out) {
+  return file_analyzer_open(path, "r+b", stream_out, system_error_out);
+}
+
+/**
  * Open a text file to add lines. It doesn't look at the last line: the analyzer only follows the
  * stream.
  *
@@ -200,28 +218,6 @@ static inline enum file_status file_close(FILE *stream, int *system_error_out) {
 }
 
 /**
- * Look at a stream and leave it open, as file_lock() does. It locks nothing: the analyzer only
- * follows the stream.
- *
- * @param FILE *stream
- *   The stream.
- * @param int *system_error_out
- *   Receives the number of the reason, or 0. It may be NULL.
- *
- * @return enum file_status
- *   FILE_OK for a stream on which nothing has failed.
- */
-static inline enum file_status file_lock(FILE *stream, int *system_error_out) {
-  if (stream == NULL) {
-    return file_analyzer_give_answer(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
-  }
-  if (ferror(stream) != 0) {
-    return file_analyzer_give_answer(FILE_WRITE_FAILED, EIO, system_error_out);
-  }
-  return file_analyzer_give_answer(FILE_OK, 0, system_error_out);
-}
-
-/**
  * Look at a stream and leave it open, as file_compare_place() does. It asks for no file: the
  * analyzer only follows the stream.
  *
@@ -236,8 +232,16 @@ static inline enum file_status file_lock(FILE *stream, int *system_error_out) {
  *   FILE_SAME_PLACE for a path, and a stream on which nothing has failed.
  */
 static inline enum file_place_status file_compare_place(FILE *stream, const char *path, int *system_error_out) {
-  enum file_status status = (path != NULL) ? file_lock(stream, system_error_out) : file_analyzer_give_answer(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
-  return (status == FILE_OK) ? FILE_SAME_PLACE : FILE_PLACE_UNKNOWN;
+  if (stream == NULL || path == NULL) {
+    (void)file_analyzer_give_answer(FILE_BAD_ARGUMENT, EINVAL, system_error_out); // The place is the answer.
+    return FILE_PLACE_UNKNOWN;
+  }
+  if (ferror(stream) != 0) {
+    (void)file_analyzer_give_answer(FILE_READ_FAILED, EIO, system_error_out); // The place is the answer.
+    return FILE_PLACE_UNKNOWN;
+  }
+  (void)file_analyzer_give_answer(FILE_OK, 0, system_error_out); // The place is the answer.
+  return FILE_SAME_PLACE;
 }
 
 /**

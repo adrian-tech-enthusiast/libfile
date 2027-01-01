@@ -59,6 +59,23 @@ enum file_status file_internal_descriptor_lock(int descriptor, int *system_error
 enum file_place_status file_internal_descriptor_place(int descriptor, const char *path, int *system_error_out);
 
 /**
+ * Look whether a path still leads to the file behind a descriptor, after its lock. Another program
+ * can have put a new file there, or deleted the old one, between the opening and the lock.
+ *
+ * @param int descriptor
+ *   The descriptor.
+ * @param const char *path
+ *   The path with which it was opened.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
+ *
+ * @return enum file_status
+ *   FILE_OK when it does. FILE_REPLACED when another file is there, FILE_MISSING when none is, and
+ *   FILE_WRITE_FAILED when the system can't say it.
+ */
+enum file_status file_internal_descriptor_confirm(int descriptor, const char *path, int *system_error_out);
+
+/**
  * Close a descriptor that has nothing left to write.
  *
  * @param int descriptor

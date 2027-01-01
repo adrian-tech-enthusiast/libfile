@@ -85,16 +85,6 @@ static enum file_status failure_of_stream(FILE *stream) {
 }
 
 /** {@inheritdoc} */
-enum file_status file_lock(FILE *stream, int *system_error_out) {
-  if (stream == NULL) {
-    return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
-  }
-  file_internal_give_error(0, system_error_out);
-  int descriptor = fileno(stream);
-  return file_internal_descriptor_lock(descriptor, system_error_out);
-}
-
-/** {@inheritdoc} */
 enum file_place_status file_compare_place(FILE *stream, const char *path, int *system_error_out) {
   if (stream == NULL || path == NULL) {
     file_internal_give_error(EINVAL, system_error_out);

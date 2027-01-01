@@ -29,8 +29,8 @@ file_create() of a file that is there: refused 1, with the right reason 1
 file_overwrite() of a folder: refused 1, with the right reason 1
 file_update() of a missing file: refused 1, with the right reason 1
 file_extend() of a device: refused 1, with the right reason 1
-file_lock() of a file that is in use: refused 1, with the right reason 1
-file_lock() without a stream: refused 1, with the right reason 1
+file_update_locked() of a file that is in use: refused 1, with the right reason 1
+file_update_locked() of a device: refused 1, with the right reason 1
 file_close() without a stream: refused 1, with the right reason 1
 file_close() after a read that failed: refused 1, with the right reason 1
 file_read_line() of a line that is too long: refused 1, with the right reason 1

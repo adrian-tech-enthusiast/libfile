@@ -79,10 +79,10 @@ static struct file_draft* start_with_line(void) {
  *   0 when another stream gets the lock; otherwise the reason.
  */
 static int find_lock_error(void) {
-  FILE *stream = open_with(file_update, PARTS_FILE);
+  FILE *stream = NULL;
   int system_error = NO_ANSWER;
-  (void)file_lock(stream, &system_error); // The number says all of it.
-  (void)file_close(stream, NULL); // Nothing went through it.
+  (void)file_update_locked(PARTS_FILE, &stream, &system_error); // The number says all of it.
+  (void)file_close(stream, NULL); // Nothing went through it, and there is none after a refusal.
   return system_error;
 }
 
@@ -192,11 +192,9 @@ static int check_no_locks(void) {
   FILE *stream = NULL;
   enum file_status status = file_draft_finish_open(&draft, FILE_NOT_SYNCED, &stream, NULL);
   fail_call(CALL_FLOCK, 1, ENOLCK);
-  int system_error = NO_ANSWER;
-  enum file_status lock_status = file_lock(stream, &system_error);
-  bool is_refused = is_right_answer(lock_status, FILE_NO_LOCKS, system_error, ENOLCK);
+  int lock_error = find_lock_error();
   enum file_status close_status = file_close(stream, NULL);
-  return unit_test_report(FINISH_OPEN, status == FILE_OK && is_refused && close_status == FILE_OK, "on a drive without locks, file_lock() says so");
+  return unit_test_report(FINISH_OPEN, status == FILE_OK && lock_error == ENOLCK && close_status == FILE_OK, "on a drive without locks, file_update_locked() says so");
 }
 
 /**

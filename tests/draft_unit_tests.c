@@ -502,9 +502,8 @@ static int check_lock_of_the_first_try(void) {
   struct file_draft *second = start_draft(DRAFT_FILE);
   run_before_call(CALL_CLOSE, NULL, NULL);
   run_before_call(CALL_FLOCK, NULL, NULL);
-  FILE *stream = open_with(file_update, DRAFT_FILE);
-  int status = (file_lock(stream, NULL) != FILE_OK);
-  status += (file_close(stream, NULL) != FILE_OK);
+  FILE *stream = open_with(file_update_locked, DRAFT_FILE);
+  int status = (file_close(stream, NULL) != FILE_OK);
   bool is_killed = kill_second_program(child.program);
   status += (file_draft_abandon(&second, NULL) != FILE_OK);
   return unit_test_report(START, status == 0 && is_killed, "it keeps no lock on a file that has just got its name");
@@ -1771,8 +1770,7 @@ static int check_shared_lock(void) {
   struct file_draft *draft = start_with_text("the text\n");
   pid_t program = start_second_program(do_nothing);
   int status = (file_draft_finish(&draft, FILE_NOT_SYNCED, NULL) != FILE_OK);
-  FILE *stream = open_with(file_update, DRAFT_FILE);
-  status += (file_lock(stream, NULL) != FILE_OK);
+  FILE *stream = open_with(file_update_locked, DRAFT_FILE);
   status += (file_close(stream, NULL) != FILE_OK);
   bool is_killed = kill_second_program(program);
   return unit_test_report(FINISH, status == 0 && is_killed, "the finished file isn't locked, also when a child of fork() is there");

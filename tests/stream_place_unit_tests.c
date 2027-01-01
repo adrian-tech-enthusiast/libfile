@@ -121,9 +121,8 @@ static int check_place(FILE *stream, const struct place_case *test) {
  *   The number of failures.
  */
 static int check_places(void) {
-  FILE *stream = open_with(file_update, PLACE_FILE);
-  enum file_status lock_status = file_lock(stream, NULL);
-  int failure_count = unit_test_report("file_lock()", lock_status == FILE_OK, "the stream has the lock");
+  FILE *stream = open_with(file_update_locked, PLACE_FILE);
+  int failure_count = unit_test_report("file_update_locked()", stream != NULL, "the file for the questions about its place is there");
   for (size_t i = 0; i < sizeof(place_cases) / sizeof(place_cases[0]); i++) {
     failure_count += check_place(stream, &place_cases[i]);
   }

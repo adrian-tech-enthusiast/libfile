@@ -66,8 +66,9 @@ static const struct status_case status_cases[] = {
   {"the sentence of FILE_WRONG_KIND", FILE_WRONG_KIND, "The path leads to something else than a file."},
   {"the sentence of FILE_IN_USE", FILE_IN_USE, "Another stream or another program has the lock of the file."},
   {"the sentence of FILE_NO_LOCKS", FILE_NO_LOCKS, "The drive gives no locks."},
+  {"the sentence of FILE_REPLACED", FILE_REPLACED, "Another file took the path while this one was opened."},
   {"the sentence of -1", (enum file_status)-1, "This number is no status of libfile."},
-  {"the sentence of the number behind the last status", (enum file_status)(FILE_NO_LOCKS + 1), "This number is no status of libfile."},
+  {"the sentence of the number behind the last status", (enum file_status)(FILE_REPLACED + 1), "This number is no status of libfile."},
 };
 
 /** {@inheritdoc} */

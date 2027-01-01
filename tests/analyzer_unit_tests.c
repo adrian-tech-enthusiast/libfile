@@ -142,6 +142,10 @@ static int check_refused_streams(void) {
   enum file_line_status line_status = file_read_line(NULL, 2, &line, &length, &system_error);
   is_right = line_status == FILE_LINE_FAILED && system_error == EINVAL;
   failure_count += unit_test_report(HEADER, is_right, "a line without a stream says so with the number");
+  system_error = NO_ANSWER;
+  enum file_place_status place = file_compare_place(NULL, ANALYZER_FILE, &system_error);
+  is_right = place == FILE_PLACE_UNKNOWN && system_error == EINVAL;
+  failure_count += unit_test_report(HEADER, is_right, "a place without a stream says so with the number");
 
   FILE *stream = open_with(file_overwrite, ANALYZER_FILE);
   line_status = file_read_line(stream, 0, &line, &length, &system_error);
