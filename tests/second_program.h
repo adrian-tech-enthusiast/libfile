@@ -21,8 +21,13 @@
 #ifndef SECOND_PROGRAM_H
 #define SECOND_PROGRAM_H
 
+#include <stdbool.h>
 #include <sys/types.h>
-#include "task_function.h"
+
+/**
+ * Something that the second program does. It gives 0 when it went well.
+ */
+typedef int (*task_function)(void);
 
 /**
  * Start a second program, and wait until it is ready. It has a copy of every open stream of
@@ -42,9 +47,9 @@ pid_t start_second_program(task_function prepare);
  * @param pid_t program
  *   The program, or -1 for none.
  *
- * @return int
- *   1 when it was there and is killed; otherwise 0.
+ * @return bool
+ *   True when it was there and is killed.
  */
-int kill_second_program(pid_t program);
+bool kill_second_program(pid_t program);
 
 #endif // SECOND_PROGRAM_H

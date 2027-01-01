@@ -27,37 +27,35 @@
 #include <errno.h>
 #include <stddef.h>
 #include <string.h>
-#include "../include/filehelper.h"
-#include "buffer.h"
+#include <str_copy.h>
+#include "../include/file_folder.h"
+#include "../include/file_status_codes.h"
+#include "answer.h"
 
 /**
  * Read the next name of a folder that the caller wants to see: every one but "." and "..".
  *
  * readdir() gives NULL at the end and also after an error, and only errno tells which one it was.
- * So errno is 0 before each call. Without an error, it is as it was at the end.
+ * So errno is 0 before each call.
  *
  * @param DIR *directory
  *   The open folder.
- * @param const char **name_out
- *   Receives the name, which is there until the next call. It receives NULL at the end.
+ * @param int *system_error_out
+ *   Receives the number of the reason when the folder can't be read, and 0 otherwise.
  *
- * @return int
- *   0 for a name, and at the end. 1 when the folder can't be read, with the reason in errno.
+ * @return const char*
+ *   The name, which is there until the next call. NULL at the end, and when the folder can't be
+ *   read.
  */
-static int read_name(DIR *directory, const char **name_out) {
-  int earlier_error = errno;
+static const char* read_name(DIR *directory, int *system_error_out) {
   const char *name = NULL;
   do {
     errno = 0;
     const struct dirent *entry = readdir(directory);
-    if (entry == NULL && errno != 0) {
-      return 1;
-    }
+    *system_error_out = (entry == NULL) ? errno : 0;
     name = (entry == NULL) ? NULL : entry->d_name;
   } while (name != NULL && (strcmp(name, ".") == 0 || strcmp(name, "..") == 0));
-  errno = earlier_error;
-  *name_out = name;
-  return 0;
+  return name;
 }
 
 /**
@@ -69,42 +67,40 @@ static int read_name(DIR *directory, const char **name_out) {
  *   What gets each name.
  * @param void *context
  *   What the visitor gets with each name.
+ * @param int *system_error_out
+ *   Receives the number of the reason when the folder can't be read, and 0 otherwise.
  *
  * @return enum file_visit_status
- *   How the visit ended, with the reason in errno for a failure.
+ *   How the visit ended.
  */
-static enum file_visit_status visit_names(DIR *directory, file_visitor_function visitor, void *context) {
-  const char *name = NULL;
-  int read_status = read_name(directory, &name);
-  while (read_status == 0 && name != NULL) {
-    if (visitor(name, context) != 0) {
+static enum file_visit_status visit_names(DIR *directory, file_visitor_function visitor, void *context, int *system_error_out) {
+  const char *name = read_name(directory, system_error_out);
+  while (name != NULL) {
+    if (visitor(name, context) != FILE_VISIT_GO_ON) {
       return FILE_VISIT_STOPPED;
     }
-    read_status = read_name(directory, &name);
+    name = read_name(directory, system_error_out);
   }
-  return (read_status == 0) ? FILE_VISIT_COMPLETE : FILE_VISIT_FAILED;
+  return (*system_error_out == 0) ? FILE_VISIT_COMPLETE : FILE_VISIT_FAILED;
 }
 
 /** {@inheritdoc} */
-enum file_visit_status file_visit_folder(const char *folder, file_visitor_function visitor, void *context) {
+enum file_visit_status file_visit_folder(const char *folder, file_visitor_function visitor, void *context, int *system_error_out) {
   if (folder == NULL || visitor == NULL) {
-    errno = EINVAL;
+    file_internal_give_error(EINVAL, system_error_out);
     return FILE_VISIT_FAILED;
   }
-  int earlier_error = errno;
   DIR *directory = opendir(folder);
   if (directory == NULL) {
+    file_internal_give_error(errno, system_error_out);
     return FILE_VISIT_FAILED;
   }
-  errno = earlier_error;
-  enum file_visit_status status = visit_names(directory, visitor, context);
-
-  // closedir() may change errno, and what the visit has left there is for the caller.
-  int last_error = errno;
+  int system_error = 0;
+  enum file_visit_status status = visit_names(directory, visitor, context, &system_error);
 
   // Nothing was written, so nothing is lost when the folder can't be closed.
   (void)closedir(directory);
-  errno = last_error;
+  file_internal_give_error(system_error, system_error_out);
   return status;
 }
 
@@ -123,9 +119,9 @@ struct name_search {
   /**
    * What the test gets with each name.
    *
-   * @var const void *context.
+   * @var void *context.
    */
-  const void *context;
+  void *context;
 
   /**
    * A copy of the name that was found. NULL before that, and when there was no memory for it.
@@ -143,35 +139,34 @@ struct name_search {
  * @param void *context
  *   The search.
  *
- * @return int
- *   0 when the name doesn't pass; otherwise 1.
+ * @return enum file_visit_step
+ *   FILE_VISIT_GO_ON when the name doesn't pass, otherwise FILE_VISIT_STOP.
  */
-static int keep_passing_name(const char *name, void *context) {
+static enum file_visit_step keep_passing_name(const char *name, void *context) {
   struct name_search *search = context;
-  if (search->test != NULL && search->test(name, search->context) == 0) {
-    return 0;
+  if (search->test != NULL && !search->test(name, search->context)) {
+    return FILE_VISIT_GO_ON;
   }
-  int earlier_error = errno;
-  search->name = file_internal_copy_text(name);
-  if (search->name != NULL) {
-    errno = earlier_error;
-  }
-  return 1;
+  search->name = str_copy_text(name);
+  return FILE_VISIT_STOP;
 }
 
 /** {@inheritdoc} */
-enum file_search_status file_find_name(const char *folder, file_name_test_function test, const void *context, char **name_out) {
+enum file_find_status file_find_name(const char *folder, file_name_test_function test, void *context, char **name_out, int *system_error_out) {
   if (name_out == NULL) {
-    errno = EINVAL;
+    file_internal_give_error(EINVAL, system_error_out);
     return FILE_SEARCH_FAILED;
   }
   struct name_search search = {.test = test, .context = context, .name = NULL};
-  enum file_visit_status status = file_visit_folder(folder, keep_passing_name, &search);
+  enum file_visit_status status = file_visit_folder(folder, keep_passing_name, &search, system_error_out);
   *name_out = search.name;
   if (status == FILE_VISIT_COMPLETE) {
     return FILE_NOT_FOUND;
   }
 
   // A visit that stopped without a name had no memory for it.
+  if (status == FILE_VISIT_STOPPED && search.name == NULL) {
+    file_internal_give_error(ENOMEM, system_error_out);
+  }
   return (search.name != NULL) ? FILE_FOUND : FILE_SEARCH_FAILED;
 }

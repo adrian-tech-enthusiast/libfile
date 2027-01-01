@@ -25,16 +25,17 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <unistd.h>
 #include <test.h>
-#include "../include/filehelper.h"
-#include "stream_cut_unit_tests.h"
+#include <test_files.h>
+#include "../include/file.h"
 #include "planned_calls.h"
-#include "test_files.h"
+#include "prepared_files.h"
+#include "stream_cut_unit_tests.h"
 
 /**
  * What the checks are about.
@@ -80,11 +81,18 @@ struct cut_case {
   enum system_call failing_call;
 
   /**
-   * What errno has to be, or 0 when the cut must succeed.
+   * The status that the call has to give.
    *
-   * @var int error.
+   * @var enum file_status status.
    */
-  int error;
+  enum file_status status;
+
+  /**
+   * The number that it has to give, or 0 when the cut must succeed.
+   *
+   * @var int system_error.
+   */
+  int system_error;
 
   /**
    * What the file must hold after it.
@@ -98,14 +106,14 @@ struct cut_case {
  * The cuts.
  */
 static const struct cut_case cut_cases[] = {
-  {"in the middle", "abcdefghij", 5, CALL_NONE, 0, "abcde"},
-  {"to nothing", "abcdefghij", 0, CALL_NONE, 0, ""},
-  {"at the present length", "hello", 5, CALL_NONE, 0, "hello"},
-  {"a length that is one too long", "abc", 4, CALL_NONE, EINVAL, "abc"},
-  {"a length that no file can have", "abcdefghij", SIZE_MAX, CALL_NONE, EINVAL, "abcdefghij"},
-  {"when the size can't be asked", "abcdefghij", 5, CALL_FSTAT, EIO, "abcdefghij"},
-  {"when the file can't be shortened", "abcdefghij", 5, CALL_FTRUNCATE, EIO, "abcdefghij"},
-  {"when the stream can't go to the new end, the file is short already", "abcdefghij", 5, CALL_FSEEK, EIO, "abcde"},
+  {"in the middle", "abcdefghij", 5, CALL_NONE, FILE_OK, 0, "abcde"},
+  {"to nothing", "abcdefghij", 0, CALL_NONE, FILE_OK, 0, ""},
+  {"at the present length", "hello", 5, CALL_NONE, FILE_OK, 0, "hello"},
+  {"a length that is one too long", "abc", 4, CALL_NONE, FILE_BAD_ARGUMENT, EINVAL, "abc"},
+  {"a length that no file can have", "abcdefghij", SIZE_MAX, CALL_NONE, FILE_BAD_ARGUMENT, EINVAL, "abcdefghij"},
+  {"when the size can't be asked", "abcdefghij", 5, CALL_FSTAT, FILE_WRITE_FAILED, EIO, "abcdefghij"},
+  {"when the file can't be shortened", "abcdefghij", 5, CALL_FTRUNCATE, FILE_WRITE_FAILED, EIO, "abcdefghij"},
+  {"when the stream can't go to the new end, the file is short already", "abcdefghij", 5, CALL_FSEEK, FILE_WRITE_FAILED, EIO, "abcde"},
 };
 
 /**
@@ -114,37 +122,38 @@ static const struct cut_case cut_cases[] = {
  * @param const struct cut_case *test
  *   The case.
  *
- * @return int
- *   1 when the call gives what it has to; otherwise 0.
+ * @return bool
+ *   True when the call gives what it has to.
  */
-static int is_cut_right(const struct cut_case *test) {
-  FILE *stream = file_update(CUT_FILE);
+static bool is_cut_right(const struct cut_case *test) {
+  FILE *stream = open_with(file_update, CUT_FILE);
   if (stream == NULL) {
-    return 0;
+    return false;
   }
   if (test->failing_call != CALL_NONE) {
     fail_call(test->failing_call, 1, EIO);
   }
-  errno = 0;
-  int status = file_cut(stream, test->length);
-  int is_right = (test->error == 0) ? (status == 0) : has_failed_with(status == 1, test->error);
-  return file_close(stream) == 0 && is_right != 0;
+  int system_error = NO_ANSWER;
+  enum file_status status = file_cut(stream, test->length, &system_error);
+  bool is_right = is_right_answer(status, test->status, system_error, test->system_error);
+  enum file_status close_status = file_close(stream, NULL);
+  return close_status == FILE_OK && is_right;
 }
 
 /**
  * Make every cut.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_cuts(void) {
-  int failure_count = 0;
+static size_t check_cuts(void) {
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(cut_cases) / sizeof(cut_cases[0]); i++) {
     const struct cut_case *test = &cut_cases[i];
     int prepare_status = file_prepare(CUT_FILE, test->text);
-    int is_right = is_cut_right(test);
-    int is_expected = file_holds(CUT_FILE, test->expected);
-    failure_count += unit_test_report(CUT, prepare_status == 0 && is_right != 0 && is_expected != 0, test->name);
+    bool is_right = is_cut_right(test);
+    bool is_expected = file_holds(CUT_FILE, test->expected);
+    failure_count += unit_test_report(CUT, test->name, prepare_status == 0 && is_right && is_expected);
   }
   return failure_count;
 }
@@ -224,7 +233,7 @@ static const struct used_stream_case used_stream_cases[] = {
  *   0 when all of it went well; otherwise 1.
  */
 static int cut_used_stream(const struct used_stream_case *test) {
-  FILE *stream = file_update(CUT_FILE);
+  FILE *stream = open_with(file_update, CUT_FILE);
   if (stream == NULL) {
     return 1;
   }
@@ -236,25 +245,26 @@ static int cut_used_stream(const struct used_stream_case *test) {
   if (test->waiting_text[0] != '\0') {
     (void)fputs(test->waiting_text, stream);
   }
-  int status = file_cut(stream, test->length);
+  enum file_status status = file_cut(stream, test->length, NULL);
   (void)fputs(test->next_text, stream);
-  return file_close(stream) + status;
+  enum file_status close_status = file_close(stream, NULL);
+  return (status == FILE_OK && close_status == FILE_OK) ? 0 : 1;
 }
 
 /**
  * Cut the file of every stream.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_used_streams(void) {
-  int failure_count = 0;
+static size_t check_used_streams(void) {
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(used_stream_cases) / sizeof(used_stream_cases[0]); i++) {
     const struct used_stream_case *test = &used_stream_cases[i];
     int prepare_status = file_prepare(CUT_FILE, test->text);
     int status = cut_used_stream(test);
-    int is_expected = file_holds(CUT_FILE, test->expected);
-    failure_count += unit_test_report(CUT, prepare_status + status == 0 && is_expected != 0, test->name);
+    bool is_expected = file_holds(CUT_FILE, test->expected);
+    failure_count += unit_test_report(CUT, test->name, prepare_status + status == 0 && is_expected);
   }
   return failure_count;
 }
@@ -266,23 +276,24 @@ static int check_used_streams(void) {
  *   The stream, or NULL when it could not be opened.
  * @param size_t length
  *   The length.
+ * @param enum file_status expected_status
+ *   The status that the call has to give.
  * @param int expected_error
- *   What errno has to be.
+ *   The number that it has to give.
  * @param int other_error
- *   What it can be on another system.
+ *   What the number can be on another system.
  *
- * @return int
- *   1 when the cut is refused; otherwise 0.
+ * @return bool
+ *   True when the cut is refused.
  */
-static int is_cut_refused(FILE *stream, size_t length, int expected_error, int other_error) {
+static bool is_cut_refused(FILE *stream, size_t length, enum file_status expected_status, int expected_error, int other_error) {
   if (stream == NULL) {
-    return 0;
+    return false;
   }
-  errno = 0;
-  int status = file_cut(stream, length);
-  int error = errno;
-  (void)file_close(stream);
-  return status == 1 && (error == expected_error || error == other_error);
+  int system_error = NO_ANSWER;
+  enum file_status status = file_cut(stream, length, &system_error);
+  (void)file_close(stream, NULL);
+  return status == expected_status && (system_error == expected_error || system_error == other_error);
 }
 
 /**
@@ -290,19 +301,21 @@ static int is_cut_refused(FILE *stream, size_t length, int expected_error, int o
  *
  * @param size_t length
  *   The length.
+ * @param enum file_status expected_status
+ *   The status that the call has to give.
  * @param int expected_error
- *   What errno has to be.
+ *   The number that it has to give.
  *
- * @return int
- *   1 when the cut is refused; otherwise 0.
+ * @return bool
+ *   True when the cut is refused.
  */
-static int is_pipe_refused(size_t length, int expected_error) {
+static bool is_pipe_refused(size_t length, enum file_status expected_status, int expected_error) {
   int ends[2];
   if (pipe(ends) != 0) {
-    return 0;
+    return false;
   }
   FILE *stream = fdopen(ends[1], "wb");
-  int is_refused = is_cut_refused(stream, length, expected_error, EINVAL);
+  bool is_refused = is_cut_refused(stream, length, expected_status, expected_error, EINVAL);
   (void)close(ends[0]);
   return is_refused;
 }
@@ -310,51 +323,51 @@ static int is_pipe_refused(size_t length, int expected_error) {
 /**
  * Cut the files of streams that can't do it.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_refused_streams(void) {
-  errno = 0;
-  int status = file_cut(NULL, 0);
-  int is_refused = has_failed_with(status == 1, EINVAL);
-  int failure_count = unit_test_report(CUT, is_refused, "without a stream");
+static size_t check_refused_streams(void) {
+  int system_error = NO_ANSWER;
+  enum file_status status = file_cut(NULL, 0, &system_error);
+  bool is_refused = is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
+  size_t failure_count = unit_test_report(CUT, "without a stream", is_refused);
   int prepare_status = file_prepare(CUT_FILE, "abcdef");
-  FILE *stream = file_open(CUT_FILE);
-  is_refused = is_cut_refused(stream, 2, EBADF, EINVAL);
-  int is_unchanged = file_holds(CUT_FILE, "abcdef");
-  failure_count += unit_test_report(CUT, prepare_status == 0 && is_refused != 0 && is_unchanged != 0, "a stream that only reads");
-  is_refused = is_pipe_refused(1, EINVAL);
-  failure_count += unit_test_report(CUT, is_refused, "a pipe, and a length above 0");
-  is_refused = is_pipe_refused(0, ESPIPE);
-  failure_count += unit_test_report(CUT, is_refused, "a pipe, and a length of 0");
+  FILE *stream = open_with(file_open, CUT_FILE);
+  is_refused = is_cut_refused(stream, 2, FILE_WRITE_FAILED, EBADF, EINVAL);
+  bool is_unchanged = file_holds(CUT_FILE, "abcdef");
+  failure_count += unit_test_report(CUT, "a stream that only reads", prepare_status == 0 && is_refused && is_unchanged);
+  is_refused = is_pipe_refused(1, FILE_BAD_ARGUMENT, EINVAL);
+  failure_count += unit_test_report(CUT, "a pipe, and a length above 0", is_refused);
+  is_refused = is_pipe_refused(0, FILE_WRITE_FAILED, ESPIPE);
+  failure_count += unit_test_report(CUT, "a pipe, and a length of 0", is_refused);
   char text[16] = "";
   stream = fmemopen(text, sizeof(text), "w+b");
-  is_refused = is_cut_refused(stream, 0, EBADF, EBADF);
-  return failure_count + unit_test_report(CUT, is_refused, "a stream without a file");
+  is_refused = is_cut_refused(stream, 0, FILE_WRITE_FAILED, EBADF, EBADF);
+  return failure_count + unit_test_report(CUT, "a stream without a file", is_refused);
 }
 
 /**
  * Cut on a disk that is full, while a text still waits in the stream.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_full_disk(void) {
+static size_t check_full_disk(void) {
   FILE *stream = unit_test_open_full_disk();
   if (stream == NULL) {
-    return unit_test_report(CUT, 1, "a check is skipped, because there is no full disk");
+    return unit_test_report(CUT, "a check is skipped, because there is no full disk", true);
   }
   (void)fputs("text", stream);
-  int is_refused = is_cut_refused(stream, 0, ENOSPC, ENOSPC);
-  return unit_test_report(CUT, is_refused, "when the waiting text can't be written");
+  bool is_refused = is_cut_refused(stream, 0, FILE_WRITE_FAILED, ENOSPC, ENOSPC);
+  return unit_test_report(CUT, "when the waiting text can't be written", is_refused);
 }
 
 /** {@inheritdoc} */
-int run_stream_cut_unit_tests(void) {
-  int failure_count = check_cuts();
+size_t run_stream_cut_unit_tests(void) {
+  size_t failure_count = check_cuts();
   failure_count += check_used_streams();
   failure_count += check_refused_streams();
   failure_count += check_full_disk();
   (void)remove(CUT_FILE);
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failure_count;
 }

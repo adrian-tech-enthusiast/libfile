@@ -18,6 +18,7 @@
  * @brief Lets each call for memory leave a wrong errno, in front of the counter of the program.
  */
 
+#include <stddef.h>
 #include <errno.h>
 #include <allocator.h>
 #include <allocator_counter.h>
@@ -83,7 +84,7 @@ static void release_and_spoil_errno(void *block, void *context) {
 /** {@inheritdoc} */
 int spoiled_errno_start(void) {
   struct allocator_counter *counter = allocator_counter_of_program();
-  if (allocator_counter_start(counter, NULL) != 0) {
+  if (allocator_counter_start(counter, NULL) != ALLOCATOR_OK) {
     return 1;
   }
 
@@ -96,5 +97,5 @@ int spoiled_errno_start(void) {
     .release = release_and_spoil_errno,
     .context = &counting_functions,
   };
-  return allocator_set(&spoiling_functions);
+  return (allocator_set(&spoiling_functions) == ALLOCATOR_OK) ? 0 : 1;
 }

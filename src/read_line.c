@@ -25,42 +25,46 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <allocator.h>
-#include "../include/filehelper.h"
-#include "buffer.h"
+#include <str_buffer.h>
+#include "../include/file_status_codes.h"
+#include "../include/file_stream.h"
+#include "answer.h"
 
 /**
- * The room for the first bytes of a line: enough for most lines of a text.
+ * The most bytes that are read before they go to the line: enough for most lines of a text.
  */
-#define FIRST_LINE_CAPACITY 128
+#define PIECE_SIZE 128
 
 /**
- * Add one byte to a line.
+ * Read bytes up to a line break, or until the room is full.
  *
- * @param struct file_buffer *line
- *   The line, which has room for one byte. It has room for the next one afterwards.
- * @param size_t max_length
- *   The largest number of bytes that it may have.
- * @param char byte
- *   The byte.
+ * @param FILE *stream
+ *   The stream, which this thread has locked.
+ * @param char *piece_out
+ *   Receives the bytes.
+ * @param size_t size
+ *   The room for them.
  *
- * @return int
- *   0 on success. 1 when the line is too long or the memory is missing, with the reason
- *   in errno.
+ * @return size_t
+ *   How many there are. Fewer than there is room for, without a line break at the end, are the last
+ *   ones of the file, or the reading has failed.
  */
-static int add_byte(struct file_buffer *line, size_t max_length, char byte) {
-  if (line->length == max_length) {
-    errno = EMSGSIZE;
-    return 1;
+static size_t read_piece(FILE *stream, char *piece_out, size_t size) {
+  size_t length = 0;
+  int character = '\0';
+  while (length < size && character != '\n') {
+    character = getc_unlocked(stream);
+    if (character == EOF) {
+      return length;
+    }
+    piece_out[length] = (char)character;
+    length++;
   }
-  line->bytes[line->length] = byte;
-  line->length++;
-  if (line->length < line->capacity) {
-    return 0;
-  }
-  return file_internal_buffer_make_room(line);
+  return length;
 }
 
 /**
@@ -70,29 +74,36 @@ static int add_byte(struct file_buffer *line, size_t max_length, char byte) {
  *   The stream, which this thread has locked.
  * @param size_t max_length
  *   The largest number of bytes that the line may have.
- * @param struct file_buffer *line
- *   An empty line, which receives the bytes.
+ * @param struct str_buffer *line
+ *   An empty buffer, which receives the bytes.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
  *
- * @return int
- *   0 on success, also when no byte is left. 1 with the reason in errno.
+ * @return enum file_status
+ *   FILE_OK on success, also when no byte is left, and when the buffer had no memory for a piece.
  */
-static int read_bytes(FILE *stream, size_t max_length, struct file_buffer *line) {
-  // A read that failed may have taken the first half of a line. Its reason is gone.
-  if (ferror(stream) != 0) {
-    errno = EIO;
-    return 1;
-  }
-  int character = getc_unlocked(stream);
-  while (character != EOF) {
-    if (add_byte(line, max_length, (char)character) != 0) {
-      return 1;
+static enum file_status read_bytes(FILE *stream, size_t max_length, struct str_buffer *line, int *system_error_out) {
+  size_t length = 0;
+  bool may_have_more = true;
+  while (may_have_more) {
+    // One byte more than the limit says that the line is too long.
+    char piece[PIECE_SIZE];
+    size_t bytes_to_limit = max_length - length;
+    size_t room = (bytes_to_limit < PIECE_SIZE) ? (bytes_to_limit + 1) : PIECE_SIZE;
+    size_t piece_length = read_piece(stream, piece, room);
+    if (ferror(stream) != 0) {
+      return file_internal_refuse(FILE_READ_FAILED, errno, system_error_out);
     }
-    if (character == '\n') {
-      return 0;
+    if (piece_length > bytes_to_limit) {
+      return file_internal_refuse(FILE_TOO_LARGE, EMSGSIZE, system_error_out);
     }
-    character = getc_unlocked(stream);
+    str_buffer_append_characters(line, piece, piece_length);
+    length += piece_length;
+
+    // A buffer without memory stops here. Its text is missing at the end, and that says so.
+    may_have_more = piece_length == room && piece[piece_length - 1] != '\n' && str_buffer_length(line) == length;
   }
-  return (ferror(stream) == 0) ? 0 : 1;
+  return FILE_OK;
 }
 
 /**
@@ -104,70 +115,45 @@ static int read_bytes(FILE *stream, size_t max_length, struct file_buffer *line)
  *   The stream.
  * @param size_t max_length
  *   The largest number of bytes that the line may have.
- * @param struct file_buffer *line
- *   An empty line, which receives the bytes.
+ * @param struct str_buffer *line
+ *   An empty buffer, which receives the bytes.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
  *
- * @return int
- *   What read_bytes() returns.
+ * @return enum file_status
+ *   What read_bytes() gives, and FILE_READ_FAILED when an earlier call on the stream had failed.
  */
-static int read_locked_bytes(FILE *stream, size_t max_length, struct file_buffer *line) {
+static enum file_status read_locked_bytes(FILE *stream, size_t max_length, struct str_buffer *line, int *system_error_out) {
   flockfile(stream);
-  int status = read_bytes(stream, max_length, line);
-  int reason = errno;
+  enum file_status status = FILE_OK;
+  if (ferror(stream) == 0) {
+    status = read_bytes(stream, max_length, line, system_error_out);
+  } else {
+    // A read that failed may have taken the first half of a line. Its reason is gone.
+    status = file_internal_refuse(FILE_READ_FAILED, EIO, system_error_out);
+  }
   funlockfile(stream);
-  errno = reason;
   return status;
 }
 
-/**
- * Read the next line into a new block.
- *
- * @param FILE *stream
- *   The stream.
- * @param size_t max_length
- *   The largest number of bytes that the line may have.
- * @param struct file_buffer *line
- *   Receives the line. The caller frees its block in every case.
- *
- * @return enum file_line_status
- *   What file_read_line() returns.
- */
-static enum file_line_status fill_new_block(FILE *stream, size_t max_length, struct file_buffer *line) {
-  int earlier_error = errno;
-  if (file_internal_buffer_start(line, FIRST_LINE_CAPACITY) != 0) {
-    return FILE_FAILURE;
-  }
-  if (read_locked_bytes(stream, max_length, line) != 0) {
-    return FILE_FAILURE;
-  }
-
-  // A line and the end are no failures. The block, or the first read, can have changed errno.
-  errno = earlier_error;
-  return (line->length == 0) ? FILE_END : FILE_LINE;
-}
-
 /** {@inheritdoc} */
-enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out) {
-  if (line_out == NULL || length_out == NULL) {
-    errno = EINVAL;
-    return FILE_FAILURE;
-  }
-
+enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out, int *system_error_out) {
   // The caller has freed the line before, and must not find it here again.
-  *line_out = NULL;
-  *length_out = 0;
-  if (stream == NULL) {
-    errno = EINVAL;
-    return FILE_FAILURE;
+  if (!file_internal_clear_bytes(line_out, length_out) || stream == NULL || max_length == 0) {
+    file_internal_give_error(EINVAL, system_error_out);
+    return FILE_LINE_FAILED;
   }
-  struct file_buffer line;
-  enum file_line_status status = fill_new_block(stream, max_length, &line);
-  if (status != FILE_LINE) {
-    allocator_free(line.bytes);
-    return status;
+  file_internal_give_error(0, system_error_out);
+  struct str_buffer *buffer = str_buffer_create(PIECE_SIZE);
+  enum file_status status = read_locked_bytes(stream, max_length, buffer, system_error_out);
+  status = file_internal_hand_over(status, &buffer, line_out, length_out, system_error_out);
+  if (status != FILE_OK) {
+    return (status == FILE_TOO_LARGE) ? FILE_LINE_TOO_LONG : FILE_LINE_FAILED;
   }
-  line.bytes[line.length] = '\0';
-  *line_out = line.bytes;
-  *length_out = line.length;
+  if (*length_out == 0) {
+    allocator_free(*line_out);
+    *line_out = NULL;
+    return FILE_END;
+  }
   return FILE_LINE;
 }

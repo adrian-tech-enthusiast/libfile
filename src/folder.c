@@ -25,11 +25,16 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
+#include <stdbool.h>
+#include <stddef.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <allocator.h>
-#include "../include/filehelper.h"
-#include "buffer.h"
+#include <str_copy.h>
+#include "../include/file_folder.h"
+#include "../include/file_place.h"
+#include "../include/file_status_codes.h"
+#include "answer.h"
 
 /**
  * Tell whether a path leads to a folder.
@@ -37,10 +42,10 @@
  * @param const char *path
  *   The path.
  *
- * @return int
- *   1 when it does, otherwise 0.
+ * @return bool
+ *   True when it does.
  */
-static int is_folder(const char *path) {
+static bool is_folder(const char *path) {
   struct stat information;
   return stat(path, &information) == 0 && S_ISDIR(information.st_mode);
 }
@@ -50,23 +55,24 @@ static int is_folder(const char *path) {
  *
  * @param const char *path
  *   The path of the folder.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
  *
- * @return int
- *   0 when the folder is there at the end, otherwise 1, with the errno of mkdir().
+ * @return enum file_status
+ *   FILE_OK when the folder is there at the end, otherwise the status for what mkdir() said.
  */
-static int create_one_folder(const char *path) {
+static enum file_status create_one_folder(const char *path, int *system_error_out) {
   // The program's umask takes away what new folders shouldn't allow.
   if (mkdir(path, S_IRWXU | S_IRWXG | S_IRWXO) == 0) {
-    return 0;
+    return FILE_OK;
   }
-  int reason = errno;
+  int system_error = errno;
 
   // It can be there already: from before, or from another program just now.
   if (is_folder(path)) {
-    return 0;
+    return FILE_OK;
   }
-  errno = reason;
-  return 1;
+  return file_internal_refuse_as_system(FILE_WRITE_FAILED, system_error, system_error_out);
 }
 
 /**
@@ -76,57 +82,58 @@ static int create_one_folder(const char *path) {
  *
  * @param char *path
  *   The path, which is the same again afterwards.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
  *
- * @return int
- *   0 when they are all there at the end, otherwise 1, with the reason in errno.
+ * @return enum file_status
+ *   FILE_OK when they are all there at the end.
  */
-static int create_folders_above(char *path) {
+static enum file_status create_folders_above(char *path, int *system_error_out) {
   // No name stands before a slash at the start, only the folder "/".
   size_t place = (path[0] == '/') ? 1 : 0;
   place += strcspn(&path[place], "/");
   while (path[place] != '\0') {
     path[place] = '\0';
-    int status = create_one_folder(path);
+    enum file_status status = create_one_folder(path, system_error_out);
     path[place] = '/';
-    if (status != 0) {
-      return 1;
+    if (status != FILE_OK) {
+      return status;
     }
     place++;
     place += strcspn(&path[place], "/");
   }
-  return 0;
+  return FILE_OK;
 }
 
 /** {@inheritdoc} */
-int file_create_folder(const char *path) {
+enum file_status file_create_folder(const char *path, int *system_error_out) {
   if (path == NULL) {
-    errno = EINVAL;
-    return 1;
+    return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
-  char *changeable_path = file_internal_copy_text(path);
+  char *changeable_path = str_copy_text(path);
   if (changeable_path == NULL) {
-    return 1;
+    return file_internal_refuse(FILE_NO_MEMORY, ENOMEM, system_error_out);
   }
-  int status = create_folders_above(changeable_path);
-  if (status == 0) {
-    status = create_one_folder(path);
-  }
+  file_internal_give_error(0, system_error_out);
+  enum file_status status = create_folders_above(changeable_path, system_error_out);
   allocator_free(changeable_path);
-  return status;
+  return (status == FILE_OK) ? create_one_folder(path, system_error_out) : status;
 }
 
 /** {@inheritdoc} */
-enum file_search_status file_exists(const char *path) {
+enum file_find_status file_find(const char *path, int *system_error_out) {
   if (path == NULL) {
-    errno = EINVAL;
+    file_internal_give_error(EINVAL, system_error_out);
     return FILE_SEARCH_FAILED;
   }
-  int earlier_error = errno;
+  file_internal_give_error(0, system_error_out);
   struct stat information;
-  int status = lstat(path, &information);
-  if (status != 0 && errno != ENOENT) {
-    return FILE_SEARCH_FAILED;
+  if (lstat(path, &information) == 0) {
+    return FILE_FOUND;
   }
-  errno = earlier_error;
-  return (status == 0) ? FILE_FOUND : FILE_NOT_FOUND;
+  if (errno == ENOENT) {
+    return FILE_NOT_FOUND;
+  }
+  file_internal_give_error(errno, system_error_out);
+  return FILE_SEARCH_FAILED;
 }

@@ -28,77 +28,91 @@
 #endif
 
 #include <errno.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "../include/file_status_codes.h"
+#include "answer.h"
 #include "descriptor.h"
 
 /**
  * Tell whether an error of flock() means that the file system has no locks.
  *
- * @param int error
+ * @param int system_error
  *   The error.
  *
- * @return int
- *   1 when it does, otherwise 0.
+ * @return bool
+ *   True when it does.
  */
-static int is_without_locks(int error) {
+static bool is_without_locks(int system_error) {
   // On some systems, the first two are the same number.
   static const int errors[] = {ENOTSUP, EOPNOTSUPP, ENOLCK};
   for (size_t i = 0; i < sizeof(errors) / sizeof(errors[0]); i++) {
-    if (error == errors[i]) {
-      return 1;
+    if (system_error == errors[i]) {
+      return true;
     }
   }
-  return 0;
+  return false;
 }
 
 /** {@inheritdoc} */
-int file_internal_descriptor_lock(int descriptor) {
+enum file_status file_internal_descriptor_lock(int descriptor, int *system_error_out) {
   // fcntl() has a lock too, and it is part of POSIX. But that one belongs to the whole
   // program: a second stream of the program isn't refused, and closing any stream of the
   // file drops the lock.
-  int status = flock(descriptor, LOCK_EX | LOCK_NB);
-  while (status != 0 && errno == EINTR) {
-    status = flock(descriptor, LOCK_EX | LOCK_NB);
+  int result = flock(descriptor, LOCK_EX | LOCK_NB);
+  while (result != 0 && errno == EINTR) {
+    result = flock(descriptor, LOCK_EX | LOCK_NB);
   }
-  if (status == 0) {
-    return 0;
+  if (result == 0) {
+    return FILE_OK;
+  }
+  if (errno == EWOULDBLOCK) {
+    return file_internal_refuse(FILE_IN_USE, EWOULDBLOCK, system_error_out);
   }
   if (is_without_locks(errno)) {
-    errno = ENOLCK;
+    return file_internal_refuse(FILE_NO_LOCKS, ENOLCK, system_error_out);
   }
-  return 1;
+  return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
 }
 
 /** {@inheritdoc} */
-enum file_place file_internal_descriptor_place(int descriptor, const char *path) {
+enum file_place_status file_internal_descriptor_place(int descriptor, const char *path, int *system_error_out) {
   struct stat file;
-  if (fstat(descriptor, &file) != 0) {
+  struct stat file_at_path;
+  if (fstat(descriptor, &file) != 0 || stat(path, &file_at_path) != 0) {
+    file_internal_give_error(errno, system_error_out);
     return FILE_PLACE_UNKNOWN;
   }
-  struct stat file_at_path;
-  if (stat(path, &file_at_path) != 0) {
-    return (errno == ENOENT) ? FILE_NOT_AT_PATH : FILE_PLACE_UNKNOWN;
-  }
+  file_internal_give_error(0, system_error_out);
 
   // One file has one number on its drive, whatever its names are.
-  int is_same_file = file.st_dev == file_at_path.st_dev && file.st_ino == file_at_path.st_ino;
-  return (is_same_file != 0) ? FILE_AT_PATH : FILE_NOT_AT_PATH;
+  bool is_same_file = file.st_dev == file_at_path.st_dev && file.st_ino == file_at_path.st_ino;
+  return is_same_file ? FILE_SAME_PLACE : FILE_OTHER_PLACE;
 }
 
 /** {@inheritdoc} */
-void file_internal_descriptor_close_quietly(int descriptor) {
-  int reason = errno;
+enum file_status file_internal_descriptor_confirm(int descriptor, const char *path, int *system_error_out) {
+  int system_error = 0;
+  enum file_place_status place = file_internal_descriptor_place(descriptor, path, &system_error);
+  if (place == FILE_PLACE_UNKNOWN) {
+    return file_internal_refuse_as_system(FILE_WRITE_FAILED, system_error, system_error_out);
+  }
+
+  // The system has refused nothing, so there is no number for another file.
+  file_internal_give_error(0, system_error_out);
+  return (place == FILE_SAME_PLACE) ? FILE_OK : FILE_REPLACED;
+}
+
+/** {@inheritdoc} */
+void file_internal_descriptor_close(int descriptor) {
   (void)close(descriptor); // Nothing was left to write, so nothing can be lost.
-  errno = reason;
 }
 
 /** {@inheritdoc} */
 void file_internal_descriptor_unlock_and_close(int descriptor) {
-  int reason = errno;
   (void)flock(descriptor, LOCK_UN); // Without a lock, there is nothing to undo.
-  errno = reason;
-  file_internal_descriptor_close_quietly(descriptor);
+  file_internal_descriptor_close(descriptor);
 }

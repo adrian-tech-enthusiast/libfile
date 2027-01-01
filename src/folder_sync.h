@@ -22,6 +22,8 @@
 #ifndef FOLDER_SYNC_H
 #define FOLDER_SYNC_H
 
+#include "../include/file_status_codes.h"
+
 /**
  * Open the folder that a file is in.
  *
@@ -42,11 +44,13 @@ int file_internal_folder_open(char *path);
  *
  * @param int descriptor
  *   The descriptor of the folder.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
  *
- * @return int
- *   0 when they are, and when the file system can't wait for a folder. 1 with the reason in
- *   errno.
+ * @return enum file_status
+ *   FILE_OK when they are, and when the file system can't wait for a folder. Otherwise
+ *   FILE_NAME_NOT_SYNCED.
  */
-int file_internal_folder_sync(int descriptor);
+enum file_status file_internal_folder_sync(int descriptor, int *system_error_out);
 
 #endif // FOLDER_SYNC_H

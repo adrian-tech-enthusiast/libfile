@@ -14,16 +14,21 @@
 */
 
 /**
- * @file task_function.h
- * @brief The type of a function that a test hands on, such as a check in a list.
+ * @file stream_place_unit_tests.h
+ * @brief The tests of file_compare_place().
  */
 
-#ifndef TASK_FUNCTION_H
-#define TASK_FUNCTION_H
+#ifndef STREAM_PLACE_UNIT_TESTS_H
+#define STREAM_PLACE_UNIT_TESTS_H
+
+#include <stddef.h>
 
 /**
- * Something to do that needs no value. Whoever takes one says what its result means.
+ * Run the tests of file_compare_place().
+ *
+ * @return size_t
+ *   The number of failed checks.
  */
-typedef int (*task_function)(void);
+size_t run_stream_place_unit_tests(void);
 
-#endif // TASK_FUNCTION_H
+#endif // STREAM_PLACE_UNIT_TESTS_H

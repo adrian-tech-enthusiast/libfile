@@ -18,12 +18,13 @@
  * @brief Read one stream with several threads, to show that every line comes whole.
  */
 
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <allocator.h>
-#include <test.h>
-#include "../include/filehelper.h"
+#include <test_threads.h>
+#include "../include/file.h"
 
 /**
  * The file that the threads read together.
@@ -73,12 +74,12 @@ struct reading {
  * @param size_t length
  *   The number of its bytes.
  *
- * @return int
- *   1 when it has the right length and only one letter, otherwise 0.
+ * @return bool
+ *   True when it has the right length and only one letter.
  */
-static int is_whole(const char *line, size_t length) {
+static bool is_whole(const char *line, size_t length) {
   if (length != LETTER_COUNT + 1 || line[LETTER_COUNT] != '\n') {
-    return 0;
+    return false;
   }
   const char letter[] = {line[0], '\0'};
   return strspn(line, letter) == LETTER_COUNT;
@@ -90,14 +91,14 @@ static int is_whole(const char *line, size_t length) {
  * @param void *argument
  *   The struct reading of this thread.
  *
- * @return int
- *   0.
+ * @return size_t
+ *   0, because this program counts the lines and not the failures.
  */
-static int read_lines(void *argument) {
+static size_t read_lines(void *argument) {
   struct reading *reading = argument;
   char *line = NULL;
   size_t length = 0;
-  while (file_read_line(reading->stream, LETTER_COUNT + 1, &line, &length) == FILE_LINE) {
+  while (file_read_line(reading->stream, LETTER_COUNT + 1, &line, &length, NULL) == FILE_LINE) {
     if (is_whole(line, length)) {
       reading->whole_count++;
     } else {
@@ -115,8 +116,8 @@ static int read_lines(void *argument) {
  *   0 on success, otherwise 1.
  */
 static int write_lines(void) {
-  FILE *stream = file_overwrite(THREAD_FILE);
-  if (stream == NULL) {
+  FILE *stream = NULL;
+  if (file_overwrite(THREAD_FILE, &stream, NULL) != FILE_OK) {
     return 1;
   }
   char line[LETTER_COUNT + 2];
@@ -128,7 +129,7 @@ static int write_lines(void) {
   }
 
   // A write that failed shows here.
-  return file_close(stream);
+  return (file_close(stream, NULL) == FILE_OK) ? 0 : 1;
 }
 
 /**
@@ -168,12 +169,12 @@ int main(void) {
   if (write_lines() != 0) {
     return EXIT_FAILURE;
   }
-  FILE *stream = file_open(THREAD_FILE);
-  if (stream == NULL) {
+  FILE *stream = NULL;
+  if (file_open(THREAD_FILE, &stream, NULL) != FILE_OK) {
     return EXIT_FAILURE;
   }
   struct reading sum = read_together(stream);
-  int close_status = file_close(stream);
+  int close_status = (file_close(stream, NULL) != FILE_OK);
   (void)remove(THREAD_FILE);
   printf("%d whole lines and %d torn ones, close %d\n", sum.whole_count, sum.torn_count, close_status);
   return EXIT_SUCCESS;

@@ -19,15 +19,16 @@
  */
 
 #include <errno.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <allocator.h>
 #include <allocator_counter.h>
-#include "../include/filehelper.h"
-#include "task_function.h"
-#include "test_files.h"
+#include <allocator_counter_failures.h>
+#include "../include/file.h"
+#include "prepared_files.h"
 
 /**
  * A file that no call finishes.
@@ -42,6 +43,11 @@
 #define LONG_FILE "build/refusals_long.txt"
 
 /**
+ * A call that the library has to refuse. It gets the place for the number of the reason.
+ */
+typedef bool (*refused_function)(int *system_error_out);
+
+/**
  * One call that the library must refuse.
  */
 struct refused_call {
@@ -54,14 +60,14 @@ struct refused_call {
   const char *name;
 
   /**
-   * Makes the call. 1 when it was refused, otherwise 0.
+   * Makes the call, and writes its number. True when it was refused.
    *
-   * @var task_function run.
+   * @var refused_function run.
    */
-  task_function run;
+  refused_function run;
 
   /**
-   * What errno must say after it.
+   * The number that it has to give.
    *
    * @var int expected_error.
    */
@@ -76,204 +82,311 @@ struct refused_call {
 };
 
 /**
- * Tell whether a function gave no text, and free one that it gave.
+ * Look at a call that has to refuse, and free what it gave otherwise.
  *
+ * @param enum file_status status
+ *   What it gave.
  * @param char *text
- *   The text, or NULL.
+ *   The text that came with it, or NULL.
  *
- * @return int
- *   1 for NULL, with errno as it was, otherwise 0.
+ * @return bool
+ *   True when it refused, and gave no text.
  */
-static int is_refused(char *text) {
-  if (text == NULL) {
-    return 1;
-  }
+static bool is_refused(enum file_status status, char *text) {
+  bool is_missing = (text == NULL);
   allocator_free(text);
-  return 0;
+  return status != FILE_OK && is_missing;
 }
 
 /**
  * Read a file that is not there.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int read_missing_file(void) {
+static bool read_missing_file(int *system_error_out) {
+  char *contents = NULL;
   size_t length = 0;
-  char *contents = file_read(MISSING_FILE, &length);
-  return is_refused(contents);
+  enum file_status status = file_read(MISSING_FILE, FILE_NO_LIMIT, &contents, &length, system_error_out);
+  return is_refused(status, contents);
 }
 
 /**
  * Read a folder.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int read_folder(void) {
+static bool read_folder(int *system_error_out) {
+  char *contents = NULL;
   size_t length = 0;
-  char *contents = file_read(".", &length);
-  return is_refused(contents);
+  enum file_status status = file_read(".", FILE_NO_LIMIT, &contents, &length, system_error_out);
+  return is_refused(status, contents);
 }
 
 /**
  * Read without a path.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int read_without_path(void) {
+static bool read_without_path(int *system_error_out) {
+  char *contents = NULL;
   size_t length = 0;
-  char *contents = file_read(NULL, &length);
-  return is_refused(contents);
+  enum file_status status = file_read(NULL, FILE_NO_LIMIT, &contents, &length, system_error_out);
+  return is_refused(status, contents);
 }
 
 /**
  * Read without a place for the length.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int read_without_length(void) {
-  char *contents = file_read(PRESENT_FILE, NULL);
-  return is_refused(contents);
+static bool read_without_length(int *system_error_out) {
+  char *contents = NULL;
+  enum file_status status = file_read(PRESENT_FILE, FILE_NO_LIMIT, &contents, NULL, system_error_out);
+  return is_refused(status, contents);
 }
 
 /**
  * Read a file as a text, without a path.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int get_without_path(void) {
-  char *contents = file_get_contents(NULL);
-  return is_refused(contents);
+static bool get_without_path(int *system_error_out) {
+  char *text = NULL;
+  enum file_status status = file_get_contents(NULL, FILE_NO_LIMIT, &text, system_error_out);
+  return is_refused(status, text);
 }
 
 /**
  * Read a text that is longer than the limit.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int read_too_long_text(void) {
-  char *text = file_read_text(PRESENT_FILE, 1);
-  return is_refused(text);
+static bool get_too_long_text(int *system_error_out) {
+  char *text = NULL;
+  enum file_status status = file_get_contents(PRESENT_FILE, 1, &text, system_error_out);
+  return is_refused(status, text);
+}
+
+/**
+ * Read a text with a limit of 0.
+ *
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
+ */
+static bool get_with_no_room(int *system_error_out) {
+  char *text = NULL;
+  enum file_status status = file_get_contents(PRESENT_FILE, 0, &text, system_error_out);
+  return is_refused(status, text);
 }
 
 /**
  * Write without a path.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int put_without_path(void) {
-  return file_put_contents(NULL, "text") == 1;
+static bool put_without_path(int *system_error_out) {
+  return file_put_contents(NULL, "text", FILE_NOT_SYNCED, system_error_out) != FILE_OK;
 }
 
 /**
  * Write without a text.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
- */
-static int put_without_text(void) {
-  return file_put_contents(MISSING_FILE, NULL) == 1;
-}
-
-/**
- * Replace a file without a text.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @return bool
+ *   True when it was refused.
  */
-static int replace_without_text(void) {
-  return file_replace_contents("build/refusals_replace.txt", NULL, FILE_SYNCED);
+static bool put_without_text(int *system_error_out) {
+  return file_put_contents(MISSING_FILE, NULL, FILE_NOT_SYNCED, system_error_out) != FILE_OK;
 }
 
 /**
  * Write into a folder that is not there.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int put_into_missing_folder(void) {
-  return file_put_contents("./tests/missing-folder/file.txt", "text") == 1;
+static bool put_into_missing_folder(int *system_error_out) {
+  return file_put_contents("./tests/missing-folder/file.txt", "text", FILE_NOT_SYNCED, system_error_out) != FILE_OK;
 }
 
 /**
- * Write a short text to a full device. Only closing the file shows it.
+ * Write a text to a device, which can't get a new file in its place.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int put_short_text_on_full_device(void) {
-  return file_put_contents(FULL_DEVICE, "text") == 1;
+static bool put_on_device(int *system_error_out) {
+  return file_put_contents(FULL_DEVICE, "text", FILE_NOT_SYNCED, system_error_out) != FILE_OK;
 }
 
 /**
- * Write a long text to a full device. Writing it shows it already.
+ * Write nothing, and say that it failed.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param FILE *stream
+ *   The stream.
+ * @param void *context
+ *   Nothing.
+ *
+ * @return enum file_status
+ *   FILE_READ_FAILED.
  */
-static int put_long_text_on_full_device(void) {
-  static char text[LARGE_LENGTH + 1];
-  memset(text, 'x', LARGE_LENGTH);
-  return file_put_contents(FULL_DEVICE, text) == 1;
+static enum file_status give_up(FILE *stream, void *context) {
+  (void)stream;
+  (void)context;
+  return FILE_READ_FAILED;
 }
 
 /**
- * Join a path without its folder.
+ * Write a file with a function that fails.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int join_without_folder(void) {
+static bool write_with_failing_writer(int *system_error_out) {
+  return file_write_safely(MISSING_FILE, give_up, FILE_NOT_SYNCED, NULL, system_error_out) == FILE_CALLBACK_FAILED;
+}
+
+/**
+ * Write a file without a function.
+ *
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
+ */
+static bool write_without_writer(int *system_error_out) {
+  return file_write_safely(MISSING_FILE, NULL, FILE_NOT_SYNCED, NULL, system_error_out) == FILE_BAD_ARGUMENT;
+}
+
+/**
+ * Put a name behind no folder.
+ *
+ * @param int *system_error_out
+ *   Receives 0: the call gives no number.
+ *
+ * @return bool
+ *   True when it was refused.
+ */
+static bool join_without_folder(int *system_error_out) {
+  *system_error_out = 0;
   char *path = file_join_path(NULL, "table.csv");
-  return is_refused(path);
+  return is_refused(FILE_BAD_ARGUMENT, path);
 }
 
 /**
- * Join a path without its name.
+ * Put no name behind a folder.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives 0: the call gives no number.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int join_without_name(void) {
+static bool join_without_name(int *system_error_out) {
+  *system_error_out = 0;
   char *path = file_join_path("results", NULL);
-  return is_refused(path);
+  return is_refused(FILE_BAD_ARGUMENT, path);
 }
 
 /**
  * Find a file that no other one names.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives 0: the call gives no number.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int resolve_without_base_file(void) {
+static bool resolve_without_base_file(int *system_error_out) {
+  *system_error_out = 0;
   char *path = file_resolve_path(NULL, "names.txt");
-  return is_refused(path);
+  return is_refused(FILE_BAD_ARGUMENT, path);
 }
 
 /**
- * Find a file without its path.
+ * Find no file beside another one.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives 0: the call gives no number.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int resolve_without_path(void) {
+static bool resolve_without_path(int *system_error_out) {
+  *system_error_out = 0;
   char *path = file_resolve_path("settings/main.ini", NULL);
-  return is_refused(path);
+  return is_refused(FILE_BAD_ARGUMENT, path);
 }
 
 /**
- * Take the name of a file without its path.
+ * Put a name behind a folder. The memory for it is missing.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives 0: the call gives no number.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int name_without_path(void) {
+static bool join_present_file(int *system_error_out) {
+  *system_error_out = 0;
+  char *path = file_join_path("results", "table.csv");
+  return is_refused(FILE_NO_MEMORY, path);
+}
+
+/**
+ * Find the name in no path.
+ *
+ * @param int *system_error_out
+ *   Receives 0: the call gives no number.
+ *
+ * @return bool
+ *   True when it was refused.
+ */
+static bool name_without_path(int *system_error_out) {
+  *system_error_out = 0;
   const char *base_name = file_base_name(NULL);
   return base_name == NULL;
 }
@@ -281,21 +394,27 @@ static int name_without_path(void) {
 /**
  * Create a folder where a file is.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int create_folder_on_file(void) {
-  return file_create_folder(PRESENT_FILE);
+static bool create_folder_on_file(int *system_error_out) {
+  return file_create_folder(PRESENT_FILE, system_error_out) != FILE_OK;
 }
 
 /**
  * Create a folder without a path.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int create_folder_without_path(void) {
-  return file_create_folder(NULL);
+static bool create_folder_without_path(int *system_error_out) {
+  return file_create_folder(NULL, system_error_out) != FILE_OK;
 }
 
 /**
@@ -306,231 +425,279 @@ static int create_folder_without_path(void) {
  * @param void *context
  *   Not used.
  *
- * @return int
- *   0.
+ * @return enum file_visit_step
+ *   Always FILE_VISIT_GO_ON.
  */
-static int ignore_name(const char *name, void *context) {
+static enum file_visit_step ignore_name(const char *name, void *context) {
   (void)name; // Only the visit counts.
   (void)context; // It needs nothing.
-  return 0;
+  return FILE_VISIT_GO_ON;
 }
 
 /**
  * Visit a file as a folder.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int visit_file(void) {
-  return file_visit_folder(PRESENT_FILE, ignore_name, NULL) == FILE_VISIT_FAILED;
+static bool visit_file(int *system_error_out) {
+  return file_visit_folder(PRESENT_FILE, ignore_name, NULL, system_error_out) == FILE_VISIT_FAILED;
 }
 
 /**
  * Visit a folder without a path.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int visit_without_path(void) {
-  return file_visit_folder(NULL, ignore_name, NULL) == FILE_VISIT_FAILED;
+static bool visit_without_path(int *system_error_out) {
+  return file_visit_folder(NULL, ignore_name, NULL, system_error_out) == FILE_VISIT_FAILED;
 }
 
 /**
  * Visit a folder without a visitor.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int visit_without_visitor(void) {
-  return file_visit_folder(".", NULL, NULL) == FILE_VISIT_FAILED;
+static bool visit_without_visitor(int *system_error_out) {
+  return file_visit_folder(".", NULL, NULL, system_error_out) == FILE_VISIT_FAILED;
 }
 
 /**
  * Find a name in a folder that isn't there.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int find_in_missing_folder(void) {
+static bool find_in_missing_folder(int *system_error_out) {
   char *name = NULL;
-  return file_find_name("missing", NULL, NULL, &name) == FILE_SEARCH_FAILED;
+  return file_find_name("missing", NULL, NULL, &name, system_error_out) == FILE_SEARCH_FAILED;
 }
 
 /**
  * Find a name without a place for it.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int find_without_place(void) {
-  return file_find_name(".", NULL, NULL, NULL) == FILE_SEARCH_FAILED;
+static bool find_without_place(int *system_error_out) {
+  return file_find_name(".", NULL, NULL, NULL, system_error_out) == FILE_SEARCH_FAILED;
 }
 
 /**
  * Ask whether something is below a file.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int ask_below_file(void) {
-  return file_exists(PRESENT_FILE "/below") == FILE_SEARCH_FAILED;
+static bool ask_below_file(int *system_error_out) {
+  return file_find(PRESENT_FILE "/below", system_error_out) == FILE_SEARCH_FAILED;
 }
 
 /**
  * Ask whether something has no path.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int ask_without_path(void) {
-  return file_exists(NULL) == FILE_SEARCH_FAILED;
+static bool ask_without_path(int *system_error_out) {
+  return file_find(NULL, system_error_out) == FILE_SEARCH_FAILED;
 }
 
 /**
- * Ask for the text of an error without a place for it. The error stays as it is.
+ * Look at a call that has to open no file, and close what it gave otherwise.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
- */
-static int describe_without_place(void) {
-  errno = ENOENT;
-  return file_error_text(MISSING_FILE, NULL, LARGE_LENGTH);
-}
-
-/**
- * Tell whether a function gave no stream, and close one that it gave.
- *
+ * @param enum file_status status
+ *   What it gave.
  * @param FILE *stream
- *   The stream, or NULL.
+ *   The stream that came with it, or NULL.
  *
- * @return int
- *   1 for NULL, with errno as it was, otherwise 0.
+ * @return bool
+ *   True when it refused, and gave no stream.
  */
-static int is_not_opened(FILE *stream) {
-  if (stream == NULL) {
-    return 1;
+static bool is_not_opened(enum file_status status, FILE *stream) {
+  if (stream != NULL) {
+    (void)fclose(stream);
+    return false;
   }
-  (void)fclose(stream);
-  return 0;
+  return status != FILE_OK;
 }
 
 /**
  * Open a file that is not there.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int open_missing_file(void) {
-  FILE *stream = file_open(MISSING_FILE);
-  return is_not_opened(stream);
+static bool open_missing_file(int *system_error_out) {
+  FILE *stream = NULL;
+  enum file_status status = file_open(MISSING_FILE, &stream, system_error_out);
+  return is_not_opened(status, stream);
 }
 
 /**
  * Open a file without a path.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int open_without_path(void) {
-  FILE *stream = file_open(NULL);
-  return is_not_opened(stream);
+static bool open_without_path(int *system_error_out) {
+  FILE *stream = NULL;
+  enum file_status status = file_open(NULL, &stream, system_error_out);
+  return is_not_opened(status, stream);
 }
 
 /**
  * Create a file that is there.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int create_present_file(void) {
-  FILE *stream = file_create(PRESENT_FILE);
-  return is_not_opened(stream);
+static bool create_present_file(int *system_error_out) {
+  FILE *stream = NULL;
+  enum file_status status = file_create(PRESENT_FILE, &stream, system_error_out);
+  return is_not_opened(status, stream);
 }
 
 /**
  * Write a folder anew.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int overwrite_folder(void) {
-  FILE *stream = file_overwrite("./tests");
-  return is_not_opened(stream);
+static bool overwrite_folder(int *system_error_out) {
+  FILE *stream = NULL;
+  enum file_status status = file_overwrite("./tests", &stream, system_error_out);
+  return is_not_opened(status, stream);
 }
 
 /**
  * Change a file that is not there.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int update_missing_file(void) {
-  FILE *stream = file_update(MISSING_FILE);
-  return is_not_opened(stream);
+static bool update_missing_file(int *system_error_out) {
+  FILE *stream = NULL;
+  enum file_status status = file_update(MISSING_FILE, &stream, system_error_out);
+  return is_not_opened(status, stream);
 }
 
 /**
  * Add lines to a device.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int extend_device(void) {
-  FILE *stream = file_extend(FULL_DEVICE);
-  return is_not_opened(stream);
+static bool extend_device(int *system_error_out) {
+  FILE *stream = NULL;
+  enum file_status status = file_extend(FULL_DEVICE, &stream, system_error_out);
+  return is_not_opened(status, stream);
 }
 
 /**
  * Lock a file that another stream has locked.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int lock_file_in_use(void) {
-  FILE *first = file_open(PRESENT_FILE);
-  FILE *second = file_open(PRESENT_FILE);
-  int first_status = file_lock(first);
-  int second_status = file_lock(second);
-  int error = errno;
-  (void)file_close(first);
-  (void)file_close(second);
-  errno = error;
-  return first_status == 0 && second_status == 1;
+static bool lock_file_in_use(int *system_error_out) {
+  FILE *first = NULL;
+  FILE *second = NULL;
+  enum file_status first_status = file_update_locked(PRESENT_FILE, &first, NULL);
+  enum file_status second_status = file_update_locked(PRESENT_FILE, &second, system_error_out);
+  (void)file_close(first, NULL); // Nothing went through it.
+  return first_status == FILE_OK && second_status == FILE_IN_USE && is_not_opened(second_status, second);
 }
 
 /**
- * Lock no stream.
+ * Lock a device.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int lock_without_stream(void) {
-  return file_lock(NULL);
+static bool lock_device(int *system_error_out) {
+  FILE *stream = NULL;
+  enum file_status status = file_update_locked(FULL_DEVICE, &stream, system_error_out);
+  return is_not_opened(status, stream);
 }
 
 /**
  * Close no stream.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int close_without_stream(void) {
-  return file_close(NULL);
+static bool close_without_stream(int *system_error_out) {
+  return file_close(NULL, system_error_out) != FILE_OK;
 }
 
 /**
  * Close a stream after a read that failed.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int close_after_failed_read(void) {
-  FILE *stream = file_open(".");
-  if (stream == NULL) {
-    return 0;
+static bool close_after_failed_read(int *system_error_out) {
+  FILE *stream = NULL;
+  enum file_status open_status = file_open(".", &stream, NULL);
+  if (open_status != FILE_OK) {
+    return false;
   }
   (void)fgetc(stream);
-  return file_close(stream);
+  return file_close(stream, system_error_out) != FILE_OK;
 }
 
 /**
@@ -540,268 +707,309 @@ static int close_after_failed_read(void) {
  *   The path of the file.
  * @param size_t max_length
  *   The limit of the line.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
  *
- * @return int
- *   1 when it is refused, with its errno, otherwise 0.
+ * @return bool
+ *   True when it is refused.
  */
-static int is_line_refused(const char *path, size_t max_length) {
-  FILE *stream = file_open(path);
-  if (stream == NULL) {
-    return 0;
+static bool is_line_refused(const char *path, size_t max_length, int *system_error_out) {
+  FILE *stream = NULL;
+  enum file_status open_status = file_open(path, &stream, NULL);
+  if (open_status != FILE_OK) {
+    return false;
   }
   char *line = NULL;
   size_t length = 0;
-  enum file_line_status status = file_read_line(stream, max_length, &line, &length);
-  int error = errno;
+  enum file_line_status status = file_read_line(stream, max_length, &line, &length, system_error_out);
   allocator_free(line);
   (void)fclose(stream);
-  errno = error;
-  return status == FILE_FAILURE;
+  return status == FILE_LINE_FAILED || status == FILE_LINE_TOO_LONG;
 }
 
 /**
  * Read a line that is longer than allowed.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int read_too_long_line(void) {
-  return is_line_refused(PRESENT_FILE, 1);
+static bool read_too_long_line(int *system_error_out) {
+  return is_line_refused(PRESENT_FILE, 1, system_error_out);
 }
 
 /**
  * Read a line of a folder.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int read_line_of_folder(void) {
-  return is_line_refused(".", LARGE_LENGTH);
+static bool read_line_of_folder(int *system_error_out) {
+  return is_line_refused(".", LARGE_LENGTH, system_error_out);
 }
 
 /**
  * Read a line without a stream.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int read_line_without_stream(void) {
+static bool read_line_without_stream(int *system_error_out) {
   char *line = NULL;
   size_t length = 0;
-  return file_read_line(NULL, LARGE_LENGTH, &line, &length) == FILE_FAILURE;
+  return file_read_line(NULL, LARGE_LENGTH, &line, &length, system_error_out) == FILE_LINE_FAILED;
 }
 
 /**
  * Delete a file that is not there.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int delete_missing_file(void) {
-  return file_delete(MISSING_FILE);
+static bool delete_missing_file(int *system_error_out) {
+  return file_delete(MISSING_FILE, system_error_out) != FILE_OK;
 }
 
 /**
  * Delete a file without a path.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int delete_without_path(void) {
-  return file_delete(NULL);
+static bool delete_without_path(int *system_error_out) {
+  return file_delete(NULL, system_error_out) != FILE_OK;
 }
 
 /**
  * Close a file on a full device, after a short text.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int close_full_device(void) {
-  FILE *stream = file_overwrite(FULL_DEVICE);
-  if (stream == NULL) {
-    return 0;
+static bool close_full_device(int *system_error_out) {
+  FILE *stream = NULL;
+  enum file_status open_status = file_overwrite(FULL_DEVICE, &stream, NULL);
+  if (open_status != FILE_OK) {
+    return false;
   }
   (void)fputs("text", stream);
-  return file_close(stream);
+  return file_close(stream, system_error_out) != FILE_OK;
 }
 
 /**
  * Read a file that is there.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int read_present_file(void) {
+static bool read_present_file(int *system_error_out) {
+  char *contents = NULL;
   size_t length = 0;
-  char *contents = file_read(PRESENT_FILE, &length);
-  return is_refused(contents);
+  enum file_status status = file_read(PRESENT_FILE, FILE_NO_LIMIT, &contents, &length, system_error_out);
+  return is_refused(status, contents);
 }
 
 /**
  * Read a long file, for which the block has to grow.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int read_long_file(void) {
+static bool read_long_file(int *system_error_out) {
+  char *contents = NULL;
   size_t length = 0;
-  char *contents = file_read(LONG_FILE, &length);
-  return is_refused(contents);
+  enum file_status status = file_read(LONG_FILE, FILE_NO_LIMIT, &contents, &length, system_error_out);
+  return is_refused(status, contents);
 }
 
 /**
  * Read the first line of a file that is there.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int read_first_line(void) {
-  return is_line_refused(PRESENT_FILE, LARGE_LENGTH);
+static bool read_first_line(int *system_error_out) {
+  return is_line_refused(PRESENT_FILE, LARGE_LENGTH, system_error_out);
 }
 
 /**
  * Read a long line, for which the block has to grow.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
- */
-static int read_long_line(void) {
-  return is_line_refused(LONG_FILE, LARGE_LENGTH);
-}
-
-/**
- * Join a folder and a name.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @return bool
+ *   True when it was refused.
  */
-static int join_present_file(void) {
-  char *path = file_join_path("results", "table.csv");
-  return is_refused(path);
+static bool read_long_line(int *system_error_out) {
+  return is_line_refused(LONG_FILE, LARGE_LENGTH, system_error_out);
 }
 
 /**
  * Create a folder that is there.
  *
- * @return int
- *   1 when it is refused, otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int create_present_folder(void) {
-  return file_create_folder("./tests");
+static bool create_present_folder(int *system_error_out) {
+  return file_create_folder("./tests", system_error_out) != FILE_OK;
 }
 
 /**
- * Start a draft that has to be refused.
+ * Start a draft that has to be refused, and give it up otherwise.
  *
  * @param const char *path
  *   The path.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
  *
- * @return int
- *   1 when it is refused; otherwise 0.
+ * @return bool
+ *   True when it was refused, and there is no draft.
  */
-static int is_draft_refused(const char *path) {
-  struct file_draft *draft = file_draft_start(path);
-  if (draft == NULL) {
-    return 1;
-  }
-  (void)file_draft_abandon(draft);
-  return 0;
+static bool is_draft_refused(const char *path, int *system_error_out) {
+  struct file_draft *draft = NULL;
+  enum file_status status = file_draft_start(path, &draft, system_error_out);
+  bool is_missing = (draft == NULL);
+  (void)file_draft_abandon(&draft, NULL); // The answer above says all.
+  return status != FILE_OK && is_missing;
 }
 
 /**
  * Start a draft without memory.
  *
- * @return int
- *   1 when it is refused; otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int start_without_memory(void) {
-  return is_draft_refused(DRAFT_FILE);
+static bool start_without_memory(int *system_error_out) {
+  return is_draft_refused(DRAFT_FILE, system_error_out);
 }
 
 /**
  * Start a draft without a path.
  *
- * @return int
- *   1 when it is refused; otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int start_without_path(void) {
-  return is_draft_refused(NULL);
+static bool start_without_path(int *system_error_out) {
+  return is_draft_refused(NULL, system_error_out);
 }
 
 /**
  * Start a second draft of one path.
  *
- * @return int
- *   1 when it is refused; otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int start_twice(void) {
-  struct file_draft *first = file_draft_start(DRAFT_FILE);
-  int is_second_refused = is_draft_refused(DRAFT_FILE);
-  int error = errno;
-  int status = file_draft_abandon(first);
-  errno = error;
-  return status == 0 && is_second_refused != 0;
+static bool start_twice(int *system_error_out) {
+  struct file_draft *first = NULL;
+  enum file_status first_status = file_draft_start(DRAFT_FILE, &first, NULL);
+  bool is_second_refused = is_draft_refused(DRAFT_FILE, system_error_out);
+  enum file_status status = file_draft_abandon(&first, NULL);
+  return first_status == FILE_OK && status == FILE_OK && is_second_refused;
 }
 
 /**
  * Finish a draft after a call on its stream that failed.
  *
- * @return int
- *   1 when it is refused; otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int finish_after_a_failure(void) {
-  struct file_draft *draft = file_draft_start(DRAFT_FILE);
-  FILE *stream = file_draft_stream(draft);
-  if (stream == NULL) {
-    return 0;
+static bool finish_after_a_failure(int *system_error_out) {
+  struct file_draft *draft = NULL;
+  enum file_status start_status = file_draft_start(DRAFT_FILE, &draft, NULL);
+  if (start_status != FILE_OK) {
+    return false;
   }
+  FILE *stream = file_draft_stream(draft);
 
   // The stream only writes.
   (void)fgetc(stream);
   (void)fputs("text", stream);
-  return file_draft_finish(draft, FILE_SYNCED);
+  return file_draft_finish(&draft, FILE_SYNCED, system_error_out) != FILE_OK;
 }
 
 /**
  * Finish no draft.
  *
- * @return int
- *   1 when it is refused; otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int finish_without_draft(void) {
-  return file_draft_finish(NULL, FILE_SYNCED);
+static bool finish_without_draft(int *system_error_out) {
+  struct file_draft *draft = NULL;
+  return file_draft_finish(&draft, FILE_SYNCED, system_error_out) != FILE_OK;
 }
 
 /**
  * Finish no draft, to go on writing.
  *
- * @return int
- *   1 when it is refused; otherwise 0.
- */
-static int finish_open_without_draft(void) {
-  FILE *stream = file_draft_finish_open(NULL, FILE_SYNCED);
-  return is_not_opened(stream);
-}
-
-/**
- * Give up no draft.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
  *
- * @return int
- *   1 when it is refused; otherwise 0.
+ * @return bool
+ *   True when it was refused.
  */
-static int abandon_without_draft(void) {
-  return file_draft_abandon(NULL);
+static bool finish_open_without_draft(int *system_error_out) {
+  struct file_draft *draft = NULL;
+  FILE *stream = NULL;
+  enum file_status status = file_draft_finish_open(&draft, FILE_SYNCED, &stream, system_error_out);
+  return is_not_opened(status, stream);
 }
 
 /**
  * Delete an unfinished file that isn't there.
  *
- * @return int
- *   1 when it is refused; otherwise 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
  */
-static int delete_missing_draft(void) {
-  return file_delete_draft(DRAFT_FILE);
+static bool delete_missing_draft(int *system_error_out) {
+  return file_delete_draft(DRAFT_FILE, system_error_out) != FILE_OK;
 }
 
 /**
@@ -813,16 +1021,18 @@ static const struct refused_call calls[] = {
   {"file_read() without a path", read_without_path, EINVAL, 0},
   {"file_read() without a place for the length", read_without_length, EINVAL, 0},
   {"file_get_contents() without a path", get_without_path, EINVAL, 0},
-  {"file_read_text() of a text that is too long", read_too_long_text, EFBIG, 0},
+  {"file_get_contents() of a text that is too long", get_too_long_text, EFBIG, 0},
   {"file_put_contents() without a path", put_without_path, EINVAL, 0},
   {"file_put_contents() without a text", put_without_text, EINVAL, 0},
   {"file_put_contents() into a missing folder", put_into_missing_folder, ENOENT, 0},
-  {"file_replace_contents() without a text", replace_without_text, EINVAL, 0},
-  {"file_join_path() without a folder", join_without_folder, EINVAL, 0},
-  {"file_join_path() without a name", join_without_name, EINVAL, 0},
-  {"file_resolve_path() without the first file", resolve_without_base_file, EINVAL, 0},
-  {"file_resolve_path() without a path", resolve_without_path, EINVAL, 0},
-  {"file_base_name() without a path", name_without_path, EINVAL, 0},
+  {"file_write_safely() with a writer that fails", write_with_failing_writer, 0, 0},
+  {"file_write_safely() without a writer", write_without_writer, EINVAL, 0},
+  {"file_get_contents() with a limit of 0", get_with_no_room, EINVAL, 0},
+  {"file_join_path() without a folder", join_without_folder, 0, 0},
+  {"file_join_path() without a name", join_without_name, 0, 0},
+  {"file_resolve_path() without the first file", resolve_without_base_file, 0, 0},
+  {"file_resolve_path() without a path", resolve_without_path, 0, 0},
+  {"file_base_name() without a path", name_without_path, 0, 0},
   {"file_create_folder() on a file", create_folder_on_file, EEXIST, 0},
   {"file_create_folder() without a path", create_folder_without_path, EINVAL, 0},
   {"file_visit_folder() of a file", visit_file, ENOTDIR, 0},
@@ -830,19 +1040,17 @@ static const struct refused_call calls[] = {
   {"file_visit_folder() without a visitor", visit_without_visitor, EINVAL, 0},
   {"file_find_name() in a missing folder", find_in_missing_folder, ENOENT, 0},
   {"file_find_name() without a place for the name", find_without_place, EINVAL, 0},
-  {"file_exists() below a file", ask_below_file, ENOTDIR, 0},
-  {"file_exists() without a path", ask_without_path, EINVAL, 0},
-  {"file_error_text() without a place for the text", describe_without_place, ENOENT, 0},
-  {"file_put_contents() of a short text on a full device", put_short_text_on_full_device, ENOSPC, 0},
-  {"file_put_contents() of a long text on a full device", put_long_text_on_full_device, ENOSPC, 0},
+  {"file_find() below a file", ask_below_file, ENOTDIR, 0},
+  {"file_find() without a path", ask_without_path, EINVAL, 0},
+  {"file_put_contents() of a device", put_on_device, EINVAL, 0},
   {"file_open() of a missing file", open_missing_file, ENOENT, 0},
   {"file_open() without a path", open_without_path, EINVAL, 0},
   {"file_create() of a file that is there", create_present_file, EEXIST, 0},
   {"file_overwrite() of a folder", overwrite_folder, EISDIR, 0},
   {"file_update() of a missing file", update_missing_file, ENOENT, 0},
   {"file_extend() of a device", extend_device, EINVAL, 0},
-  {"file_lock() of a file that is in use", lock_file_in_use, EWOULDBLOCK, 0},
-  {"file_lock() without a stream", lock_without_stream, EINVAL, 0},
+  {"file_update_locked() of a file that is in use", lock_file_in_use, EWOULDBLOCK, 0},
+  {"file_update_locked() of a device", lock_device, EINVAL, 0},
   {"file_close() without a stream", close_without_stream, EINVAL, 0},
   {"file_close() after a read that failed", close_after_failed_read, EIO, 0},
   {"file_read_line() of a line that is too long", read_too_long_line, EMSGSIZE, 0},
@@ -855,7 +1063,7 @@ static const struct refused_call calls[] = {
   {"file_read() without memory to go on", read_long_file, ENOMEM, 2},
   {"file_read_line() without memory", read_first_line, ENOMEM, 1},
   {"file_read_line() without memory to go on", read_long_line, ENOMEM, 2},
-  {"file_join_path() without memory", join_present_file, ENOMEM, 1},
+  {"file_join_path() without memory", join_present_file, 0, 1},
   {"file_create_folder() without memory", create_present_folder, ENOMEM, 1},
   {"file_draft_start() without memory", start_without_memory, ENOMEM, 1},
   {"file_draft_start() without a path", start_without_path, EINVAL, 0},
@@ -863,7 +1071,6 @@ static const struct refused_call calls[] = {
   {"file_draft_finish() after a call that failed", finish_after_a_failure, EIO, 0},
   {"file_draft_finish() without a draft", finish_without_draft, EINVAL, 0},
   {"file_draft_finish_open() without a draft", finish_open_without_draft, EINVAL, 0},
-  {"file_draft_abandon() without a draft", abandon_without_draft, EINVAL, 0},
   {"file_delete_draft() of a file that isn't there", delete_missing_draft, ENOENT, 0},
 };
 
@@ -877,17 +1084,17 @@ static const struct refused_call calls[] = {
  *   0 on success, otherwise 1.
  */
 static int prepare(struct allocator_counter *counter) {
-  if (allocator_counter_start(counter, NULL) != 0) {
+  if (allocator_counter_start(counter, NULL) != ALLOCATOR_OK) {
     return 1;
   }
   const struct allocator counting_allocator = allocator_counter_functions(counter);
-  if (allocator_set(&counting_allocator) != 0) {
+  if (allocator_set(&counting_allocator) != ALLOCATOR_OK) {
     return 1;
   }
   static char text[LARGE_LENGTH + 1];
   memset(text, 'x', LARGE_LENGTH);
-  int status = file_put_contents(LONG_FILE, text);
-  status += file_put_contents(PRESENT_FILE, "a text");
+  int status = (file_put_contents(LONG_FILE, text, FILE_NOT_SYNCED, NULL) != FILE_OK);
+  status += (file_put_contents(PRESENT_FILE, "a text", FILE_NOT_SYNCED, NULL) != FILE_OK);
   return (status == 0) ? 0 : 1;
 }
 
@@ -903,9 +1110,9 @@ static void make_call(const struct refused_call *call, struct allocator_counter 
   if (call->failing_allocation > 0) {
     allocator_counter_fail_once(counter, call->failing_allocation);
   }
-  errno = 0;
-  int is_call_refused = call->run();
-  int is_reason_right = (errno == call->expected_error);
+  int system_error = NO_ANSWER;
+  bool is_call_refused = call->run(&system_error);
+  bool is_reason_right = (system_error == call->expected_error);
   allocator_counter_fail_none(counter);
   (void)fprintf(stderr, "%s: refused %d, with the right reason %d\n", call->name, is_call_refused, is_reason_right);
 }

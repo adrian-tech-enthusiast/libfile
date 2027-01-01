@@ -25,6 +25,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <signal.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <sys/types.h>
@@ -82,10 +83,10 @@ pid_t start_second_program(task_function prepare) {
 }
 
 /** {@inheritdoc} */
-int kill_second_program(pid_t program) {
+bool kill_second_program(pid_t program) {
   // kill() would take -1 for every program of the user.
   if (program <= 0) {
-    return 0;
+    return false;
   }
   int kill_status = kill(program, SIGKILL);
   int status = 0;

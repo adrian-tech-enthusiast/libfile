@@ -14,19 +14,21 @@
 */
 
 /**
- * @file exists_unit_tests.h
- * @brief The tests of file_exists().
+ * @file put_contents_unit_tests.h
+ * @brief The tests of file_put_contents().
  */
 
-#ifndef EXISTS_UNIT_TESTS_H
-#define EXISTS_UNIT_TESTS_H
+#ifndef PUT_CONTENTS_UNIT_TESTS_H
+#define PUT_CONTENTS_UNIT_TESTS_H
+
+#include <stddef.h>
 
 /**
- * Run the tests of file_exists().
+ * Run the tests of file_put_contents().
  *
- * @return int
- *   EXIT_SUCCESS if all tests pass, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_exists_unit_tests(void);
+size_t run_put_contents_unit_tests(void);
 
-#endif // EXISTS_UNIT_TESTS_H
+#endif // PUT_CONTENTS_UNIT_TESTS_H

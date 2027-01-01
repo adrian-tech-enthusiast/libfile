@@ -21,12 +21,14 @@
 #ifndef ALLOCATION_UNIT_TESTS_H
 #define ALLOCATION_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Run each function that needs memory, and let each of its requests fail.
  *
- * @return int
- *   EXIT_SUCCESS if all tests pass, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_allocation_unit_tests(void);
+size_t run_allocation_unit_tests(void);
 
 #endif // ALLOCATION_UNIT_TESTS_H

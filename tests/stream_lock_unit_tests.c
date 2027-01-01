@@ -15,30 +15,33 @@
 
 /**
  * @file stream_lock_unit_tests.c
- * @brief The tests of file_lock().
+ * @brief The tests of file_update_locked().
  */
 
 /**
- * Asks the system's headers for POSIX, for fmemopen(): C has no stream without a file.
+ * Asks the system's headers for POSIX, for mkfifo() and symlink(): C has neither a pipe nor a link.
  */
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
+#include <sys/stat.h>
 #include <sys/types.h>
+#include <unistd.h>
 #include <test.h>
-#include "../include/filehelper.h"
-#include "stream_lock_unit_tests.h"
+#include <test_files.h>
+#include "../include/file.h"
 #include "planned_calls.h"
+#include "prepared_files.h"
 #include "second_program.h"
-#include "test_files.h"
+#include "stream_lock_unit_tests.h"
 
 /**
  * What the checks are about.
  */
-#define LOCK "file_lock()"
+#define LOCK "file_update_locked()"
 
 /**
  * The file that the tests lock.
@@ -46,82 +49,111 @@
 #define LOCKED_FILE "stream_lock_unit_tests.txt"
 
 /**
- * Ask for a lock that has to be refused.
- *
- * @param FILE *stream
- *   The stream.
- * @param int expected_error
- *   What errno has to be.
- *
- * @return int
- *   1 when it is refused with this reason; otherwise 0.
+ * A link to that file, a pipe, and a path at which nothing stands.
  */
-static int is_lock_refused(FILE *stream, int expected_error) {
-  errno = 0;
-  int status = file_lock(stream);
-  return has_failed_with(status == 1, expected_error);
+#define LINK "stream_lock_unit_tests_link.txt"
+#define LOCK_PIPE "stream_lock_unit_tests_pipe"
+#define MISSING_FILE "stream_lock_unit_tests_missing.txt"
+
+/**
+ * Open a file with its lock, which has to be refused.
+ *
+ * @param const char *path
+ *   The path.
+ * @param enum file_status expected_status
+ *   The status that the call has to give.
+ * @param int expected_error
+ *   The number that it has to give.
+ *
+ * @return bool
+ *   True when it is refused with this reason, and gives no stream.
+ */
+static bool is_lock_refused(const char *path, enum file_status expected_status, int expected_error) {
+  FILE *stream = stdout;
+  int system_error = NO_ANSWER;
+  enum file_status status = file_update_locked(path, &stream, &system_error);
+  return stream == NULL && is_right_answer(status, expected_status, system_error, expected_error);
 }
 
 /**
- * Lock the file with one stream, and ask for the lock with another one of this program.
+ * Open the file with its lock, and try it a second time in this program.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_two_streams(void) {
-  FILE *first = file_update(LOCKED_FILE);
-  FILE *second = file_open(LOCKED_FILE);
-  int status = file_lock(first);
-  int failure_count = unit_test_report(LOCK, status == 0, "a file that nobody has locked");
-  int is_refused = is_lock_refused(second, EWOULDBLOCK);
-  failure_count += unit_test_report(LOCK, is_refused, "a second stream of the same program is refused");
-  status = file_lock(first);
-  failure_count += unit_test_report(LOCK, status == 0, "the stream that has the lock gets it again");
-  int first_status = file_close(first);
-  status = file_lock(second);
-  failure_count += unit_test_report(LOCK, first_status == 0 && status == 0, "after file_close(), a stream that only reads gets the lock");
-  status = file_close(second);
-  return failure_count + unit_test_report("file_close()", status == 0, "a file that is locked");
+static size_t check_two_streams(void) {
+  FILE *first = open_with(file_update_locked, LOCKED_FILE);
+  size_t failure_count = unit_test_report(LOCK, "a file that nobody has locked", first != NULL);
+  bool is_refused = is_lock_refused(LOCKED_FILE, FILE_IN_USE, EWOULDBLOCK);
+  failure_count += unit_test_report(LOCK, "a second stream of the same program is refused", is_refused);
+  is_refused = is_lock_refused(LINK, FILE_IN_USE, EWOULDBLOCK);
+  failure_count += unit_test_report(LOCK, "another name of the file is refused too", is_refused);
+  enum file_status status = file_close(first, NULL);
+  failure_count += unit_test_report("file_close()", "a file that is locked", status == FILE_OK);
+  FILE *second = open_with(file_update_locked, LINK);
+  failure_count += unit_test_report(LOCK, "after file_close(), another stream gets the lock, also through a link", second != NULL);
+  (void)file_close(second, NULL);
+  return failure_count;
+}
+
+/**
+ * Read the file through the stream that has the lock, and change a part of it.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+static size_t check_change(void) {
+  FILE *stream = open_with(file_update_locked, LOCKED_FILE);
+  if (stream == NULL) {
+    return unit_test_report(LOCK, "the file to change is there", false);
+  }
+  int character = fgetc(stream);
+  int seek_status = fseek(stream, 0, SEEK_SET);
+  (void)fputs("T", stream); // file_close() says whether it went well.
+  enum file_status status = file_close(stream, NULL);
+  bool is_changed = status == FILE_OK && file_holds(LOCKED_FILE, "Text");
+  return unit_test_report(LOCK, "the stream stands at the start, and reads and writes", character == 't' && seek_status == 0 && is_changed);
 }
 
 /**
  * Do with a locked file what doesn't touch the lock.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_kept_lock(void) {
-  FILE *first = file_update(LOCKED_FILE);
-  FILE *second = file_open(LOCKED_FILE);
-  FILE *third = file_open(LOCKED_FILE);
-  int lock_status = file_lock(first);
+static size_t check_kept_lock(void) {
+  FILE *first = open_with(file_update_locked, LOCKED_FILE);
+  FILE *second = open_with(file_open, LOCKED_FILE);
 
   // The lock of fcntl() would be gone after this.
-  int close_status = file_close(third);
-  int is_refused = is_lock_refused(second, EWOULDBLOCK);
-  int failure_count = unit_test_report(LOCK, lock_status + close_status == 0 && is_refused != 0, "closing another stream of the file leaves the lock");
-  int write_status = file_put_contents(LOCKED_FILE, "written without a lock");
-  failure_count += unit_test_report(LOCK, write_status == 0, "a program that doesn't ask can still write");
-  (void)file_close(first);
-  (void)file_close(second);
+  int close_status = (file_close(second, NULL) != FILE_OK);
+  bool is_refused = is_lock_refused(LOCKED_FILE, FILE_IN_USE, EWOULDBLOCK);
+  size_t failure_count = unit_test_report(LOCK, "closing another stream of the file leaves the lock", first != NULL && close_status == 0 && is_refused);
+  FILE *writer = open_with(file_overwrite, LOCKED_FILE);
+  if (writer != NULL) {
+    (void)fputs("written without a lock", writer); // file_close() says whether it went well.
+  }
+  enum file_status write_status = file_close(writer, NULL);
+  failure_count += unit_test_report(LOCK, "a program that doesn't ask can still write", write_status == FILE_OK);
+  (void)file_close(first, NULL);
   return failure_count;
 }
 
 /**
  * Make a file with the same path as one that is locked, and lock it too.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_new_file(void) {
-  FILE *old_stream = file_update(LOCKED_FILE);
-  int status = file_lock(old_stream);
-  status += file_delete(LOCKED_FILE);
-  FILE *new_stream = file_create(LOCKED_FILE);
-  status += file_lock(new_stream);
-  (void)file_close(old_stream);
-  (void)file_close(new_stream);
-  return unit_test_report(LOCK, status == 0, "a new file with the same path isn't locked");
+static size_t check_new_file(void) {
+  FILE *old_stream = open_with(file_update_locked, LOCKED_FILE);
+  int status = (file_delete(LOCKED_FILE, NULL) != FILE_OK);
+  status += file_prepare(LOCKED_FILE, "text");
+  FILE *new_stream = open_with(file_update_locked, LOCKED_FILE);
+  bool is_right = old_stream != NULL && status == 0 && new_stream != NULL;
+  (void)file_close(old_stream, NULL);
+  (void)file_close(new_stream, NULL);
+  return unit_test_report(LOCK, "a new file with the same path isn't locked", is_right);
 }
 
 /**
@@ -136,8 +168,8 @@ static FILE *second_stream;
  *   0 when it has the lock; otherwise 1.
  */
 static int lock_in_second_program(void) {
-  second_stream = file_update(LOCKED_FILE);
-  return file_lock(second_stream);
+  second_stream = open_with(file_update_locked, LOCKED_FILE);
+  return (second_stream != NULL) ? 0 : 1;
 }
 
 /**
@@ -153,59 +185,155 @@ static int keep_streams(void) {
 /**
  * Ask for the lock while another program has it, and after that one is killed.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_killed_program(void) {
+static size_t check_killed_program(void) {
   pid_t program = start_second_program(lock_in_second_program);
-  int failure_count = unit_test_report(LOCK, program > 0, "another program gets the lock");
-  FILE *stream = file_update(LOCKED_FILE);
-  int is_refused = is_lock_refused(stream, EWOULDBLOCK);
-  failure_count += unit_test_report(LOCK, is_refused, "a file that another program has locked is refused");
-  int is_killed = kill_second_program(program);
-  int status = file_lock(stream);
-  (void)file_close(stream);
-  return failure_count + unit_test_report(LOCK, is_killed != 0 && status == 0, "a program that is killed lets go of the lock");
+  size_t failure_count = unit_test_report(LOCK, "another program gets the lock", program > 0);
+  bool is_refused = is_lock_refused(LOCKED_FILE, FILE_IN_USE, EWOULDBLOCK);
+  failure_count += unit_test_report(LOCK, "a file that another program has locked is refused", is_refused);
+  bool is_killed = kill_second_program(program);
+  FILE *stream = open_with(file_update_locked, LOCKED_FILE);
+  bool is_right = is_killed && stream != NULL;
+  (void)file_close(stream, NULL);
+  return failure_count + unit_test_report(LOCK, "a program that is killed lets go of the lock", is_right);
 }
 
 /**
  * Lock the file, start a program that shares the lock, and close the stream.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_shared_lock(void) {
-  FILE *stream = file_update(LOCKED_FILE);
-  int lock_status = file_lock(stream);
+static size_t check_shared_lock(void) {
+  FILE *stream = open_with(file_update_locked, LOCKED_FILE);
   pid_t program = start_second_program(keep_streams);
-  int close_status = file_close(stream);
-  stream = file_update(LOCKED_FILE);
-  int is_refused = is_lock_refused(stream, EWOULDBLOCK);
-  int failure_count = unit_test_report(LOCK, lock_status + close_status == 0 && program > 0 && is_refused != 0, "a child of fork() keeps the lock");
-  int is_killed = kill_second_program(program);
-  int status = file_lock(stream);
-  (void)file_close(stream);
-  return failure_count + unit_test_report(LOCK, is_killed != 0 && status == 0, "the lock ends with the last one that shares it");
+  enum file_status close_status = file_close(stream, NULL);
+  bool is_refused = is_lock_refused(LOCKED_FILE, FILE_IN_USE, EWOULDBLOCK);
+  size_t failure_count = unit_test_report(LOCK, "a child of fork() keeps the lock", close_status == FILE_OK && program > 0 && is_refused);
+  bool is_killed = kill_second_program(program);
+  stream = open_with(file_update_locked, LOCKED_FILE);
+  bool is_right = is_killed && stream != NULL;
+  (void)file_close(stream, NULL);
+  return failure_count + unit_test_report(LOCK, "the lock ends with the last one that shares it", is_right);
 }
+
+/**
+ * The paths at which no lock can be had.
+ */
+static const struct refused_path refused_paths[] = {
+  {"a file that isn't there", MISSING_FILE, FILE_MISSING, ENOENT},
+  {"a folder", ".", FILE_WRONG_KIND, EISDIR},
+  {"a device", "/dev/null", FILE_WRONG_KIND, EINVAL},
+  {"a pipe", LOCK_PIPE, FILE_WRONG_KIND, EINVAL},
+  {"without a path", NULL, FILE_BAD_ARGUMENT, EINVAL},
+};
 
 /**
  * Lock what is no file.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_no_file(void) {
-  int is_refused = is_lock_refused(NULL, EINVAL);
-  int failure_count = unit_test_report(LOCK, is_refused, "without a stream");
-  char text[] = "a text in the memory";
-  FILE *stream = fmemopen(text, sizeof(text), "rb");
-  is_refused = stream != NULL && is_lock_refused(stream, EBADF);
-  (void)file_close(stream);
-  return failure_count + unit_test_report(LOCK, is_refused, "a stream without a file");
+static size_t check_no_file(void) {
+  size_t failure_count = 0;
+  for (size_t i = 0; i < sizeof(refused_paths) / sizeof(refused_paths[0]); i++) {
+    const struct refused_path *test = &refused_paths[i];
+    bool is_refused = is_lock_refused(test->path, test->status, test->system_error);
+    failure_count += unit_test_report(LOCK, test->name, is_refused);
+  }
+  bool is_created = (unit_test_find_file(MISSING_FILE) == UNIT_TEST_FOUND);
+  failure_count += unit_test_report(LOCK, "no file is created", !is_created);
+  int system_error = NO_ANSWER;
+  enum file_status status = file_update_locked(LOCKED_FILE, NULL, &system_error);
+  bool is_right = is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
+  failure_count += unit_test_report(LOCK, "without a place for the stream", is_right);
+  fail_call(CALL_FLOCK, 1, EIO);
+  bool is_refused = is_lock_refused("/dev/null", FILE_WRONG_KIND, EINVAL);
+  bool is_left = is_failure_left(CALL_FLOCK);
+  fail_call(CALL_FLOCK, 0, 0);
+  return failure_count + unit_test_report(LOCK, "nobody asks for the lock of a device", is_refused && is_left);
 }
 
 /**
- * An answer of the system, and what file_lock() must make of it.
+ * What another program does between the opening of the file and its lock.
+ */
+struct late_change {
+
+  /**
+   * What the new file at the path holds, or NULL when there is none.
+   *
+   * @var const char *new_text.
+   */
+  const char *new_text;
+
+  /**
+   * Whether it was done. It happens once.
+   *
+   * @var bool is_done.
+   */
+  bool is_done;
+};
+
+/**
+ * Delete the file, and put another one in its place.
+ *
+ * @param void *context
+ *   The change, a struct late_change.
+ */
+static void change_late(void *context) {
+  struct late_change *change = context;
+  if (!change->is_done) {
+    change->is_done = remove(LOCKED_FILE) == 0 && file_prepare(LOCKED_FILE, change->new_text) == 0;
+  }
+}
+
+/**
+ * Let the path lead to another file, or to none, when the file gets its lock. A program that
+ * writes then writes into a file that has no name any more.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+static size_t check_replaced_file(void) {
+  struct late_change new_file = {.new_text = "another file", .is_done = false};
+  run_before_call(CALL_FLOCK, change_late, &new_file);
+  bool is_refused = is_lock_refused(LOCKED_FILE, FILE_REPLACED, 0);
+  size_t failure_count = unit_test_report(LOCK, "another file took the path before the lock", new_file.is_done && is_refused);
+  FILE *stream = open_with(file_update_locked, LOCKED_FILE);
+  int character = (stream != NULL) ? fgetc(stream) : 0;
+  (void)file_close(stream, NULL);
+  failure_count += unit_test_report(LOCK, "a second call opens the new file", character == 'a');
+  struct late_change no_file = {.new_text = NULL, .is_done = false};
+  run_before_call(CALL_FLOCK, change_late, &no_file);
+  is_refused = is_lock_refused(LOCKED_FILE, FILE_MISSING, ENOENT);
+  run_before_call(CALL_FLOCK, NULL, NULL);
+  failure_count += unit_test_report(LOCK, "the file was deleted before the lock", no_file.is_done && is_refused);
+  int prepare_status = file_prepare(LOCKED_FILE, "text");
+  return failure_count + unit_test_report("the file to lock", "it is there again", prepare_status == 0);
+}
+
+/**
+ * Let the system refuse to say what was opened, and where the path leads after the lock.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+static size_t check_unknown_file(void) {
+  fail_call(CALL_FSTAT, 1, EIO);
+  bool is_refused = is_lock_refused(LOCKED_FILE, FILE_WRITE_FAILED, EIO);
+  size_t failure_count = unit_test_report(LOCK, "nobody knows what was opened", is_refused);
+  fail_call(CALL_FSTAT, 2, EIO);
+  is_refused = is_lock_refused(LOCKED_FILE, FILE_WRITE_FAILED, EIO);
+  failure_count += unit_test_report(LOCK, "nobody knows where the path leads", is_refused);
+  FILE *stream = open_with(file_update_locked, LOCKED_FILE);
+  enum file_status status = file_close(stream, NULL);
+  return failure_count + unit_test_report(LOCK, "a call that was refused keeps no lock", status == FILE_OK);
+}
+
+/**
+ * An answer of the system, and what file_update_locked() must make of it.
  */
 struct system_answer {
 
@@ -231,7 +359,14 @@ struct system_answer {
   int error;
 
   /**
-   * The error that file_lock() must give, or 0 when it must succeed.
+   * The status that file_update_locked() must give.
+   *
+   * @var enum file_status status.
+   */
+  enum file_status status;
+
+  /**
+   * The number that it must give, or 0 when it must succeed.
    *
    * @var int expected_error.
    */
@@ -242,14 +377,14 @@ struct system_answer {
  * The answers.
  */
 static const struct system_answer system_answers[] = {
-  {"a signal comes in between", 1, 0, 0},
-  {"many signals come in between", 100, 0, 0},
-  {"a signal comes, and the file is in use", 1, EWOULDBLOCK, EWOULDBLOCK},
-  {"the file system has no locks (ENOLCK)", 0, ENOLCK, ENOLCK},
-  {"the file system has no locks (ENOTSUP)", 0, ENOTSUP, ENOLCK},
-  {"the file system has no locks (EOPNOTSUPP)", 0, EOPNOTSUPP, ENOLCK},
-  {"a network drive wants a stream that can write", 0, EBADF, EBADF},
-  {"an error that means something else", 0, EIO, EIO},
+  {"a signal comes in between", 1, 0, FILE_OK, 0},
+  {"many signals come in between", 100, 0, FILE_OK, 0},
+  {"a signal comes, and the file is in use", 1, EWOULDBLOCK, FILE_IN_USE, EWOULDBLOCK},
+  {"the file system has no locks (ENOLCK)", 0, ENOLCK, FILE_NO_LOCKS, ENOLCK},
+  {"the file system has no locks (ENOTSUP)", 0, ENOTSUP, FILE_NO_LOCKS, ENOLCK},
+  {"the file system has no locks (EOPNOTSUPP)", 0, EOPNOTSUPP, FILE_NO_LOCKS, ENOLCK},
+  {"the system refuses the descriptor", 0, EBADF, FILE_WRITE_FAILED, EBADF},
+  {"an error that means something else", 0, EIO, FILE_WRITE_FAILED, EIO},
 };
 
 /**
@@ -291,46 +426,56 @@ static void plan_answer(void *context) {
 }
 
 /**
- * Lock the file while the system gives one of the answers, and try it with a second stream. A
- * lock that more than one stream can have would be given to that one too.
+ * Lock the file while the system gives one of the answers, and try it with a second stream, for
+ * which the system gives the same answer. A lock that more than one stream can have would be given
+ * to that one too.
  *
  * @param const struct system_answer *answer
  *   The answer.
  *
- * @return int
- *   0 when file_lock() makes the right thing of it, with as many calls as it takes;
+ * @return size_t
+ *   0 when file_update_locked() makes the right thing of it, with as many calls as it takes;
  *   otherwise 1.
  */
-static int check_system_answer(const struct system_answer *answer) {
-  FILE *stream = file_update(LOCKED_FILE);
+static size_t check_system_answer(const struct system_answer *answer) {
   struct lock_plan plan = {.answer = answer, .call_count = 0};
   run_before_call(CALL_FLOCK, plan_answer, &plan);
-  errno = 0;
-  int status = file_lock(stream);
-  int is_right = (answer->expected_error == 0) ? (status == 0) : has_failed_with(status == 1, answer->expected_error);
-  is_right = is_right != 0 && plan.call_count == answer->signal_count + 1;
-  FILE *other_stream = file_update(LOCKED_FILE);
+  FILE *stream = NULL;
+  int system_error = NO_ANSWER;
+  enum file_status status = file_update_locked(LOCKED_FILE, &stream, &system_error);
+  bool is_right = is_right_answer(status, answer->status, system_error, answer->expected_error);
+  is_right = is_right && plan.call_count == answer->signal_count + 1;
+  is_right = is_right && (stream != NULL) == (answer->status == FILE_OK);
   plan.call_count = 0;
-  int second_status = file_lock(other_stream);
+  FILE *other_stream = NULL;
+  enum file_status second_status = file_update_locked(LOCKED_FILE, &other_stream, NULL);
+  enum file_status expected_status = (answer->error == 0) ? FILE_IN_USE : answer->status;
   run_before_call(CALL_FLOCK, NULL, NULL);
-  int close_status = file_close(other_stream);
-  close_status += file_close(stream);
-  return unit_test_report(LOCK, is_right != 0 && second_status == 1 && close_status == 0, answer->name);
+  bool is_second_refused = second_status == expected_status && other_stream == NULL;
+  (void)file_close(stream, NULL);
+  return unit_test_report(LOCK, answer->name, is_right && is_second_refused);
 }
 
 /** {@inheritdoc} */
-int run_stream_lock_unit_tests(void) {
+size_t run_stream_lock_unit_tests(void) {
   int prepare_status = file_prepare(LOCKED_FILE, "text");
-  int failure_count = unit_test_report("the file to lock", prepare_status == 0, "it is there");
+  prepare_status += (symlink(LOCKED_FILE, LINK) != 0);
+  prepare_status += (mkfifo(LOCK_PIPE, S_IRUSR | S_IWUSR) != 0);
+  size_t failure_count = unit_test_report("the files for the locks", "they are there", prepare_status == 0);
   failure_count += check_two_streams();
+  failure_count += check_change();
   failure_count += check_kept_lock();
   failure_count += check_new_file();
   failure_count += check_killed_program();
   failure_count += check_shared_lock();
   failure_count += check_no_file();
+  failure_count += check_replaced_file();
+  failure_count += check_unknown_file();
   for (size_t i = 0; i < sizeof(system_answers) / sizeof(system_answers[0]); i++) {
     failure_count += check_system_answer(&system_answers[i]);
   }
+  (void)remove(LINK);
+  (void)remove(LOCK_PIPE);
   (void)remove(LOCKED_FILE);
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failure_count;
 }

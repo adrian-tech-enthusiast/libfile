@@ -28,6 +28,7 @@
 
 #include <dirent.h>
 #include <errno.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <sys/file.h>
@@ -81,14 +82,14 @@ static struct call_plan plans[CALL_COUNT];
 static struct stat last_synced;
 
 /**
- * 1 when the next answer of fstat() names another drive, otherwise 0.
+ * True when the next answer of fstat() names another drive.
  */
-static int is_next_file_moved;
+static bool is_next_file_moved;
 
 /**
- * 1 when the next answer of fstat() says that the file is a device, otherwise 0.
+ * True when the next answer of fstat() says that the file is a device.
  */
-static int is_next_file_device;
+static bool is_next_file_device;
 
 /**
  * The next answer of strerror_r(), or NULL for the system's own.
@@ -96,22 +97,22 @@ static int is_next_file_device;
 static const char *next_error_text;
 
 /** {@inheritdoc} */
-int is_last_synced(const char *path) {
+bool is_last_synced(const char *path) {
   struct stat information;
   if (stat(path, &information) != 0) {
-    return 0;
+    return false;
   }
   return information.st_dev == last_synced.st_dev && information.st_ino == last_synced.st_ino;
 }
 
 /** {@inheritdoc} */
 void move_next_file(void) {
-  is_next_file_moved = 1;
+  is_next_file_moved = true;
 }
 
 /** {@inheritdoc} */
 void turn_next_file_into_device(void) {
-  is_next_file_device = 1;
+  is_next_file_device = true;
 }
 
 /** {@inheritdoc} */
@@ -126,7 +127,7 @@ void fail_call(enum system_call call, size_t number, int error) {
 }
 
 /** {@inheritdoc} */
-int is_failure_left(enum system_call call) {
+bool is_failure_left(enum system_call call) {
   return plans[call].failing_number > 0;
 }
 
@@ -137,7 +138,7 @@ void run_before_call(enum system_call call, step_function function, void *contex
 }
 
 /** {@inheritdoc} */
-int has_to_fail(enum system_call call) {
+bool has_to_fail(enum system_call call) {
   struct call_plan *plan = &plans[call];
   step_function function = plan->function;
   if (function != NULL) {
@@ -146,14 +147,14 @@ int has_to_fail(enum system_call call) {
     plan->function = function;
   }
   if (plan->failing_number == 0) {
-    return 0;
+    return false;
   }
   plan->failing_number--;
   if (plan->failing_number > 0) {
-    return 0;
+    return false;
   }
   errno = plan->error;
-  return 1;
+  return true;
 }
 
 /**
@@ -180,10 +181,10 @@ int __wrap_close(int descriptor);
 
 /** {@inheritdoc} */
 int __wrap_close(int descriptor) {
-  int is_refused = has_to_fail(CALL_CLOSE);
+  bool is_refused = has_to_fail(CALL_CLOSE);
   int error = errno;
   int status = __real_close(descriptor);
-  if (is_refused == 0) {
+  if (!is_refused) {
     return status;
   }
   errno = error;
@@ -246,10 +247,10 @@ int __wrap_fclose(FILE *stream);
 
 /** {@inheritdoc} */
 int __wrap_fclose(FILE *stream) {
-  int is_refused = has_to_fail(CALL_FCLOSE);
+  bool is_refused = has_to_fail(CALL_FCLOSE);
   int error = errno;
   int status = __real_fclose(stream);
-  if (is_refused == 0) {
+  if (!is_refused) {
     return status;
   }
   errno = error;
@@ -397,12 +398,12 @@ int __wrap_fstat(int descriptor, struct stat *information) {
     return -1;
   }
   int status = __real_fstat(descriptor, information);
-  if (is_next_file_moved != 0) {
-    is_next_file_moved = 0;
+  if (is_next_file_moved) {
+    is_next_file_moved = false;
     information->st_dev++;
   }
-  if (is_next_file_device != 0) {
-    is_next_file_device = 0;
+  if (is_next_file_device) {
+    is_next_file_device = false;
     information->st_mode = S_IFCHR | S_IRUSR | S_IWUSR;
   }
   return status;
@@ -732,10 +733,10 @@ int __wrap_closedir(DIR *directory);
 
 /** {@inheritdoc} */
 int __wrap_closedir(DIR *directory) {
-  int is_refused = has_to_fail(CALL_CLOSEDIR);
+  bool is_refused = has_to_fail(CALL_CLOSEDIR);
   int error = errno;
   int status = __real_closedir(directory);
-  if (is_refused == 0) {
+  if (!is_refused) {
     return status;
   }
   errno = error;

@@ -3,11 +3,13 @@ file_read() of a folder: refused 1, with the right reason 1
 file_read() without a path: refused 1, with the right reason 1
 file_read() without a place for the length: refused 1, with the right reason 1
 file_get_contents() without a path: refused 1, with the right reason 1
-file_read_text() of a text that is too long: refused 1, with the right reason 1
+file_get_contents() of a text that is too long: refused 1, with the right reason 1
 file_put_contents() without a path: refused 1, with the right reason 1
 file_put_contents() without a text: refused 1, with the right reason 1
 file_put_contents() into a missing folder: refused 1, with the right reason 1
-file_replace_contents() without a text: refused 1, with the right reason 1
+file_write_safely() with a writer that fails: refused 1, with the right reason 1
+file_write_safely() without a writer: refused 1, with the right reason 1
+file_get_contents() with a limit of 0: refused 1, with the right reason 1
 file_join_path() without a folder: refused 1, with the right reason 1
 file_join_path() without a name: refused 1, with the right reason 1
 file_resolve_path() without the first file: refused 1, with the right reason 1
@@ -20,19 +22,17 @@ file_visit_folder() without a path: refused 1, with the right reason 1
 file_visit_folder() without a visitor: refused 1, with the right reason 1
 file_find_name() in a missing folder: refused 1, with the right reason 1
 file_find_name() without a place for the name: refused 1, with the right reason 1
-file_exists() below a file: refused 1, with the right reason 1
-file_exists() without a path: refused 1, with the right reason 1
-file_error_text() without a place for the text: refused 1, with the right reason 1
-file_put_contents() of a short text on a full device: refused 1, with the right reason 1
-file_put_contents() of a long text on a full device: refused 1, with the right reason 1
+file_find() below a file: refused 1, with the right reason 1
+file_find() without a path: refused 1, with the right reason 1
+file_put_contents() of a device: refused 1, with the right reason 1
 file_open() of a missing file: refused 1, with the right reason 1
 file_open() without a path: refused 1, with the right reason 1
 file_create() of a file that is there: refused 1, with the right reason 1
 file_overwrite() of a folder: refused 1, with the right reason 1
 file_update() of a missing file: refused 1, with the right reason 1
 file_extend() of a device: refused 1, with the right reason 1
-file_lock() of a file that is in use: refused 1, with the right reason 1
-file_lock() without a stream: refused 1, with the right reason 1
+file_update_locked() of a file that is in use: refused 1, with the right reason 1
+file_update_locked() of a device: refused 1, with the right reason 1
 file_close() without a stream: refused 1, with the right reason 1
 file_close() after a read that failed: refused 1, with the right reason 1
 file_read_line() of a line that is too long: refused 1, with the right reason 1
@@ -53,5 +53,4 @@ file_draft_start() twice for one path: refused 1, with the right reason 1
 file_draft_finish() after a call that failed: refused 1, with the right reason 1
 file_draft_finish() without a draft: refused 1, with the right reason 1
 file_draft_finish_open() without a draft: refused 1, with the right reason 1
-file_draft_abandon() without a draft: refused 1, with the right reason 1
 file_delete_draft() of a file that isn't there: refused 1, with the right reason 1

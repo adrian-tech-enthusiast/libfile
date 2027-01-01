@@ -24,16 +24,16 @@
  */
 #define _POSIX_C_SOURCE 200809L
 
-#include <errno.h>
+#include <stdbool.h>
 #include <stddef.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
-#include <strutils.h>
-#include "../include/filehelper.h"
+#include <str_copy.h>
+#include <utf8.h>
+#include "../include/file_status_codes.h"
 
 /**
- * Room for the system's text for one error, in any language.
+ * Room for the text for one reason, in any language.
  */
 #define REASON_SIZE 256
 
@@ -43,44 +43,50 @@
 #define SEPARATOR ": "
 
 /**
- * Write the system's text for an error.
+ * Write the text for the reason of a failure.
  *
- * @param int error
- *   The error.
- * @param char *reason
+ * @param enum file_status status
+ *   The status, which counts when there is no number.
+ * @param int system_error
+ *   The number, or 0.
+ * @param char *reason_out
  *   Receives the text. It has REASON_SIZE bytes.
  */
-static void describe_error(int error, char *reason) {
-  if (strerror_r(error, reason, REASON_SIZE) != 0) {
+static void describe_reason(enum file_status status, int system_error, char *reason_out) {
+  if (system_error == 0) {
+    // The path can follow, so the point at the end goes.
+    const char *sentence = file_status_text(status);
+    size_t length = strlen(sentence) - 1;
+    str_copy_characters_into(sentence, length, reason_out, REASON_SIZE);
+  } else if (strerror_r(system_error, reason_out, REASON_SIZE) != 0) {
     // Without a text of the system, the number is all there is to say. It fits.
-    (void)snprintf(reason, REASON_SIZE, "Error %d", error);
+    (void)snprintf(reason_out, REASON_SIZE, "Error %d", system_error);
+  } else {
+    // The system has written its text.
   }
 }
 
 /** {@inheritdoc} */
-int file_error_text(const char *path, char *text, size_t size) {
-  if (text == NULL || size == 0) {
-    return 1;
+void file_error_text(enum file_status status, int system_error, const char *path, char *text_out, size_t size) {
+  if (text_out == NULL || size == 0) {
+    return;
   }
-  int error = errno;
   char reason[REASON_SIZE];
-  describe_error(error, reason);
-  errno = error;
+  describe_reason(status, system_error, reason);
+
   char start[REASON_SIZE + sizeof(SEPARATOR)];
 
-  // Both fit: the room is that of the two.
+  // snprintf() can only cut here, and both fit: the room is that of the two.
   (void)snprintf(start, sizeof(start), "%s%s", reason, (path != NULL) ? SEPARATOR : "");
   size_t start_length = strlen(start);
-  int is_start_whole = (start_length < size);
-  if (is_start_whole == 0) {
-    start_length = st_text_start(start, size - 1);
+  bool is_start_whole = (start_length < size);
+  if (!is_start_whole) {
+    start_length = utf8_measure_start(start, size - 1);
   }
 
-  // Behind a reason that is cut itself, nothing follows.
-  const char *ending = (path != NULL && is_start_whole != 0) ? path : "";
-
-  // The path goes first, because it can stand in the text itself.
-  int is_ending_cut = st_copy_start(ending, SIZE_MAX, &text[start_length], size - start_length);
-  memcpy(text, start, start_length);
-  return (is_start_whole != 0 && is_ending_cut == 0) ? 0 : 1;
+  // The path goes first, because it can stand in the text itself. Behind a reason that is cut
+  // itself, nothing follows.
+  const char *ending = (path != NULL && is_start_whole) ? path : "";
+  str_copy_text_into(ending, &text_out[start_length], size - start_length);
+  memcpy(text_out, start, start_length);
 }

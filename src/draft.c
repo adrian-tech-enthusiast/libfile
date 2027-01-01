@@ -26,15 +26,18 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <unistd.h>
 #include <allocator.h>
-#include "../include/filehelper.h"
-#include "buffer.h"
+#include <str_copy.h>
+#include "../include/file_draft.h"
+#include "../include/file_options.h"
+#include "../include/file_status_codes.h"
+#include "answer.h"
 #include "descriptor.h"
 #include "folder_sync.h"
-#include "stream.h"
 #include "unfinished_file.h"
 
 /**
@@ -75,28 +78,40 @@ struct file_draft {
 /**
  * Free the memory of a draft, and nothing else.
  *
- * @param struct file_draft *draft
- *   The draft.
+ * @param struct file_draft **draft
+ *   The address of the pointer to the draft, which is NULL afterwards.
  */
-static void draft_free(struct file_draft *draft) {
-  allocator_free(draft->unfinished);
-  allocator_free(draft->path);
-  allocator_free(draft);
+static void free_memory(struct file_draft **draft) {
+  allocator_free((*draft)->unfinished);
+  allocator_free((*draft)->path);
+  allocator_free(*draft);
+  *draft = NULL;
 }
 
 /**
  * Let go of all that a draft has: its stream, the lock and its memory. The file stays under the
- * name that it has, and errno as it was.
+ * name that it has.
  *
- * @param struct file_draft *draft
- *   The draft, whose file is open.
+ * @param struct file_draft **draft
+ *   The address of the pointer to the draft, whose file is open. It is NULL afterwards.
  */
-static void draft_destroy(struct file_draft *draft) {
-  if (draft->stream != NULL) {
-    file_internal_stream_close_quietly(draft->stream);
+static void release_draft(struct file_draft **draft) {
+  if ((*draft)->stream != NULL) {
+    (void)fclose((*draft)->stream); // Nobody needs any more what it still holds.
   }
-  file_internal_descriptor_unlock_and_close(draft->descriptor);
-  draft_free(draft);
+  file_internal_descriptor_unlock_and_close((*draft)->descriptor);
+  free_memory(draft);
+}
+
+/**
+ * Delete the file of a draft after a failure, and let go of the draft.
+ *
+ * @param struct file_draft **draft
+ *   The address of the pointer to the draft, whose file is open. It is NULL afterwards.
+ */
+static void discard_draft(struct file_draft **draft) {
+  file_internal_unfinished_discard((*draft)->descriptor, (*draft)->unfinished);
+  release_draft(draft);
 }
 
 /**
@@ -104,28 +119,33 @@ static void draft_destroy(struct file_draft *draft) {
  *
  * @param const char *path
  *   The path that the file gets at the end.
+ * @param struct file_draft **draft_out
+ *   Receives the draft, on success only.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
  *
- * @return struct file_draft*
- *   The draft. NULL with the reason in errno.
+ * @return enum file_status
+ *   FILE_OK for a draft.
  */
-static struct file_draft* draft_create(const char *path) {
-  char *unfinished = file_internal_unfinished_path(path);
-  if (unfinished == NULL) {
-    return NULL;
+static enum file_status create_draft(const char *path, struct file_draft **draft_out, int *system_error_out) {
+  char *unfinished = NULL;
+  enum file_status status = file_internal_unfinished_path(path, &unfinished, system_error_out);
+  if (status != FILE_OK) {
+    return status;
   }
   struct file_draft *draft = allocator_allocate(1, sizeof(*draft));
   if (draft == NULL) {
     allocator_free(unfinished);
-    errno = ENOMEM;
-    return NULL;
+    return file_internal_refuse(FILE_NO_MEMORY, ENOMEM, system_error_out);
   }
   *draft = (struct file_draft){.path = NULL, .unfinished = unfinished, .descriptor = NO_DESCRIPTOR, .stream = NULL};
-  draft->path = file_internal_copy_text(path);
+  draft->path = str_copy_text(path);
   if (draft->path == NULL) {
-    draft_free(draft);
-    return NULL;
+    free_memory(&draft);
+    return file_internal_refuse(FILE_NO_MEMORY, ENOMEM, system_error_out);
   }
-  return draft;
+  *draft_out = draft;
+  return FILE_OK;
 }
 
 /**
@@ -133,18 +153,20 @@ static struct file_draft* draft_create(const char *path) {
  *
  * @param struct file_draft *draft
  *   The draft, which has its two names.
- * @param struct earlier_file *earlier
+ * @param struct earlier_file *earlier_out
  *   Receives what is known about the file that the draft will replace.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
  *
- * @return int
- *   0 when it is open. 1 with the reason in errno: EWOULDBLOCK when another draft has it.
+ * @return enum file_status
+ *   FILE_OK when it is open, and FILE_IN_USE when another draft has it.
  */
-static int draft_open_file(struct file_draft *draft, struct earlier_file *earlier) {
-  if (file_internal_find_earlier_file(draft->path, earlier) != 0) {
-    return 1;
+static enum file_status open_file(struct file_draft *draft, struct earlier_file *earlier_out, int *system_error_out) {
+  enum file_status status = file_internal_find_earlier_file(draft->path, earlier_out, system_error_out);
+  if (status != FILE_OK) {
+    return status;
   }
-  draft->descriptor = file_internal_unfinished_open(draft->unfinished, earlier->permissions);
-  return (draft->descriptor == NO_DESCRIPTOR) ? 1 : 0;
+  return file_internal_unfinished_open(draft->unfinished, earlier_out->permissions, &draft->descriptor, system_error_out);
 }
 
 /**
@@ -152,22 +174,25 @@ static int draft_open_file(struct file_draft *draft, struct earlier_file *earlie
  *
  * @param struct file_draft *draft
  *   The draft, whose file is open.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
  *
- * @return int
- *   0 on success. 1 with the reason in errno.
+ * @return enum file_status
+ *   FILE_OK on success.
  */
-static int draft_open_stream(struct file_draft *draft) {
+static enum file_status open_stream(struct file_draft *draft, int *system_error_out) {
   // Closing the stream closes the copy, and the lock stays with the first one.
   int copy = fcntl(draft->descriptor, F_DUPFD_CLOEXEC, 0);
   if (copy == NO_DESCRIPTOR) {
-    return 1;
+    return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
   }
   draft->stream = fdopen(copy, "wb");
   if (draft->stream == NULL) {
-    file_internal_descriptor_close_quietly(copy);
-    return 1;
+    enum file_status status = file_internal_refuse_as_system(FILE_WRITE_FAILED, errno, system_error_out);
+    file_internal_descriptor_close(copy);
+    return status;
   }
-  return 0;
+  return FILE_OK;
 }
 
 /**
@@ -177,13 +202,14 @@ static int draft_open_stream(struct file_draft *draft) {
  * deleted.
  *
  * @param FILE *stream
- *   The stream. Afterwards errno has the reason, or EIO when the byte is written.
+ *   The stream.
+ *
+ * @return int
+ *   The number of the reason, or EIO when the byte is written.
  */
-static void repeat_failed_write(FILE *stream) {
-  int is_written = fputc('\n', stream) != EOF && fflush(stream) == 0;
-  if (is_written != 0) {
-    errno = EIO;
-  }
+static int repeat_failed_write(FILE *stream) {
+  bool is_written = fputc('\n', stream) != EOF && fflush(stream) == 0;
+  return is_written ? EIO : errno;
 }
 
 /**
@@ -191,16 +217,34 @@ static void repeat_failed_write(FILE *stream) {
  *
  * @param FILE *stream
  *   The stream.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
  *
- * @return int
- *   0 when every write on the stream went well. 1 with the reason in errno.
+ * @return enum file_status
+ *   FILE_OK when every write on the stream went well, otherwise FILE_WRITE_FAILED.
  */
-static int write_out(FILE *stream) {
+static enum file_status write_out(FILE *stream, int *system_error_out) {
   if (ferror(stream) != 0) {
-    repeat_failed_write(stream);
-    return 1;
+    int system_error = repeat_failed_write(stream);
+    return file_internal_refuse(FILE_WRITE_FAILED, system_error, system_error_out);
   }
-  return (fflush(stream) == 0) ? 0 : 1;
+  if (fflush(stream) != 0) {
+    return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
+  }
+  return FILE_OK;
+}
+
+/**
+ * Tell whether a value is one of enum file_sync.
+ *
+ * @param enum file_sync sync
+ *   The value.
+ *
+ * @return bool
+ *   True when it is. 0 is none: nobody has set it.
+ */
+static bool is_known_sync(enum file_sync sync) {
+  return sync == FILE_NOT_SYNCED || sync == FILE_SYNCED;
 }
 
 /**
@@ -210,22 +254,24 @@ static int write_out(FILE *stream) {
  *   The draft.
  * @param enum file_sync sync
  *   Whether to wait until the file is on the disk.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
  *
- * @return int
- *   0 when it is complete. 1 with the reason in errno.
+ * @return enum file_status
+ *   FILE_OK when it is complete, and FILE_BAD_ARGUMENT for a value that is no enum file_sync.
  */
-static int draft_complete_file(const struct file_draft *draft, enum file_sync sync) {
-  if (sync != FILE_NOT_SYNCED && sync != FILE_SYNCED) {
-    errno = EINVAL;
-    return 1;
+static enum file_status complete_file(const struct file_draft *draft, enum file_sync sync, int *system_error_out) {
+  if (!is_known_sync(sync)) {
+    return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
-  if (write_out(draft->stream) != 0) {
-    return 1;
+  enum file_status status = write_out(draft->stream, system_error_out);
+  if (status != FILE_OK || sync == FILE_NOT_SYNCED) {
+    return status;
   }
-  if (sync == FILE_NOT_SYNCED) {
-    return 0;
+  if (fsync(draft->descriptor) != 0) {
+    return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
   }
-  return (fsync(draft->descriptor) == 0) ? 0 : 1;
+  return FILE_OK;
 }
 
 /**
@@ -233,14 +279,19 @@ static int draft_complete_file(const struct file_draft *draft, enum file_sync sy
  *
  * @param struct file_draft *draft
  *   The draft, whose file is complete. It has no stream afterwards, also after a failure.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
  *
- * @return int
- *   0 on success. 1 with the reason in errno.
+ * @return enum file_status
+ *   FILE_OK on success, otherwise FILE_WRITE_FAILED.
  */
-static int draft_close_stream(struct file_draft *draft) {
+static enum file_status close_stream(struct file_draft *draft, int *system_error_out) {
   FILE *stream = draft->stream;
   draft->stream = NULL;
-  return (fclose(stream) == 0) ? 0 : 1;
+  if (fclose(stream) != 0) {
+    return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
+  }
+  return FILE_OK;
 }
 
 /**
@@ -251,112 +302,193 @@ static int draft_close_stream(struct file_draft *draft) {
  *   The draft, whose file is complete.
  * @param enum file_sync sync
  *   Whether to wait.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
  *
- * @return int
- *   0 on success. 1 with the reason in errno: the file is still the unfinished one then. But when
- *   only the folder can't be synced, it has its name.
+ * @return enum file_status
+ *   FILE_OK on success, and FILE_NAME_NOT_SYNCED when the file has its name, and the folder can't
+ *   be synced. After every other failure, the file is still the unfinished one.
  */
-static int draft_give_name(const struct file_draft *draft, enum file_sync sync) {
+static enum file_status give_name(const struct file_draft *draft, enum file_sync sync, int *system_error_out) {
   if (sync == FILE_NOT_SYNCED) {
-    return file_internal_unfinished_rename(draft->descriptor, draft->unfinished, draft->path);
+    return file_internal_unfinished_rename(draft->descriptor, draft->unfinished, draft->path, system_error_out);
   }
 
   // The folder comes first: when it can't be opened, nothing has changed yet.
   int folder = file_internal_folder_open(draft->path);
   if (folder == NO_DESCRIPTOR) {
-    return 1;
+    return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
   }
-  int status = file_internal_unfinished_rename(draft->descriptor, draft->unfinished, draft->path);
-  if (status == 0) {
-    status = file_internal_folder_sync(folder);
+  enum file_status status = file_internal_unfinished_rename(draft->descriptor, draft->unfinished, draft->path, system_error_out);
+  if (status == FILE_OK) {
+    status = file_internal_folder_sync(folder, system_error_out);
   }
-  file_internal_descriptor_close_quietly(folder);
+  file_internal_descriptor_close(folder);
   return status;
 }
 
-/** {@inheritdoc} */
-struct file_draft* file_draft_start(const char *path) {
-  struct file_draft *draft = draft_create(path);
-  if (draft == NULL) {
-    return NULL;
-  }
+/**
+ * Put an open file and a stream into a draft that has only its two names.
+ *
+ * @param struct file_draft **draft
+ *   The address of the pointer to the draft. After a failure, the draft is gone, and so is a file
+ *   that was created here.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
+ *
+ * @return enum file_status
+ *   FILE_OK when the program can write.
+ */
+static enum file_status equip_draft(struct file_draft **draft, int *system_error_out) {
   struct earlier_file earlier;
-  if (draft_open_file(draft, &earlier) != 0) {
-    draft_free(draft);
-    return NULL;
+  enum file_status status = open_file(*draft, &earlier, system_error_out);
+  if (status != FILE_OK) {
+    free_memory(draft);
+    return status;
   }
-  if (file_internal_unfinished_prepare(draft->descriptor, &earlier) != 0 || draft_open_stream(draft) != 0) {
-    file_internal_unfinished_delete_quietly(draft->descriptor, draft->unfinished);
-    draft_destroy(draft);
-    return NULL;
+  status = file_internal_unfinished_prepare((*draft)->descriptor, &earlier, system_error_out);
+  if (status == FILE_OK) {
+    status = open_stream(*draft, system_error_out);
   }
-  return draft;
-}
-
-/** {@inheritdoc} */
-FILE* file_draft_stream(const struct file_draft *draft) {
-  if (draft == NULL) {
-    errno = EINVAL;
-    return NULL;
+  if (status != FILE_OK) {
+    discard_draft(draft);
   }
-  return draft->stream;
-}
-
-/** {@inheritdoc} */
-int file_draft_abandon(struct file_draft *draft) {
-  if (draft == NULL) {
-    errno = EINVAL;
-    return 1;
-  }
-  int status = file_internal_unfinished_delete(draft->descriptor, draft->unfinished);
-  draft_destroy(draft);
   return status;
 }
 
 /** {@inheritdoc} */
-int file_draft_finish(struct file_draft *draft, enum file_sync sync) {
-  if (draft == NULL) {
-    errno = EINVAL;
-    return 1;
+enum file_status file_draft_start(const char *path, struct file_draft **draft_out, int *system_error_out) {
+  if (draft_out == NULL) {
+    return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
+  }
+  *draft_out = NULL;
+  enum file_status status = create_draft(path, draft_out, system_error_out);
+  return (status == FILE_OK) ? equip_draft(draft_out, system_error_out) : status;
+}
+
+/** {@inheritdoc} */
+FILE* file_draft_stream(struct file_draft *draft) {
+  return (draft != NULL) ? draft->stream : NULL;
+}
+
+/** {@inheritdoc} */
+enum file_status file_draft_abandon(struct file_draft **draft, int *system_error_out) {
+  file_internal_give_error(0, system_error_out);
+  if (draft == NULL || *draft == NULL) {
+    return FILE_OK;
+  }
+  enum file_status status = file_internal_unfinished_delete((*draft)->descriptor, (*draft)->unfinished, system_error_out);
+  release_draft(draft);
+  return status;
+}
+
+/** {@inheritdoc} */
+enum file_status file_draft_finish(struct file_draft **draft, enum file_sync sync, int *system_error_out) {
+  if (draft == NULL || *draft == NULL) {
+    return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
+  }
+  file_internal_give_error(0, system_error_out);
+  enum file_status status = complete_file(*draft, sync, system_error_out);
+  if (status == FILE_OK) {
+    status = close_stream(*draft, system_error_out);
   }
 
   // The first end: a part of the file can be missing. Nobody can use it, so it goes.
-  if (draft_complete_file(draft, sync) != 0 || draft_close_stream(draft) != 0) {
-    file_internal_unfinished_delete_quietly(draft->descriptor, draft->unfinished);
-    draft_destroy(draft);
-    return 1;
+  if (status != FILE_OK) {
+    discard_draft(draft);
+    return status;
   }
 
   // The second end: the file is complete, and can't get its name. It stays, so nothing is lost.
-  // And the third one: it has its name, which is on the disk too when that was asked for.
-  int status = draft_give_name(draft, sync);
-  draft_destroy(draft);
+  // And the third one: it has its name. FILE_NAME_NOT_SYNCED says that the name isn't on the disk.
+  status = give_name(*draft, sync, system_error_out);
+  release_draft(draft);
   return status;
 }
 
 /** {@inheritdoc} */
-FILE* file_draft_finish_open(struct file_draft *draft, enum file_sync sync) {
-  if (draft == NULL) {
-    errno = EINVAL;
-    return NULL;
+enum file_status file_write_safely(const char *path, file_writer_function writer, enum file_sync sync, void *context, int *system_error_out) {
+  // file_draft_start() refuses the path. Nobody calls the writer for a file that can't be finished.
+  if (writer == NULL || !is_known_sync(sync)) {
+    return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
+  struct file_draft *draft = NULL;
+  enum file_status status = file_draft_start(path, &draft, system_error_out);
+  if (status != FILE_OK) {
+    return status;
+  }
+  FILE *stream = file_draft_stream(draft);
+  enum file_status writer_status = writer(stream, context);
+  if (writer_status != FILE_OK) {
+    (void)file_draft_abandon(&draft, NULL); // The failure is known already.
+    return file_internal_refuse(FILE_CALLBACK_FAILED, 0, system_error_out);
+  }
+  return file_draft_finish(&draft, sync, system_error_out);
+}
 
-  // The three ends are those of file_draft_finish(). The next line has to stand at the end of
-  // the file, and the program can have gone back to an earlier place.
-  if (draft_complete_file(draft, sync) != 0 || fseek(draft->stream, 0, SEEK_END) != 0) {
-    file_internal_unfinished_delete_quietly(draft->descriptor, draft->unfinished);
-    draft_destroy(draft);
-    return NULL;
+/**
+ * Look at every write of a draft, as complete_file() does, and go to the end of the file: the next
+ * line has to stand there, and the program can have gone back to an earlier place.
+ *
+ * @param const struct file_draft *draft
+ *   The draft.
+ * @param enum file_sync sync
+ *   Whether to wait until the file is on the disk.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
+ *
+ * @return enum file_status
+ *   FILE_OK when the file is complete.
+ */
+static enum file_status complete_and_go_to_end(const struct file_draft *draft, enum file_sync sync, int *system_error_out) {
+  enum file_status status = complete_file(draft, sync, system_error_out);
+  if (status == FILE_OK && fseek(draft->stream, 0, SEEK_END) != 0) {
+    return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
   }
-  if (draft_give_name(draft, sync) != 0) {
-    draft_destroy(draft);
-    return NULL;
-  }
+  return status;
+}
 
-  // The stream is on a copy of the descriptor, and both share the lock. To unlock the file here
-  // would take the lock from the stream too.
-  file_internal_descriptor_close_quietly(draft->descriptor);
-  FILE *stream = draft->stream;
-  draft_free(draft);
+/**
+ * Take the stream out of a draft whose file has its name, and free the rest.
+ *
+ * The stream is on a copy of the descriptor, and both share the lock. To unlock the file here would
+ * take the lock from the stream too.
+ *
+ * @param struct file_draft **draft
+ *   The address of the pointer to the draft, which is NULL afterwards.
+ *
+ * @return FILE*
+ *   The stream, which is open.
+ */
+static FILE* take_stream(struct file_draft **draft) {
+  FILE *stream = (*draft)->stream;
+  file_internal_descriptor_close((*draft)->descriptor);
+  free_memory(draft);
   return stream;
+}
+
+/** {@inheritdoc} */
+enum file_status file_draft_finish_open(struct file_draft **draft, enum file_sync sync, FILE **stream_out, int *system_error_out) {
+  if (stream_out != NULL) {
+    *stream_out = NULL;
+  }
+  if (draft == NULL || *draft == NULL) {
+    return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
+  }
+  file_internal_give_error(0, system_error_out);
+
+  // The three ends are those of file_draft_finish(). Without a place for the stream, nobody could
+  // close it, so this is the first end.
+  enum file_status status = (stream_out != NULL) ? complete_and_go_to_end(*draft, sync, system_error_out) : file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
+  if (status != FILE_OK) {
+    discard_draft(draft);
+    return status;
+  }
+  status = give_name(*draft, sync, system_error_out);
+  if (status == FILE_OK || status == FILE_NAME_NOT_SYNCED) {
+    *stream_out = take_stream(draft);
+    return status;
+  }
+  release_draft(draft);
+  return status;
 }

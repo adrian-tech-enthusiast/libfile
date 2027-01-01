@@ -14,19 +14,21 @@
 */
 
 /**
- * @file read_text_unit_tests.h
- * @brief The tests of file_read_text().
+ * @file status_unit_tests.h
+ * @brief The tests of the sentences for the statuses.
  */
 
-#ifndef READ_TEXT_UNIT_TESTS_H
-#define READ_TEXT_UNIT_TESTS_H
+#ifndef STATUS_UNIT_TESTS_H
+#define STATUS_UNIT_TESTS_H
+
+#include <stddef.h>
 
 /**
- * Run the tests of file_read_text().
+ * Run the tests of file_status_text().
  *
- * @return int
- *   EXIT_SUCCESS if all tests pass, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_read_text_unit_tests(void);
+size_t run_status_unit_tests(void);
 
-#endif // READ_TEXT_UNIT_TESTS_H
+#endif // STATUS_UNIT_TESTS_H
