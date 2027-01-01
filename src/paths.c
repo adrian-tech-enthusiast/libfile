@@ -62,11 +62,11 @@ static size_t length_without_slashes(const char *folder, size_t length) {
 static char* join_folder(const char *folder, size_t folder_length, const char *name) {
   size_t length = length_without_slashes(folder, folder_length);
   size_t name_length = strlen(name);
-  struct st_buffer *path = st_buffer_create(length + 1 + name_length);
-  st_buffer_append_characters(path, folder, length);
-  st_buffer_append(path, "/");
-  st_buffer_append(path, name);
-  return st_buffer_finish(&path);
+  struct str_buffer *path = str_buffer_create(length + 1 + name_length);
+  str_buffer_append_characters(path, folder, length);
+  str_buffer_append(path, "/");
+  str_buffer_append(path, name);
+  return str_buffer_finish(&path);
 }
 
 /** {@inheritdoc} */
@@ -79,7 +79,7 @@ char* file_join_path(const char *folder, const char *name) {
 
   // An empty folder is the current one. A slash would make it the folder "/".
   if (folder[0] == '\0') {
-    return st_copy_text(inner_name);
+    return str_copy_text(inner_name);
   }
   size_t folder_length = strlen(folder);
   return join_folder(folder, folder_length, inner_name);
@@ -101,7 +101,7 @@ char* file_resolve_path(const char *base_file, const char *path) {
   }
   const char *base_name = file_base_name(base_file);
   if (path[0] == '/' || base_name == base_file) {
-    return st_copy_text(path);
+    return str_copy_text(path);
   }
   size_t folder_length = (size_t)(base_name - base_file);
   return join_folder(base_file, folder_length, path);

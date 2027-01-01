@@ -21,12 +21,14 @@
 #ifndef FILE_KIND_UNIT_TESTS_H
 #define FILE_KIND_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Run the tests of file_find_kind() and file_find_stream_kind().
  *
- * @return int
- *   EXIT_SUCCESS if all tests pass, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_file_kind_unit_tests(void);
+size_t run_file_kind_unit_tests(void);
 
 #endif // FILE_KIND_UNIT_TESTS_H

@@ -55,9 +55,9 @@ enum file_status file_internal_refuse_as_system(enum file_status other_status, i
 }
 
 /** {@inheritdoc} */
-enum file_status file_internal_hand_over(enum file_status status, struct st_buffer **buffer, char **bytes_out, size_t *length_out, int *system_error_out) {
-  size_t length = st_buffer_length(*buffer);
-  char *bytes = st_buffer_finish(buffer);
+enum file_status file_internal_hand_over(enum file_status status, struct str_buffer **buffer, char **bytes_out, size_t *length_out, int *system_error_out) {
+  size_t length = str_buffer_length(*buffer);
+  char *bytes = str_buffer_finish(buffer);
   if (status != FILE_OK) {
     allocator_free(bytes);
     return status;

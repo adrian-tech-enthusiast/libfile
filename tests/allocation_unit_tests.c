@@ -22,15 +22,15 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <allocator.h>
 #include <allocator_counter.h>
 #include <allocator_counter_failures.h>
 #include <test.h>
+#include <test_files.h>
 #include "../include/filehelper.h"
 #include "allocation_unit_tests.h"
-#include "test_files.h"
+#include "prepared_files.h"
 
 /**
  * The file and the folder that the jobs write.
@@ -298,7 +298,7 @@ static enum allocator_job_result put_file(void *context) {
   enum file_status status = file_put_contents(JOB_FILE, "the new text", FILE_NOT_SYNCED, NULL);
   enum allocator_job_result result = job_result(status, true);
   const char *expected = (status == FILE_OK) ? "the new text" : "the earlier text";
-  bool is_right = file_holds(JOB_FILE, expected) && unit_test_file_exists(JOB_FILE ".unfinished") == 0;
+  bool is_right = file_holds(JOB_FILE, expected) && unit_test_find_file(JOB_FILE ".unfinished") == UNIT_TEST_NOT_FOUND;
   return (is_right) ? result : ALLOCATOR_JOB_WRONG;
 }
 
@@ -326,38 +326,38 @@ static const struct memory_case memory_cases[] = {
  * @param const struct memory_case *test
  *   The job.
  *
- * @return int
+ * @return size_t
  *   The number of failures: 0 or 1.
  */
-static int check_memory(const struct memory_case *test) {
+static size_t check_memory(const struct memory_case *test) {
   struct allocator_counter *counter = allocator_counter_of_program();
   size_t letter_count = test->letter_count;
   const struct allocator_counter_job counted_job = {.run = test->job, .context = &letter_count, .request_count = test->request_count};
   struct allocator_counter_result result = allocator_counter_fail_both_ways(counter, &counted_job);
-  return unit_test_report(test->name, result.is_right, result.text);
+  return unit_test_report(test->name, result.text, result.is_right);
 }
 
 /**
  * Write a file without any memory.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_writing(void) {
+static size_t check_writing(void) {
   struct allocator_counter *counter = allocator_counter_of_program();
   allocator_counter_fail_from(counter, 1);
   enum allocator_job_result result = overwrite_file(NULL);
   allocator_counter_fail_none(counter);
-  return unit_test_report("file_overwrite()", result == ALLOCATOR_JOB_DONE, "it writes a text without any memory");
+  return unit_test_report("file_overwrite()", "it writes a text without any memory", result == ALLOCATOR_JOB_DONE);
 }
 
 /**
  * Finish a draft without any memory: a program can save its work also when none is left.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_finish(void) {
+static size_t check_finish(void) {
   struct file_draft *draft = start_draft(JOB_FILE);
   FILE *stream = file_draft_stream(draft);
   if (stream != NULL) {
@@ -368,17 +368,17 @@ static int check_finish(void) {
   enum file_status status = file_draft_finish(&draft, FILE_SYNCED, NULL);
   allocator_counter_fail_none(counter);
   bool is_right = status == FILE_OK && file_holds(JOB_FILE, "the text");
-  return unit_test_report("file_draft_finish()", is_right, "it needs no memory, also with a sync");
+  return unit_test_report("file_draft_finish()", "it needs no memory, also with a sync", is_right);
 }
 
 /** {@inheritdoc} */
-int run_allocation_unit_tests(void) {
-  int failure_count = 0;
+size_t run_allocation_unit_tests(void) {
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(memory_cases) / sizeof(memory_cases[0]); i++) {
     failure_count += check_memory(&memory_cases[i]);
   }
   failure_count += check_writing();
   failure_count += check_finish();
   (void)remove(JOB_FILE);
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failure_count;
 }

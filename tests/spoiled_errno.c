@@ -18,6 +18,7 @@
  * @brief Lets each call for memory leave a wrong errno, in front of the counter of the program.
  */
 
+#include <stddef.h>
 #include <errno.h>
 #include <allocator.h>
 #include <allocator_counter.h>

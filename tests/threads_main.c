@@ -23,7 +23,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <allocator.h>
-#include <test.h>
+#include <test_threads.h>
 #include "../include/filehelper.h"
 
 /**
@@ -91,10 +91,10 @@ static bool is_whole(const char *line, size_t length) {
  * @param void *argument
  *   The struct reading of this thread.
  *
- * @return int
- *   0.
+ * @return size_t
+ *   0, because this program counts the lines and not the failures.
  */
-static int read_lines(void *argument) {
+static size_t read_lines(void *argument) {
   struct reading *reading = argument;
   char *line = NULL;
   size_t length = 0;

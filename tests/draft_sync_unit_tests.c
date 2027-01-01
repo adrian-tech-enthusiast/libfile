@@ -27,15 +27,15 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <test.h>
+#include <test_files.h>
 #include "../include/filehelper.h"
 #include "../src/folder_sync.h"
 #include "draft_sync_unit_tests.h"
 #include "planned_calls.h"
-#include "test_files.h"
+#include "prepared_files.h"
 
 /**
  * What the checks are about.
@@ -158,34 +158,34 @@ static void note_files(void *context) {
  * @param finish_function finish
  *   The function.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_order(const char *function, finish_function finish) {
+static size_t check_order(const char *function, finish_function finish) {
   struct sync_notes notes = {.call_count = 0, .is_text_written = false, .is_named = false};
   struct file_draft *draft = start_with_text(SYNC_FILE);
   run_before_call(CALL_FSYNC, note_files, &notes);
   enum file_status status = finish(&draft, FILE_SYNCED, NULL);
   run_before_call(CALL_FSYNC, NULL, NULL);
-  int failure_count = unit_test_report(function, status == FILE_OK && notes.is_text_written, "the text is written out before the file is synced");
+  size_t failure_count = unit_test_report(function, "the text is written out before the file is synced", status == FILE_OK && notes.is_text_written);
   bool is_folder_synced = is_last_synced(SYNC_FOLDER);
   bool is_right = notes.call_count == 2 && notes.is_named && is_folder_synced;
-  return failure_count + unit_test_report(function, is_right, "the folder is synced after the file has its name");
+  return failure_count + unit_test_report(function, "the folder is synced after the file has its name", is_right);
 }
 
 /**
  * Finish a draft whose path names no folder: it is in the current one.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_current_folder(void) {
+static size_t check_current_folder(void) {
   const char *path = "draft_sync_unit_tests.txt";
   struct file_draft *draft = start_with_text(path);
   int status = (file_draft_finish(&draft, FILE_SYNCED, NULL) != FILE_OK);
   bool is_right = status == 0 && file_holds(path, NEW_TEXT) && is_last_synced(".");
   int remove_status = remove(path);
-  return unit_test_report(FINISH, is_right && remove_status == 0, "a path without a folder is in the current one");
+  return unit_test_report(FINISH, "a path without a folder is in the current one", is_right && remove_status == 0);
 }
 
 /**
@@ -264,10 +264,10 @@ static const struct sync_failure sync_failures[] = {
  * @param const struct sync_failure *test
  *   The call.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_sync_failure(const char *function, finish_function finish, const struct sync_failure *test) {
+static size_t check_sync_failure(const char *function, finish_function finish, const struct sync_failure *test) {
   struct file_draft *draft = start_with_text(SYNC_FILE);
   fail_call(test->call, test->number, test->error);
   int system_error = NO_ANSWER;
@@ -277,10 +277,10 @@ static int check_sync_failure(const char *function, finish_function finish, cons
   bool is_never_called = is_failure_left(test->call);
   fail_call(test->call, 0, 0);
   bool is_left = file_holds(SYNC_UNFINISHED, NEW_TEXT);
-  bool is_there = (unit_test_file_exists(SYNC_UNFINISHED) == 1);
+  bool is_there = (unit_test_find_file(SYNC_UNFINISHED) == UNIT_TEST_FOUND);
   bool is_right = file_holds(SYNC_FILE, test->expected_text) && is_left == test->is_unfinished_left && is_there == is_left;
   (void)file_prepare(SYNC_UNFINISHED, NULL); // The next draft would find what is left.
-  return unit_test_report(function, is_as_expected && !is_never_called && is_right, test->name);
+  return unit_test_report(function, test->name, is_as_expected && !is_never_called && is_right);
 }
 
 /**
@@ -291,10 +291,10 @@ static int check_sync_failure(const char *function, finish_function finish, cons
  * @param finish_function finish
  *   The function.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_without_sync(const char *function, finish_function finish) {
+static size_t check_without_sync(const char *function, finish_function finish) {
   struct file_draft *draft = start_with_text(SYNC_FILE);
   fail_call(CALL_FSYNC, 1, EIO);
   fail_call(CALL_OPEN, 1, EIO);
@@ -303,7 +303,7 @@ static int check_without_sync(const char *function, finish_function finish) {
   fail_call(CALL_FSYNC, 0, 0);
   fail_call(CALL_OPEN, 0, 0);
   bool is_right = status == FILE_OK && file_holds(SYNC_FILE, NEW_TEXT);
-  return unit_test_report(function, is_right && is_left, "without a sync, nobody waits for the disk or opens the folder");
+  return unit_test_report(function, "without a sync, nobody waits for the disk or opens the folder", is_right && is_left);
 }
 
 /**
@@ -314,27 +314,27 @@ static int check_without_sync(const char *function, finish_function finish) {
  * @param finish_function finish
  *   The function.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_unknown_sync(const char *function, finish_function finish) {
+static size_t check_unknown_sync(const char *function, finish_function finish) {
   struct file_draft *draft = start_with_text(SYNC_FILE);
   int system_error = NO_ANSWER;
   enum file_status status = finish(&draft, (enum file_sync)3, &system_error);
   bool is_refused = draft == NULL && is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
-  bool is_right = is_refused && file_holds(SYNC_FILE, EARLIER_TEXT) && unit_test_file_exists(SYNC_UNFINISHED) == 0;
-  return unit_test_report(function, is_right, "a sync that is no value of the enum");
+  bool is_right = is_refused && file_holds(SYNC_FILE, EARLIER_TEXT) && unit_test_find_file(SYNC_UNFINISHED) == UNIT_TEST_NOT_FOUND;
+  return unit_test_report(function, "a sync that is no value of the enum", is_right);
 }
 
 /**
  * Finish drafts in a folder that may be changed, and not be read.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_unreadable_folder(void) {
+static size_t check_unreadable_folder(void) {
   if (geteuid() == 0) {
-    return unit_test_report(FINISH, 1, "a check is skipped, because no folder is closed for the administrator");
+    return unit_test_report(FINISH, "a check is skipped, because no folder is closed for the administrator", true);
   }
   struct file_draft *draft = start_with_text(SYNC_FILE);
   int folder_status = chmod(SYNC_FOLDER, S_IWUSR | S_IXUSR);
@@ -342,12 +342,12 @@ static int check_unreadable_folder(void) {
   enum file_status status = file_draft_finish(&draft, FILE_SYNCED, &system_error);
   bool is_refused = is_right_answer(status, FILE_WRITE_FAILED, system_error, EACCES);
   bool is_right = is_refused && file_holds(SYNC_FILE, EARLIER_TEXT) && file_holds(SYNC_UNFINISHED, NEW_TEXT);
-  int failure_count = unit_test_report(FINISH, is_right, "a folder that may not be read can't be synced");
+  size_t failure_count = unit_test_report(FINISH, "a folder that may not be read can't be synced", is_right);
   draft = start_with_text(SYNC_FILE);
   status = file_draft_finish(&draft, FILE_NOT_SYNCED, NULL);
   is_right = status == FILE_OK && file_holds(SYNC_FILE, NEW_TEXT);
   folder_status += chmod(SYNC_FOLDER, S_IRWXU);
-  return failure_count + unit_test_report(FINISH, folder_status == 0 && is_right, "without a sync, it is no obstacle");
+  return failure_count + unit_test_report(FINISH, "without a sync, it is no obstacle", folder_status == 0 && is_right);
 }
 
 /**
@@ -358,11 +358,11 @@ static int check_unreadable_folder(void) {
  * @param finish_function finish
  *   The function.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_function(const char *function, finish_function finish) {
-  int failure_count = check_order(function, finish);
+static size_t check_function(const char *function, finish_function finish) {
+  size_t failure_count = check_order(function, finish);
   for (size_t i = 0; i < sizeof(sync_failures) / sizeof(sync_failures[0]); i++) {
     failure_count += check_sync_failure(function, finish, &sync_failures[i]);
   }
@@ -374,24 +374,24 @@ static int check_function(const char *function, finish_function finish) {
  * Open the folder of a file that stands directly in "/". Only the administrator can write there,
  * so no draft can show it.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_first_folder(void) {
+static size_t check_first_folder(void) {
   char path[] = "/file.txt";
   int descriptor = file_internal_folder_open(path);
   struct stat opened = {0};
   struct stat expected = {0};
   int status = fstat(descriptor, &opened) + stat("/", &expected) + close(descriptor);
   bool is_same = status == 0 && opened.st_dev == expected.st_dev && opened.st_ino == expected.st_ino;
-  int failure_count = unit_test_report("file_internal_folder_open()", is_same, "a file directly in / has this folder");
+  size_t failure_count = unit_test_report("file_internal_folder_open()", "a file directly in / has this folder", is_same);
   return failure_count + unit_test_text("file_internal_folder_open(), the path afterwards,", path, "/file.txt");
 }
 
 /** {@inheritdoc} */
-int run_draft_sync_unit_tests(void) {
+size_t run_draft_sync_unit_tests(void) {
   enum file_status folder_status = file_create_folder(SYNC_FOLDER, NULL);
-  int failure_count = unit_test_report("file_create_folder()", folder_status == FILE_OK, "the folder for the drafts that are synced is there");
+  size_t failure_count = unit_test_report("file_create_folder()", "the folder for the drafts that are synced is there", folder_status == FILE_OK);
   failure_count += check_function(FINISH, file_draft_finish);
   failure_count += check_function(FINISH_OPEN, finish_open_and_close);
   failure_count += check_current_folder();
@@ -399,6 +399,6 @@ int run_draft_sync_unit_tests(void) {
   failure_count += check_unreadable_folder();
   int remove_status = remove(SYNC_FILE);
   remove_status += remove(SYNC_FOLDER);
-  failure_count += unit_test_report("the folder for the drafts that are synced", remove_status == 0, "nothing but the file is left in it");
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  failure_count += unit_test_report("the folder for the drafts that are synced", "nothing but the file is left in it", remove_status == 0);
+  return failure_count;
 }

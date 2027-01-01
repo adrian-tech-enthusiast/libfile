@@ -18,7 +18,7 @@
  * @brief The tests of the sentences for the statuses.
  */
 
-#include <stdlib.h>
+#include <stddef.h>
 #include <test.h>
 #include "../include/file_status_codes.h"
 #include "status_unit_tests.h"
@@ -74,11 +74,11 @@ static const struct status_case status_cases[] = {
 };
 
 /** {@inheritdoc} */
-int run_status_unit_tests(void) {
-  int failure_count = 0;
+size_t run_status_unit_tests(void) {
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(status_cases) / sizeof(status_cases[0]); i++) {
     const char *text = file_status_text(status_cases[i].status);
     failure_count += unit_test_text(status_cases[i].name, text, status_cases[i].expected);
   }
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failure_count;
 }

@@ -28,8 +28,8 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
-#include <str_character.h>
 #include <str_copy.h>
+#include <utf8.h>
 #include "../include/file_status_codes.h"
 
 /**
@@ -57,7 +57,7 @@ static void describe_reason(enum file_status status, int system_error, char *rea
     // The path can follow, so the point at the end goes.
     const char *sentence = file_status_text(status);
     size_t length = strlen(sentence) - 1;
-    st_copy_characters_into(sentence, length, reason_out, REASON_SIZE);
+    str_copy_characters_into(sentence, length, reason_out, REASON_SIZE);
   } else if (strerror_r(system_error, reason_out, REASON_SIZE) != 0) {
     // Without a text of the system, the number is all there is to say. It fits.
     (void)snprintf(reason_out, REASON_SIZE, "Error %d", system_error);
@@ -81,12 +81,12 @@ void file_error_text(enum file_status status, int system_error, const char *path
   size_t start_length = strlen(start);
   bool is_start_whole = (start_length < size);
   if (!is_start_whole) {
-    start_length = st_text_start(start, size - 1);
+    start_length = utf8_measure_start(start, size - 1);
   }
 
   // The path goes first, because it can stand in the text itself. Behind a reason that is cut
   // itself, nothing follows.
   const char *ending = (path != NULL && is_start_whole) ? path : "";
-  st_copy_text_into(ending, &text_out[start_length], size - start_length);
+  str_copy_text_into(ending, &text_out[start_length], size - start_length);
   memcpy(text_out, start, start_length);
 }

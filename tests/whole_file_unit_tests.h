@@ -21,12 +21,14 @@
 #ifndef WHOLE_FILE_UNIT_TESTS_H
 #define WHOLE_FILE_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Run the tests of file_read(), file_get_contents() and file_put_contents().
  *
- * @return int
- *   EXIT_SUCCESS if all tests pass, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_whole_file_unit_tests(void);
+size_t run_whole_file_unit_tests(void);
 
 #endif // WHOLE_FILE_UNIT_TESTS_H

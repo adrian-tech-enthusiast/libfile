@@ -147,7 +147,7 @@ static enum file_visit_step keep_passing_name(const char *name, void *context) {
   if (search->test != NULL && !search->test(name, search->context)) {
     return FILE_VISIT_GO_ON;
   }
-  search->name = st_copy_text(name);
+  search->name = str_copy_text(name);
   return FILE_VISIT_STOP;
 }
 

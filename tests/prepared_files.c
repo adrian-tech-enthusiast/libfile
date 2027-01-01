@@ -14,7 +14,7 @@
 */
 
 /**
- * @file test_files.c
+ * @file prepared_files.c
  * @brief Prepare files, look at them, and look at the answers of the library that is tested.
  */
 
@@ -30,9 +30,9 @@
 #include <string.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
-#include <test.h>
+#include <test_files.h>
 #include "../include/file_status_codes.h"
-#include "test_files.h"
+#include "prepared_files.h"
 
 /**
  * How many files the program could open before forbid_new_files().
@@ -42,7 +42,7 @@ static struct rlimit earlier_file_count;
 /** {@inheritdoc} */
 bool file_holds(const char *path, const char *text) {
   size_t length = strlen(text);
-  return unit_test_file_holds(path, text, length) == 1;
+  return unit_test_has_file_bytes(path, text, length);
 }
 
 /** {@inheritdoc} */
@@ -50,8 +50,7 @@ int file_prepare(const char *path, const char *text) {
   if (text == NULL) {
     return (remove(path) == 0 || errno == ENOENT) ? 0 : 1;
   }
-  size_t length = strlen(text);
-  return unit_test_write_file(path, text, length);
+  return (unit_test_write_text(path, text) == 0) ? 0 : 1;
 }
 
 /** {@inheritdoc} */

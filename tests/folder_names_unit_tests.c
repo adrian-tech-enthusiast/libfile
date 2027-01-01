@@ -27,17 +27,17 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <allocator.h>
-#include <strutils.h>
+#include <str.h>
 #include <test.h>
+#include <test_files.h>
 #include "../include/filehelper.h"
 #include "folder_names_unit_tests.h"
 #include "planned_calls.h"
-#include "test_files.h"
+#include "prepared_files.h"
 
 /**
  * What the checks are about.
@@ -221,14 +221,14 @@ static int create_test_folders(void) {
  *   A name of any folder.
  */
 static void log_full_name(struct visit_log *log, const char *name) {
-  const char *digits = st_text_after(name, FULL_NAME);
+  const char *digits = str_text_after(name, FULL_NAME);
   if (digits == NULL) {
     return;
   }
   size_t digit_count = strlen(digits);
   size_t number = 0;
-  enum st_status status = st_parse_plain_size(digits, digit_count, &number);
-  if (status != ST_OK || number >= FULL_COUNT) {
+  enum str_status status = str_parse_plain_size(digits, digit_count, &number);
+  if (status != STR_OK || number >= FULL_COUNT) {
     return;
   }
   log->full_counts[number]++;
@@ -285,44 +285,44 @@ static bool is_each_once(const size_t *counts, size_t count) {
 /**
  * Visit the folders to their ends.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_complete_visits(void) {
+static size_t check_complete_visits(void) {
   static struct visit_log mixed_log;
   int system_error = NO_ANSWER;
   enum file_visit_status status = file_visit_folder(MIXED_FOLDER, log_name, &mixed_log, &system_error);
   bool is_right = status == FILE_VISIT_COMPLETE && system_error == 0;
   is_right = is_right && mixed_log.call_count == MIXED_COUNT && is_each_once(mixed_log.mixed_counts, MIXED_COUNT);
-  int failure_count = unit_test_report(VISIT, is_right, "each name comes once: of files, a folder, a link, hidden and long ones");
+  size_t failure_count = unit_test_report(VISIT, "each name comes once: of files, a folder, a link, hidden and long ones", is_right);
 
   static struct visit_log empty_log;
   system_error = NO_ANSWER;
   status = file_visit_folder(EMPTY_FOLDER, log_name, &empty_log, &system_error);
   is_right = status == FILE_VISIT_COMPLETE && system_error == 0;
-  failure_count += unit_test_report(VISIT, is_right && empty_log.call_count == 0, "an empty folder has no names");
+  failure_count += unit_test_report(VISIT, "an empty folder has no names", is_right && empty_log.call_count == 0);
 
   static struct visit_log full_log;
   status = file_visit_folder(FULL_FOLDER, log_name, &full_log, NULL);
   is_right = status == FILE_VISIT_COMPLETE && full_log.call_count == FULL_COUNT && is_each_once(full_log.full_counts, FULL_COUNT);
-  return failure_count + unit_test_report(VISIT, is_right, "each of many names comes once");
+  return failure_count + unit_test_report(VISIT, "each of many names comes once", is_right);
 }
 
 /**
  * Delete each file of the full folder during its visit.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_deleting_visitor(void) {
+static size_t check_deleting_visitor(void) {
   static struct visit_log log = {.deletes_files = true};
   enum file_visit_status status = file_visit_folder(FULL_FOLDER, log_name, &log, NULL);
   bool is_right = status == FILE_VISIT_COMPLETE && log.kept_count == 0 && is_each_once(log.full_counts, FULL_COUNT);
-  int failure_count = unit_test_report(VISIT, is_right, "each name comes once to a visitor that deletes its file");
+  size_t failure_count = unit_test_report(VISIT, "each name comes once to a visitor that deletes its file", is_right);
   char *name = NULL;
   enum file_find_status find_status = file_find_name(FULL_FOLDER, NULL, NULL, &name, NULL);
   allocator_free(name);
-  return failure_count + unit_test_report(VISIT, find_status == FILE_NOT_FOUND, "the folder is empty then");
+  return failure_count + unit_test_report(VISIT, "the folder is empty then", find_status == FILE_NOT_FOUND);
 }
 
 /**
@@ -331,17 +331,17 @@ static int check_deleting_visitor(void) {
  * @param size_t last_call
  *   At which one, from 1 on.
  *
- * @return int
+ * @return size_t
  *   0 when the visit ends there; otherwise 1.
  */
-static int check_stop(size_t last_call) {
+static size_t check_stop(size_t last_call) {
   struct visit_log log = {.last_call = last_call};
   int system_error = NO_ANSWER;
   enum file_visit_status status = file_visit_folder(MIXED_FOLDER, log_name, &log, &system_error);
   bool is_stopped = status == FILE_VISIT_STOPPED && system_error == 0;
   char name[PATH_SIZE];
   (void)snprintf(name, sizeof(name), "a visitor stops at name %zu of %zu", last_call, MIXED_COUNT);
-  return unit_test_report(VISIT, is_stopped && log.call_count == last_call, name);
+  return unit_test_report(VISIT, name, is_stopped && log.call_count == last_call);
 }
 
 /**
@@ -366,26 +366,26 @@ static enum file_visit_step leave_errno(const char *name, void *context) {
 /**
  * Visit folders where errno changes on the way: that is no failure of the visit.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_errno(void) {
+static size_t check_errno(void) {
   size_t call_count = 0;
   int system_error = NO_ANSWER;
   enum file_visit_status status = file_visit_folder(MIXED_FOLDER, leave_errno, &call_count, &system_error);
   bool is_right = status == FILE_VISIT_COMPLETE && system_error == 0 && call_count == MIXED_COUNT;
-  int failure_count = unit_test_report(VISIT, is_right, "a visitor may leave a number in errno");
+  size_t failure_count = unit_test_report(VISIT, "a visitor may leave a number in errno", is_right);
   struct visit_log log = {.last_call = 1};
   fail_call(CALL_CLOSEDIR, 1, WRONG_ERROR);
   system_error = NO_ANSWER;
   status = file_visit_folder(MIXED_FOLDER, log_name, &log, &system_error);
   is_right = status == FILE_VISIT_STOPPED && system_error == 0;
-  failure_count += unit_test_report(VISIT, is_right, "the closing says nothing about a visit that was stopped");
+  failure_count += unit_test_report(VISIT, "the closing says nothing about a visit that was stopped", is_right);
   fail_call(CALL_CLOSEDIR, 1, WRONG_ERROR);
   system_error = NO_ANSWER;
   status = file_visit_folder(EMPTY_FOLDER, log_name, &log, &system_error);
   is_right = status == FILE_VISIT_COMPLETE && system_error == 0;
-  return failure_count + unit_test_report(VISIT, is_right, "the closing says nothing about the names that were read");
+  return failure_count + unit_test_report(VISIT, "the closing says nothing about the names that were read", is_right);
 }
 
 /**
@@ -410,22 +410,22 @@ static enum file_visit_step visit_inner_folder(const char *name, void *context) 
 /**
  * Visit a folder during the visit of another one.
  *
- * @return int
+ * @return size_t
  *   0 when both visits are complete; otherwise 1.
  */
-static int check_visit_in_visit(void) {
+static size_t check_visit_in_visit(void) {
   struct visit_log log = {.last_call = 0};
   enum file_visit_status status = file_visit_folder(MIXED_FOLDER, visit_inner_folder, &log, NULL);
-  return unit_test_report(VISIT, status == FILE_VISIT_COMPLETE && log.call_count == 1, "a visitor visits a folder inside");
+  return unit_test_report(VISIT, "a visitor visits a folder inside", status == FILE_VISIT_COMPLETE && log.call_count == 1);
 }
 
 /**
  * Let the folder fail in the middle of a visit and of a search.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_failure_in_the_middle(void) {
+static size_t check_failure_in_the_middle(void) {
   // "." and ".." are names for readdir() too, so at least two of the first four come to nobody.
   struct visit_log log = {.last_call = 0};
   fail_call(CALL_READDIR, 5, EIO);
@@ -434,14 +434,14 @@ static int check_failure_in_the_middle(void) {
   enum file_visit_status status = file_visit_folder(MIXED_FOLDER, log_name, &log, &system_error);
   bool is_right = status == FILE_VISIT_FAILED && system_error == EIO;
   is_right = is_right && log.call_count > 0 && log.call_count < MIXED_COUNT;
-  int failure_count = unit_test_report(VISIT, is_right, "half a folder isn't taken for the whole one");
+  size_t failure_count = unit_test_report(VISIT, "half a folder isn't taken for the whole one", is_right);
 
   char *name = longest_name;
   fail_call(CALL_READDIR, 2, EIO);
   system_error = NO_ANSWER;
   enum file_find_status find_status = file_find_name(EMPTY_FOLDER, NULL, NULL, &name, &system_error);
   is_right = find_status == FILE_SEARCH_FAILED && system_error == EIO;
-  return failure_count + unit_test_report(FIND, is_right && name == NULL, "a folder that can't be read to its end isn't empty");
+  return failure_count + unit_test_report(FIND, "a folder that can't be read to its end isn't empty", is_right && name == NULL);
 }
 
 /**
@@ -470,10 +470,10 @@ static bool is_same_name(const char *name, void *context) {
  * @param const char *check_name
  *   The name of the check.
  *
- * @return int
+ * @return size_t
  *   0 when this comes of it; otherwise 1.
  */
-static int check_search(const char *wanted_name, enum file_find_status expected_status, const char *check_name) {
+static size_t check_search(const char *wanted_name, enum file_find_status expected_status, const char *check_name) {
   char *name = longest_name;
   int system_error = NO_ANSWER;
   enum file_find_status status = file_find_name(MIXED_FOLDER, is_same_name, &wanted_name, &name, &system_error);
@@ -484,17 +484,17 @@ static int check_search(const char *wanted_name, enum file_find_status expected_
     is_right = is_right && name == NULL;
   }
   allocator_free(name);
-  return unit_test_report(FIND, is_right, check_name);
+  return unit_test_report(FIND, check_name, is_right);
 }
 
 /**
  * Search in the folders.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_searches(void) {
-  int failure_count = check_search("file.txt", FILE_FOUND, "the name of a file");
+static size_t check_searches(void) {
+  size_t failure_count = check_search("file.txt", FILE_FOUND, "the name of a file");
   failure_count += check_search("inside", FILE_FOUND, "the name of a folder");
   failure_count += check_search(longest_name, FILE_FOUND, "the longest name");
   failure_count += check_search("missing", FILE_NOT_FOUND, "a name that isn't there");
@@ -504,11 +504,11 @@ static int check_searches(void) {
 
   char *name = longest_name;
   enum file_find_status status = file_find_name(EMPTY_FOLDER, NULL, NULL, &name, NULL);
-  failure_count += unit_test_report(FIND, status == FILE_NOT_FOUND && name == NULL, "without a test, an empty folder has no name");
+  failure_count += unit_test_report(FIND, "without a test, an empty folder has no name", status == FILE_NOT_FOUND && name == NULL);
   status = file_find_name(INNER_FOLDER, NULL, NULL, &name, NULL);
   bool is_right = status == FILE_FOUND && name != NULL && strcmp(name, "deep.txt") == 0;
   allocator_free(name);
-  return failure_count + unit_test_report(FIND, is_right, "without a test, the one name of a folder is found");
+  return failure_count + unit_test_report(FIND, "without a test, the one name of a folder is found", is_right);
 }
 
 /**
@@ -521,54 +521,54 @@ static int check_searches(void) {
  * @param const char *check_name
  *   The name of the checks.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_refusal(const char *path, int expected_error, const char *check_name) {
+static size_t check_refusal(const char *path, int expected_error, const char *check_name) {
   struct visit_log log = {.last_call = 0};
   int system_error = NO_ANSWER;
   enum file_visit_status status = file_visit_folder(path, log_name, &log, &system_error);
   bool is_right = status == FILE_VISIT_FAILED && system_error == expected_error;
-  int failure_count = unit_test_report(VISIT, is_right && log.call_count == 0, check_name);
+  size_t failure_count = unit_test_report(VISIT, check_name, is_right && log.call_count == 0);
   char *name = longest_name;
   system_error = NO_ANSWER;
   enum file_find_status find_status = file_find_name(path, NULL, NULL, &name, &system_error);
   is_right = find_status == FILE_SEARCH_FAILED && system_error == expected_error;
-  return failure_count + unit_test_report(FIND, is_right && name == NULL, check_name);
+  return failure_count + unit_test_report(FIND, check_name, is_right && name == NULL);
 }
 
 /**
  * Check what can't be visited.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_refusals(void) {
-  int failure_count = check_refusal(TEST_FILE, ENOTDIR, "a file is no folder");
+static size_t check_refusals(void) {
+  size_t failure_count = check_refusal(TEST_FILE, ENOTDIR, "a file is no folder");
   failure_count += check_refusal(TEST_FOLDER "/missing", ENOENT, "a folder that isn't there");
   failure_count += check_refusal("", ENOENT, "an empty path");
   failure_count += check_refusal(NULL, EINVAL, "a path that is NULL");
   int system_error = NO_ANSWER;
   enum file_visit_status status = file_visit_folder(MIXED_FOLDER, NULL, NULL, &system_error);
   bool is_right = status == FILE_VISIT_FAILED && system_error == EINVAL;
-  failure_count += unit_test_report(VISIT, is_right, "a visitor that is NULL");
+  failure_count += unit_test_report(VISIT, "a visitor that is NULL", is_right);
   system_error = NO_ANSWER;
   enum file_find_status find_status = file_find_name(MIXED_FOLDER, NULL, NULL, NULL, &system_error);
   is_right = find_status == FILE_SEARCH_FAILED && system_error == EINVAL;
-  failure_count += unit_test_report(FIND, is_right, "a place for the name that is NULL");
+  failure_count += unit_test_report(FIND, "a place for the name that is NULL", is_right);
   if (geteuid() == 0) {
-    return failure_count + unit_test_report(VISIT, 1, "a check is skipped, because no folder is closed for the administrator");
+    return failure_count + unit_test_report(VISIT, "a check is skipped, because no folder is closed for the administrator", true);
   }
   int close_status = chmod(CLOSED_FOLDER, S_IWUSR | S_IXUSR);
-  failure_count += unit_test_report("chmod()", close_status == 0, "nobody may read the closed folder");
+  failure_count += unit_test_report("chmod()", "nobody may read the closed folder", close_status == 0);
   return failure_count + check_refusal(CLOSED_FOLDER, EACCES, "a folder that the program may not read");
 }
 
 /** {@inheritdoc} */
-int run_folder_names_unit_tests(void) {
+size_t run_folder_names_unit_tests(void) {
   remove_test_folders();
   int create_status = create_test_folders();
-  int failure_count = unit_test_report("the folders to visit", create_status == 0, "they are there");
+  size_t failure_count = unit_test_report("the folders to visit", "they are there", create_status == 0);
   failure_count += check_complete_visits();
   failure_count += check_deleting_visitor();
   for (size_t i = 1; i <= MIXED_COUNT; i++) {
@@ -580,7 +580,7 @@ int run_folder_names_unit_tests(void) {
   failure_count += check_searches();
   failure_count += check_refusals();
   remove_test_folders();
-  bool is_left = (unit_test_file_exists(TEST_FOLDER) == 1);
-  failure_count += unit_test_report("the folders to visit", !is_left, "nothing is left of them");
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  bool is_left = (unit_test_find_file(TEST_FOLDER) == UNIT_TEST_FOUND);
+  failure_count += unit_test_report("the folders to visit", "nothing is left of them", !is_left);
+  return failure_count;
 }

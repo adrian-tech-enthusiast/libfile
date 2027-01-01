@@ -14,13 +14,13 @@
 */
 
 /**
- * @file test_files.h
+ * @file prepared_files.h
  * @brief Prepare files and look at them, without the library that is tested. And what several
  *   tests need: a full device, a large length, a path that is refused, and a look at an answer.
  */
 
-#ifndef TEST_FILES_H
-#define TEST_FILES_H
+#ifndef PREPARED_FILES_H
+#define PREPARED_FILES_H
 
 #include <stdbool.h>
 #include <stdio.h>
@@ -184,4 +184,4 @@ int forbid_new_files(void);
  */
 int allow_new_files(void);
 
-#endif // TEST_FILES_H
+#endif // PREPARED_FILES_H

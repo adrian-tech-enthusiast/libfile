@@ -22,13 +22,12 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <test.h>
 #include "../include/filehelper.h"
 #include "error_text_unit_tests.h"
 #include "planned_calls.h"
-#include "test_files.h"
+#include "prepared_files.h"
 
 /**
  * What the checks are about.
@@ -124,10 +123,10 @@ static const struct reason_case reason_cases[] = {
  * @param const struct reason_case *test
  *   The case.
  *
- * @return int
+ * @return size_t
  *   0 when the text is right; otherwise 1.
  */
-static int check_reason(const struct reason_case *test) {
+static size_t check_reason(const struct reason_case *test) {
   char text[TEXT_SIZE] = UNTOUCHED;
 
   // The number says all of it, so the status doesn't count.
@@ -136,7 +135,7 @@ static int check_reason(const struct reason_case *test) {
   const char *shown_path = (test->path != NULL) ? test->path : "NULL";
   char name[NAME_SIZE];
   (void)snprintf(name, sizeof(name), "number %d, the path \"%s\" and size %zu give \"%s\" (\"%s\")", test->system_error, shown_path, test->size, test->expected_text, text);
-  return unit_test_report(ERROR_TEXT, is_same, name);
+  return unit_test_report(ERROR_TEXT, name, is_same);
 }
 
 /**
@@ -145,10 +144,10 @@ static int check_reason(const struct reason_case *test) {
  * @param size_t offset
  *   Where the path begins in the text.
  *
- * @return int
+ * @return size_t
  *   0 when the text is right; otherwise 1.
  */
-static int check_path_in_the_text(size_t offset) {
+static size_t check_path_in_the_text(size_t offset) {
   char text[TEXT_SIZE] = "";
   char *path = &text[offset];
   memcpy(path, "settings/main.ini", sizeof("settings/main.ini"));
@@ -156,17 +155,17 @@ static int check_path_in_the_text(size_t offset) {
   bool is_same = (strcmp(text, "Is a directory: settings/main.ini") == 0);
   char name[NAME_SIZE];
   (void)snprintf(name, sizeof(name), "a path at byte %zu of the text itself", offset);
-  return unit_test_report(ERROR_TEXT, is_same, name);
+  return unit_test_report(ERROR_TEXT, name, is_same);
 }
 
 /**
  * Describe an error in a language with letters of two bytes, and cut the reason inside such
  * a letter. The byte that is free then gets nothing of the path.
  *
- * @return int
+ * @return size_t
  *   0 when the text ends in front of the letter; otherwise 1.
  */
-static int check_cut_reason(void) {
+static size_t check_cut_reason(void) {
   char text[sizeof("Zugriff verw") + 1] = UNTOUCHED;
   plan_error_text("Zugriff verw\xc3\xa4hrt");
   file_error_text(FILE_READ_FAILED, EACCES, "settings.ini", text, sizeof(text));
@@ -181,10 +180,10 @@ static int check_cut_reason(void) {
  * @param const char *expected_text
  *   The text.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_latin_reason(size_t size, const char *expected_text) {
+static size_t check_latin_reason(size_t size, const char *expected_text) {
   char text[TEXT_SIZE] = UNTOUCHED;
   plan_error_text("Acc\xe8s refus\xe9");
   file_error_text(FILE_READ_FAILED, EACCES, NULL, text, size);
@@ -196,10 +195,10 @@ static int check_latin_reason(size_t size, const char *expected_text) {
 /**
  * Write why a file couldn't be read, with what the call gave.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_failed_read(void) {
+static size_t check_failed_read(void) {
   const char *path = "missing.txt";
   size_t length = 0;
   char *contents = NULL;
@@ -265,11 +264,11 @@ static const struct sentence_case sentence_cases[] = {
 /**
  * Write the text of each status that comes without a number.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_sentences(void) {
-  int failure_count = 0;
+static size_t check_sentences(void) {
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(sentence_cases) / sizeof(sentence_cases[0]); i++) {
     const struct sentence_case *test = &sentence_cases[i];
     char text[TEXT_SIZE] = UNTOUCHED;
@@ -282,8 +281,8 @@ static int check_sentences(void) {
 }
 
 /** {@inheritdoc} */
-int run_error_text_unit_tests(void) {
-  int failure_count = 0;
+size_t run_error_text_unit_tests(void) {
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(reason_cases) / sizeof(reason_cases[0]); i++) {
     failure_count += check_reason(&reason_cases[i]);
   }
@@ -299,5 +298,5 @@ int run_error_text_unit_tests(void) {
   failure_count += check_latin_reason(12, "Acc\xe8s refus");
   failure_count += check_failed_read();
   failure_count += check_sentences();
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failure_count;
 }

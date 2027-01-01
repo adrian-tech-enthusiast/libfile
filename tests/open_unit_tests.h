@@ -21,13 +21,15 @@
 #ifndef OPEN_UNIT_TESTS_H
 #define OPEN_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Run the tests of file_open(), file_create(), file_overwrite(), file_update() and
  * file_extend().
  *
- * @return int
- *   EXIT_SUCCESS if all tests pass, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_open_unit_tests(void);
+size_t run_open_unit_tests(void);
 
 #endif // OPEN_UNIT_TESTS_H
