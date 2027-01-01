@@ -122,9 +122,9 @@ more. `file_update_locked()` does the three steps. What is different:
 - **The functions for the text of a path** return `NULL` without a number: for a `NULL` path,
   and without memory.
 
-**The header has the name of the library:** `filehelper.h` is `file.h`, and `filehelper_analyzer.h` is
-`file_analyzer.h`. The compiler still finds the old ones in `/usr/local/include`, so delete them there
-before you build.
+**The header has the name of the library:** `filehelper.h` is `file.h`, and `filehelper_analyzer.h`
+is `file_analyzer.h`. The compiler still finds the old ones in `/usr/local/include`, so delete them
+there before you build.
 
 `file.h` includes a header for each subject now, such as `file_stream.h` and `file_draft.h`.
 The header files are ten with the one for gcc's analyzer, and `file.h` doesn't compile without
