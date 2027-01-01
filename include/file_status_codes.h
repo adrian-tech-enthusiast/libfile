@@ -255,8 +255,9 @@ const char* file_status_text(enum file_status status);
  *   The number that the failed call gave through system_error_out. For a number that the system
  *   doesn't know, the text says so.
  * @param const char *path
- *   The path of the file, or NULL for the reason alone. It may stand in text_out itself, and the
- *   message takes its place then.
+ *   The path of the file, or NULL for the reason alone. Each control character in it, such as a
+ *   line break, is written as one space, so that the message stays on one line. The path may stand
+ *   in text_out itself, and the message takes its place then.
  * @param char *text_out
  *   Receives the text with its closing zero byte. With NULL, nothing is written.
  * @param size_t size
