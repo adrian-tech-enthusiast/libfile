@@ -139,7 +139,8 @@ static enum file_status read_locked_bytes(FILE *stream, size_t max_length, struc
 /** {@inheritdoc} */
 enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out, int *system_error_out) {
   // The caller has freed the line before, and must not find it here again.
-  if (!file_internal_clear_bytes(line_out, length_out) || stream == NULL || max_length == 0) {
+  bool has_all = file_internal_clear_bytes(line_out, length_out) && stream != NULL && max_length > 0;
+  if (!has_all || file_is_wide_stream(stream)) {
     file_internal_give_error(EINVAL, system_error_out);
     return FILE_LINE_FAILED;
   }

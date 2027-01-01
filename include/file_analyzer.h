@@ -38,6 +38,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <wchar.h>
 #include <allocator.h>
 
 /**
@@ -259,6 +260,19 @@ static inline enum file_place_status file_compare_place(FILE *stream, const char
 static inline enum file_kind file_find_stream_kind(FILE *stream, int *system_error_out) {
   enum file_place_status status = file_compare_place(stream, "", system_error_out);
   return (status == FILE_SAME_PLACE) ? FILE_KIND_FILE : FILE_KIND_UNKNOWN;
+}
+
+/**
+ * Look at a stream and leave it open, as file_is_wide_stream() does.
+ *
+ * @param FILE *stream
+ *   The stream.
+ *
+ * @return bool
+ *   True when it was set to wide characters.
+ */
+static inline bool file_is_wide_stream(FILE *stream) {
+  return stream != NULL && fwide(stream, 0) > 0;
 }
 
 /**
