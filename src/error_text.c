@@ -26,9 +26,9 @@
 
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdio.h>
 #include <string.h>
 #include <str_copy.h>
+#include <str_rule_exceptions.h>
 #include <utf8.h>
 #include "../include/file_status_codes.h"
 
@@ -60,7 +60,7 @@ static void describe_reason(enum file_status status, int system_error, char *rea
     str_copy_characters_into(sentence, length, reason_out, REASON_SIZE);
   } else if (strerror_r(system_error, reason_out, REASON_SIZE) != 0) {
     // Without a text of the system, the number is all there is to say. It fits.
-    (void)snprintf(reason_out, REASON_SIZE, "Error %d", system_error);
+    str_format_text(reason_out, REASON_SIZE, "Error %d", system_error);
   } else {
     // The system has written its text.
   }
@@ -76,8 +76,8 @@ void file_error_text(enum file_status status, int system_error, const char *path
 
   char start[REASON_SIZE + sizeof(SEPARATOR)];
 
-  // snprintf() can only cut here, and both fit: the room is that of the two.
-  (void)snprintf(start, sizeof(start), "%s%s", reason, (path != NULL) ? SEPARATOR : "");
+  // Both fit: the room is that of the two.
+  str_format_text(start, sizeof(start), "%s%s", reason, (path != NULL) ? SEPARATOR : "");
   size_t start_length = strlen(start);
   bool is_start_whole = (start_length < size);
   if (!is_start_whole) {
