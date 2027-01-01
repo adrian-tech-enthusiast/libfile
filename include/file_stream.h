@@ -29,7 +29,7 @@
 #include "file_options.h"
 #include "file_status_codes.h"
 
-#ifndef FILEHELPER_FOR_ANALYZER // For gcc's analyzer, they stand in filehelper_analyzer.h.
+#ifndef FILE_FOR_ANALYZER // For gcc's analyzer, they stand in file_analyzer.h.
 
 /**
  * Open a file to read it.
@@ -312,6 +312,6 @@ enum file_status file_read_rest(FILE *stream, size_t max_length, char **bytes_ou
  */
 enum file_status file_close(FILE *stream, int *system_error_out);
 
-#endif // FILEHELPER_FOR_ANALYZER
+#endif // FILE_FOR_ANALYZER
 
 #endif // FILE_STREAM_H

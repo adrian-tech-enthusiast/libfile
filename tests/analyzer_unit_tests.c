@@ -16,7 +16,7 @@
 /**
  * @file analyzer_unit_tests.c
  * @brief The tests of the functions in analyzer_parameters.c, with drafts and streams of
- *   filehelper_analyzer.h.
+ *   file_analyzer.h.
  */
 
 #include <errno.h>
@@ -25,7 +25,7 @@
 #include <stdio.h>
 #include <test.h>
 #include <test_surroundings.h>
-#include "../include/filehelper_analyzer.h"
+#include "../include/file_analyzer.h"
 #include "analyzer_parameters.h"
 #include "analyzer_unit_tests.h"
 #include "planned_calls.h"
@@ -34,7 +34,7 @@
 /**
  * What the checks are about.
  */
-#define HEADER "filehelper_analyzer.h"
+#define HEADER "file_analyzer.h"
 
 /**
  * The file of the tests, and one in a folder that isn't there.

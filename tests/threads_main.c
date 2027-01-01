@@ -24,7 +24,7 @@
 #include <string.h>
 #include <allocator.h>
 #include <test_threads.h>
-#include "../include/filehelper.h"
+#include "../include/file.h"
 
 /**
  * The file that the threads read together.

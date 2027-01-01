@@ -27,7 +27,7 @@
 #include <allocator.h>
 #include <allocator_counter.h>
 #include <allocator_counter_failures.h>
-#include "../include/filehelper.h"
+#include "../include/file.h"
 #include "prepared_files.h"
 
 /**

@@ -31,7 +31,7 @@
 #include <unistd.h>
 #include <test.h>
 #include <test_files.h>
-#include "../include/filehelper.h"
+#include "../include/file.h"
 #include "../src/folder_sync.h"
 #include "draft_sync_unit_tests.h"
 #include "planned_calls.h"

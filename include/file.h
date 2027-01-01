@@ -14,7 +14,7 @@
 */
 
 /**
- * @file filehelper.h
+ * @file file.h
  * @brief Read and write files, lock them, and work with folders and paths.
  *
  * This header includes one for each subject. A program that needs one subject can include that
@@ -37,8 +37,8 @@
  *   file_error_text(), see file_status_codes.h.
  */
 
-#ifndef FILEHELPER_H
-#define FILEHELPER_H
+#ifndef FILE_H
+#define FILE_H
 
 #include "file_contents.h"
 #include "file_draft.h"
@@ -49,4 +49,4 @@
 #include "file_status_codes.h"
 #include "file_stream.h"
 
-#endif // FILEHELPER_H
+#endif // FILE_H

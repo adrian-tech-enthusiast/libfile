@@ -38,7 +38,7 @@
 #include <prng.h>
 #include <test.h>
 #include <test_files.h>
-#include "../include/filehelper.h"
+#include "../include/file.h"
 #include "prepared_files.h"
 #include "read_line_unit_tests.h"
 

@@ -95,14 +95,14 @@ The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libfile/releases). After the two libraries
 above, these commands install version 3.7.0:
 
-1. Download the library and its headers. `filehelper_analyzer.h` is only for gcc's static analyzer,
+1. Download the library and its headers. `file_analyzer.h` is only for gcc's static analyzer,
    see [below](#gccs-static-analyzer):
 
    ```bash
    VERSION=v3.7.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libfile/releases/download/$VERSION/libfile.so.3 -o /usr/local/lib/libfile.so.3
    sudo ln -sf libfile.so.3 /usr/local/lib/libfile.so
-   for header in filehelper filehelper_analyzer file_contents file_draft file_folder file_options file_path file_place file_status_codes file_stream; do
+   for header in file file_analyzer file_contents file_draft file_folder file_options file_path file_place file_status_codes file_stream; do
      sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libfile/$VERSION/include/$header.h -o /usr/local/include/$header.h
    done
    ```
@@ -134,7 +134,7 @@ It writes a text to `example.txt` and reads it back:
 #include <stdio.h>
 #include <stdlib.h>
 #include <allocator.h>
-#include <filehelper.h>
+#include <file.h>
 
 /**
  * Say why a call failed.
@@ -182,7 +182,7 @@ that somebody else chooses, give the largest number of bytes that you want to re
 #include <stdio.h>
 #include <stdlib.h>
 #include <allocator.h>
-#include <filehelper.h>
+#include <file.h>
 
 /**
  * Say why a call failed.
@@ -229,7 +229,7 @@ It creates the folder `results` with the folder `2026` in it, and writes a table
 #include <stdio.h>
 #include <stdlib.h>
 #include <allocator.h>
-#include <filehelper.h>
+#include <file.h>
 
 /**
  * Say why a call failed.
@@ -276,7 +276,7 @@ It writes three names to `names.txt`, and reads the file one line at a time:
 #include <stdio.h>
 #include <stdlib.h>
 #include <allocator.h>
-#include <filehelper.h>
+#include <file.h>
 
 /**
  * Say why a call failed.
@@ -343,7 +343,7 @@ second program that asks for the lock is refused:
 ```c
 #include <stdio.h>
 #include <stdlib.h>
-#include <filehelper.h>
+#include <file.h>
 
 /**
  * Say why a call failed.
@@ -395,7 +395,7 @@ killed in the middle leaves an earlier table as it was:
 #include <stdio.h>
 #include <stdlib.h>
 #include <allocator.h>
-#include <filehelper.h>
+#include <file.h>
 
 /**
  * Say why a call failed.
@@ -459,7 +459,7 @@ The last line of `numbers.txt` has no line break. The new line still becomes a l
 #include <stdio.h>
 #include <stdlib.h>
 #include <allocator.h>
-#include <filehelper.h>
+#include <file.h>
 
 /**
  * Say why a call failed.
@@ -520,7 +520,7 @@ It writes two letters into the folder `letters`, and counts what is in there. Th
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <filehelper.h>
+#include <file.h>
 
 /**
  * At how many names the program stops counting.
@@ -574,15 +574,15 @@ gcc -o my_program my_program.c -lfile -lstr -lallocator
 ### gcc's static analyzer
 
 `gcc -fanalyzer` knows `fopen()` and `fclose()` by their names, and says nothing about a file that
-stays open behind other functions, or about a line that is never freed. `filehelper_analyzer.h`
+stays open behind other functions, or about a line that is never freed. `file_analyzer.h`
 shows it what the functions that have a stream, a draft or a line do. Include it before every other
-header of libfile. For that check, and only there, let it take the place of `filehelper.h`, and the
+header of libfile. For that check, and only there, let it take the place of `file.h`, and the
 header of the same kind that liballocator has the place of `allocator.h`, with two files in a folder
 of their own:
 
 ```bash
 mkdir analyzer
-echo '#include <filehelper_analyzer.h>' > analyzer/filehelper.h
+echo '#include <file_analyzer.h>' > analyzer/file.h
 echo '#include <allocator_analyzer.h>' > analyzer/allocator.h
 gcc -fanalyzer -Wsystem-headers -Ianalyzer -c my_program.c
 ```
@@ -592,7 +592,7 @@ header in place for a library that names libfile in `.github/deps.txt`.
 
 ## API
 
-`filehelper.h` includes a header for each subject, and each function is described there. A program
+`file.h` includes a header for each subject, and each function is described there. A program
 that needs one subject can include that header alone.
 
 Every call that asks the system has the same form:

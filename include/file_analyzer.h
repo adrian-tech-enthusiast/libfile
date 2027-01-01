@@ -14,13 +14,13 @@
 */
 
 /**
- * @file filehelper_analyzer.h
- * @brief Show gcc's static analyzer what the functions of filehelper.h that have a stream, a draft
+ * @file file_analyzer.h
+ * @brief Show gcc's static analyzer what the functions of file.h that have a stream, a draft
  *   or a line do.
  *
  * gcc's analyzer knows fopen() and fclose() by their names, and says nothing about a file that
  * stays open behind other functions, or about a line that is never freed. This header is only for
- * that check, where it takes the place of filehelper.h, as README.md shows. In a program it would
+ * that check, where it takes the place of file.h, as README.md shows. In a program it would
  * go around the library.
  *
  * A stream or a draft that is NULL is refused here too, so that the analyzer doesn't report a
@@ -31,8 +31,8 @@
  * file_stream.h or file_draft.h, which describes them.
  */
 
-#ifndef FILEHELPER_ANALYZER_H
-#define FILEHELPER_ANALYZER_H
+#ifndef FILE_ANALYZER_H
+#define FILE_ANALYZER_H
 
 #include <errno.h>
 #include <stdbool.h>
@@ -43,8 +43,8 @@
 /**
  * Tells file_stream.h and file_draft.h that their functions stand here.
  */
-#define FILEHELPER_FOR_ANALYZER
-#include "filehelper.h"
+#define FILE_FOR_ANALYZER
+#include "file.h"
 
 /**
  * Write the number of an answer, and give its status.
@@ -581,4 +581,4 @@ static inline enum file_status file_draft_abandon(struct file_draft **draft, int
   return file_draft_finish(draft, FILE_NOT_SYNCED, system_error_out);
 }
 
-#endif // FILEHELPER_ANALYZER_H
+#endif // FILE_ANALYZER_H

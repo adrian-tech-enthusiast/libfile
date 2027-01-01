@@ -15,8 +15,8 @@
 
 /**
  * @file analyzer_main.c
- * @brief Use the functions of filehelper_analyzer.h, which gcc's analyzer reads in place of
- *   filehelper.h.
+ * @brief Use the functions of file_analyzer.h, which gcc's analyzer reads in place of
+ *   file.h.
  */
 
 #include <stdbool.h>
@@ -25,7 +25,7 @@
 #include <allocator.h>
 #include <allocator_counter.h>
 #include <allocator_counter_failures.h>
-#include "../include/filehelper_analyzer.h"
+#include "../include/file_analyzer.h"
 
 /**
  * The file that the program writes and reads.
@@ -284,7 +284,7 @@ static void print_openings(void) {
 }
 
 /**
- * Use every function that filehelper_analyzer.h describes, and print what it gives.
+ * Use every function that file_analyzer.h describes, and print what it gives.
  *
  * @return int
  *   EXIT_SUCCESS, or EXIT_FAILURE when the counter can't be set.

@@ -82,7 +82,7 @@ typedef enum file_status (*file_writer_function)(FILE *stream, void *context);
  */
 enum file_status file_write_safely(const char *path, file_writer_function writer, enum file_sync sync, void *context, int *system_error_out);
 
-#ifndef FILEHELPER_FOR_ANALYZER // For gcc's analyzer, they stand in filehelper_analyzer.h.
+#ifndef FILE_FOR_ANALYZER // For gcc's analyzer, they stand in file_analyzer.h.
 
 /**
  * Start a file that gets its name only when it is complete.
@@ -242,7 +242,7 @@ enum file_status file_draft_finish_open(struct file_draft **draft, enum file_syn
  */
 enum file_status file_draft_abandon(struct file_draft **draft, int *system_error_out);
 
-#endif // FILEHELPER_FOR_ANALYZER
+#endif // FILE_FOR_ANALYZER
 
 /**
  * Delete the unfinished file that a killed program has left.

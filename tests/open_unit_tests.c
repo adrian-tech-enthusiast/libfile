@@ -36,7 +36,7 @@
 #include <test.h>
 #include <test_files.h>
 #include <test_surroundings.h>
-#include "../include/filehelper.h"
+#include "../include/file.h"
 #include "open_unit_tests.h"
 #include "planned_calls.h"
 #include "prepared_files.h"

@@ -24,7 +24,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <test.h>
-#include "../include/filehelper.h"
+#include "../include/file.h"
 #include "error_text_unit_tests.h"
 #include "planned_calls.h"
 #include "prepared_files.h"

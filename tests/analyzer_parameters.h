@@ -24,7 +24,7 @@
 
 #include <stdbool.h>
 #include <stdio.h>
-#include "../include/filehelper_analyzer.h"
+#include "../include/file_analyzer.h"
 
 /**
  * Write a text into a draft of the caller, who has asked whether it started, and finish it.

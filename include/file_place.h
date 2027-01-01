@@ -102,7 +102,7 @@ enum file_find_status file_find(const char *path, int *system_error_out);
  */
 enum file_kind file_find_kind(const char *path, int *system_error_out);
 
-#ifndef FILEHELPER_FOR_ANALYZER // For gcc's analyzer, they stand in filehelper_analyzer.h.
+#ifndef FILE_FOR_ANALYZER // For gcc's analyzer, they stand in file_analyzer.h.
 
 /**
  * Find out what kind of thing an open stream reads from.
@@ -148,7 +148,7 @@ enum file_kind file_find_stream_kind(FILE *stream, int *system_error_out);
  */
 enum file_place_status file_compare_place(FILE *stream, const char *path, int *system_error_out);
 
-#endif // FILEHELPER_FOR_ANALYZER
+#endif // FILE_FOR_ANALYZER
 
 /**
  * Delete a file. A folder is refused, also an empty one.

@@ -34,7 +34,7 @@
 #include <str.h>
 #include <test.h>
 #include <test_files.h>
-#include "../include/filehelper.h"
+#include "../include/file.h"
 #include "folder_names_unit_tests.h"
 #include "planned_calls.h"
 #include "prepared_files.h"

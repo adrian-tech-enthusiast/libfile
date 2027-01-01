@@ -29,7 +29,7 @@
 #include <stdio.h>
 #include <unistd.h>
 #include <test.h>
-#include "../include/filehelper.h"
+#include "../include/file.h"
 #include "planned_calls.h"
 #include "prepared_files.h"
 #include "stream_place_unit_tests.h"

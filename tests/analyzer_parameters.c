@@ -15,7 +15,7 @@
 
 /**
  * @file analyzer_parameters.c
- * @brief Functions that gcc's analyzer must not report when it reads filehelper_analyzer.h.
+ * @brief Functions that gcc's analyzer must not report when it reads file_analyzer.h.
  *
  * They have a file of their own, and their calls stand in another one: the analyzer looks at
  * each function alone then. In a file with their callers, it gives up before it has done that.
@@ -25,7 +25,7 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <allocator.h>
-#include "../include/filehelper_analyzer.h"
+#include "../include/file_analyzer.h"
 #include "analyzer_parameters.h"
 
 /** {@inheritdoc} */

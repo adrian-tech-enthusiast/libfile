@@ -24,7 +24,7 @@
 #include <string.h>
 #include <allocator.h>
 #include <test.h>
-#include "../include/filehelper.h"
+#include "../include/file.h"
 #include "paths_unit_tests.h"
 #include "prepared_files.h"
 

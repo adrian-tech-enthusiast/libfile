@@ -33,7 +33,7 @@
 #include <allocator.h>
 #include <test.h>
 #include <test_files.h>
-#include "../include/filehelper.h"
+#include "../include/file.h"
 #include "planned_calls.h"
 #include "prepared_files.h"
 #include "whole_file_unit_tests.h"

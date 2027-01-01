@@ -28,7 +28,7 @@
 #include <allocator_counter_failures.h>
 #include <test.h>
 #include <test_files.h>
-#include "../include/filehelper.h"
+#include "../include/file.h"
 #include "allocation_unit_tests.h"
 #include "prepared_files.h"
 

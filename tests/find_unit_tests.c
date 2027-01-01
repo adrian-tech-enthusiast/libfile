@@ -31,7 +31,7 @@
 #include <unistd.h>
 #include <test.h>
 #include <test_files.h>
-#include "../include/filehelper.h"
+#include "../include/file.h"
 #include "find_unit_tests.h"
 #include "prepared_files.h"
 
