@@ -79,19 +79,18 @@ enum file_status file_internal_descriptor_lock(int descriptor, int *system_error
 }
 
 /** {@inheritdoc} */
-enum file_place file_internal_descriptor_place(int descriptor, const char *path, int *system_error_out) {
+enum file_place_status file_internal_descriptor_place(int descriptor, const char *path, int *system_error_out) {
   struct stat file;
   struct stat file_at_path;
   if (fstat(descriptor, &file) != 0 || stat(path, &file_at_path) != 0) {
-    int system_error = errno;
-    file_internal_give_error(system_error, system_error_out);
-    return (system_error == ENOENT) ? FILE_NOT_AT_PATH : FILE_PLACE_UNKNOWN;
+    file_internal_give_error(errno, system_error_out);
+    return FILE_PLACE_UNKNOWN;
   }
   file_internal_give_error(0, system_error_out);
 
   // One file has one number on its drive, whatever its names are.
   bool is_same_file = file.st_dev == file_at_path.st_dev && file.st_ino == file_at_path.st_ino;
-  return is_same_file ? FILE_AT_PATH : FILE_NOT_AT_PATH;
+  return is_same_file ? FILE_SAME_PLACE : FILE_OTHER_PLACE;
 }
 
 /** {@inheritdoc} */

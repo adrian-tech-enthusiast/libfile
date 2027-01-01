@@ -66,7 +66,7 @@ static void print_line(const char *detail, FILE *stream, size_t max_length) {
   char *line = NULL;
   size_t length = 0;
   enum file_line_status status = file_read_line(stream, max_length, &line, &length, NULL);
-  const char *status_names[] = {"a line", "the end", "a failure"};
+  const char *status_names[] = {"a line", "the end", "too long", "a failure"};
   printf("%s: %s, %zu byte, %s\n", detail, status_names[status], length, (line != NULL) ? line : "nothing");
   allocator_free(line);
 }
@@ -80,7 +80,7 @@ static void print_line(const char *detail, FILE *stream, size_t max_length) {
 static void print_missing_places(FILE *stream) {
   char *line = NULL;
   size_t length = 0;
-  bool is_at = file_is_at(stream, NULL, NULL);
+  bool is_at = (file_compare_place(stream, NULL, NULL) == FILE_SAME_PLACE);
   enum file_line_status first_status = file_read_line(stream, 1, NULL, &length, NULL);
   enum file_line_status second_status = file_read_line(stream, 1, &line, NULL, NULL);
   enum file_status rest_status = file_read_rest(stream, 1, &line, NULL, NULL);
@@ -145,7 +145,7 @@ static void print_written_file(void) {
     return;
   }
   int lock_status = (file_lock(stream, NULL) != FILE_OK);
-  bool is_at = file_is_at(stream, ANALYZER_FILE, NULL);
+  bool is_at = (file_compare_place(stream, ANALYZER_FILE, NULL) == FILE_SAME_PLACE);
   int cut_status = (file_cut(stream, 0, NULL) != FILE_OK);
   printf("lock %d, at its path %d, cut %d\n", lock_status, is_at, cut_status);
   print_line("a stream to write", stream, 1);
@@ -154,7 +154,7 @@ static void print_written_file(void) {
   print_rest("a stream to write", stream, 1);
   print_rest("a stream that failed before", stream, 1);
   lock_status = (file_lock(stream, NULL) != FILE_OK);
-  is_at = file_is_at(stream, ANALYZER_FILE, NULL);
+  is_at = (file_compare_place(stream, ANALYZER_FILE, NULL) == FILE_SAME_PLACE);
   printf("after a failure: lock %d, at its path %d\n", lock_status, is_at);
   (void)file_close(stream, NULL);
 }
@@ -246,7 +246,7 @@ static void print_missing_things(void) {
   FILE *stream = NULL;
   if (file_open("build/missing/file.txt", &stream, NULL) != FILE_OK) {
     int lock_status = (file_lock(stream, NULL) != FILE_OK);
-    bool is_at = file_is_at(stream, ANALYZER_FILE, NULL);
+    bool is_at = (file_compare_place(stream, ANALYZER_FILE, NULL) == FILE_SAME_PLACE);
     int cut_status = (file_cut(stream, 0, NULL) != FILE_OK);
     print_line("without a stream", stream, 1);
     print_rest("without a stream", stream, 1);

@@ -15,7 +15,7 @@
 
 /**
  * @file stream_place_unit_tests.c
- * @brief The tests of file_is_at().
+ * @brief The tests of file_compare_place().
  */
 
 /**
@@ -25,7 +25,6 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,7 +38,7 @@
 /**
  * What the checks are about.
  */
-#define IS_AT "file_is_at()"
+#define COMPARE_PLACE "file_compare_place()"
 
 /**
  * A folder for the tests, the file of the stream with its other names, and another file.
@@ -73,9 +72,9 @@ struct place_case {
   /**
    * What the function must answer.
    *
-   * @var bool expected.
+   * @var enum file_place_status expected_status.
    */
-  bool expected;
+  enum file_place_status expected_status;
 
   /**
    * The number that it has to give: 0 for both answers, and the reason when it has none.
@@ -89,13 +88,13 @@ struct place_case {
  * The paths.
  */
 static const struct place_case place_cases[] = {
-  {"its own path", PLACE_FILE, true, 0},
-  {"a symbolic link to it", SYMBOLIC_LINK, true, 0},
-  {"its second name", SECOND_NAME, true, 0},
-  {"another file", OTHER_FILE, false, 0},
-  {"a file on another drive", "/dev/null", false, 0},
-  {"no file", MISSING_FILE, false, ENOENT},
-  {"without a path", NULL, false, EINVAL},
+  {"its own path", PLACE_FILE, FILE_SAME_PLACE, 0},
+  {"a symbolic link to it", SYMBOLIC_LINK, FILE_SAME_PLACE, 0},
+  {"its second name", SECOND_NAME, FILE_SAME_PLACE, 0},
+  {"another file", OTHER_FILE, FILE_OTHER_PLACE, 0},
+  {"a file on another drive", "/dev/null", FILE_OTHER_PLACE, 0},
+  {"no file", MISSING_FILE, FILE_PLACE_UNKNOWN, ENOENT},
+  {"without a path", NULL, FILE_PLACE_UNKNOWN, EINVAL},
 };
 
 /**
@@ -111,8 +110,8 @@ static const struct place_case place_cases[] = {
  */
 static int check_place(FILE *stream, const struct place_case *test) {
   int system_error = NO_ANSWER;
-  bool answer = file_is_at(stream, test->path, &system_error);
-  return unit_test_report(IS_AT, answer == test->expected && system_error == test->system_error, test->name);
+  enum file_place_status status = file_compare_place(stream, test->path, &system_error);
+  return unit_test_report(COMPARE_PLACE, status == test->expected_status && system_error == test->system_error, test->name);
 }
 
 /**
@@ -128,10 +127,10 @@ static int check_places(void) {
   for (size_t i = 0; i < sizeof(place_cases) / sizeof(place_cases[0]); i++) {
     failure_count += check_place(stream, &place_cases[i]);
   }
-  static const struct place_case same_number = {"the same number on another drive", PLACE_FILE, false, 0};
+  static const struct place_case same_number = {"the same number on another drive", PLACE_FILE, FILE_OTHER_PLACE, 0};
   move_next_file();
   failure_count += check_place(stream, &same_number);
-  static const struct place_case unknown_file = {"when the system can't answer", PLACE_FILE, false, EIO};
+  static const struct place_case unknown_file = {"when the system can't answer", PLACE_FILE, FILE_PLACE_UNKNOWN, EIO};
   fail_call(CALL_FSTAT, 1, EIO);
   failure_count += check_place(stream, &unknown_file);
   enum file_status status = file_close(stream, NULL);
@@ -145,14 +144,14 @@ static int check_places(void) {
  *   The number of failures.
  */
 static int check_other_streams(void) {
-  static const struct place_case no_stream = {"without a stream", PLACE_FILE, false, EINVAL};
+  static const struct place_case no_stream = {"without a stream", PLACE_FILE, FILE_PLACE_UNKNOWN, EINVAL};
   int failure_count = check_place(NULL, &no_stream);
-  static const struct place_case no_name = {"a stream whose file never had a name", PLACE_FILE, false, 0};
+  static const struct place_case no_name = {"a stream whose file never had a name", PLACE_FILE, FILE_OTHER_PLACE, 0};
   FILE *stream = tmpfile();
   failure_count += unit_test_report("tmpfile()", stream != NULL, "the file without a name is there");
   failure_count += check_place(stream, &no_name);
   (void)file_close(stream, NULL);
-  static const struct place_case no_file = {"a stream without a file", PLACE_FILE, false, EBADF};
+  static const struct place_case no_file = {"a stream without a file", PLACE_FILE, FILE_PLACE_UNKNOWN, EBADF};
   char text[] = "a text in the memory";
   stream = fmemopen(text, sizeof(text), "rb");
   failure_count += unit_test_report("fmemopen()", stream != NULL, "the stream without a file is there");
@@ -170,10 +169,10 @@ static int check_other_streams(void) {
 static int check_replaced_file(void) {
   FILE *stream = open_with(file_update, PLACE_FILE);
   int delete_status = (file_delete(PLACE_FILE, NULL) != FILE_OK);
-  static const struct place_case deleted_file = {"a deleted file", PLACE_FILE, false, ENOENT};
+  static const struct place_case deleted_file = {"a deleted file", PLACE_FILE, FILE_PLACE_UNKNOWN, ENOENT};
   int failure_count = check_place(stream, &deleted_file);
   int rename_status = rename(OTHER_FILE, PLACE_FILE);
-  static const struct place_case replaced_file = {"a path that leads to a new file now", PLACE_FILE, false, 0};
+  static const struct place_case replaced_file = {"a path that leads to a new file now", PLACE_FILE, FILE_OTHER_PLACE, 0};
   failure_count += check_place(stream, &replaced_file);
   int close_status = (file_close(stream, NULL) != FILE_OK);
   return failure_count + unit_test_report("the files for these checks", delete_status + rename_status + close_status == 0, "one took the place of the other");

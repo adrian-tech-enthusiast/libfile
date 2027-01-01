@@ -695,7 +695,7 @@ static bool is_line_refused(const char *path, size_t max_length, int *system_err
   enum file_line_status status = file_read_line(stream, max_length, &line, &length, system_error_out);
   allocator_free(line);
   (void)fclose(stream);
-  return status == FILE_LINE_FAILED;
+  return status == FILE_LINE_FAILED || status == FILE_LINE_TOO_LONG;
 }
 
 /**

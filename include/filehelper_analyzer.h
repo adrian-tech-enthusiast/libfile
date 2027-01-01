@@ -222,8 +222,8 @@ static inline enum file_status file_lock(FILE *stream, int *system_error_out) {
 }
 
 /**
- * Look at a stream and leave it open, as file_is_at() does. It asks for no file: the analyzer only
- * follows the stream.
+ * Look at a stream and leave it open, as file_compare_place() does. It asks for no file: the
+ * analyzer only follows the stream.
  *
  * @param FILE *stream
  *   The stream.
@@ -232,14 +232,12 @@ static inline enum file_status file_lock(FILE *stream, int *system_error_out) {
  * @param int *system_error_out
  *   Receives the number of the reason, or 0. It may be NULL.
  *
- * @return bool
- *   True for a path, and a stream on which nothing has failed.
+ * @return enum file_place_status
+ *   FILE_SAME_PLACE for a path, and a stream on which nothing has failed.
  */
-static inline bool file_is_at(FILE *stream, const char *path, int *system_error_out) {
-  if (path == NULL) {
-    return file_analyzer_give_answer(FILE_BAD_ARGUMENT, EINVAL, system_error_out) == FILE_OK;
-  }
-  return file_lock(stream, system_error_out) == FILE_OK;
+static inline enum file_place_status file_compare_place(FILE *stream, const char *path, int *system_error_out) {
+  enum file_status status = (path != NULL) ? file_lock(stream, system_error_out) : file_analyzer_give_answer(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
+  return (status == FILE_OK) ? FILE_SAME_PLACE : FILE_PLACE_UNKNOWN;
 }
 
 /**
@@ -296,13 +294,33 @@ static inline bool file_analyzer_clear_bytes(char **bytes_out, size_t *length_ou
  *   Receives it. It may be NULL.
  *
  * @return enum file_line_status
- *   Always FILE_LINE_FAILED.
+ *   FILE_LINE_TOO_LONG for EMSGSIZE, otherwise FILE_LINE_FAILED.
  */
 static inline enum file_line_status file_analyzer_refuse_line(int system_error, int *system_error_out) {
   if (system_error_out != NULL) {
     *system_error_out = system_error;
   }
-  return FILE_LINE_FAILED;
+  return (system_error == EMSGSIZE) ? FILE_LINE_TOO_LONG : FILE_LINE_FAILED;
+}
+
+/**
+ * Say why a stream gives no line.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param int character
+ *   What it gave last: EOF, or a byte for which the line has no room.
+ * @param int *system_error_out
+ *   Receives the number of the reason. It may be NULL.
+ *
+ * @return enum file_line_status
+ *   FILE_END, FILE_LINE_TOO_LONG or FILE_LINE_FAILED.
+ */
+static inline enum file_line_status file_analyzer_end_lines(FILE *stream, int character, int *system_error_out) {
+  if (character != EOF) {
+    return file_analyzer_refuse_line(EMSGSIZE, system_error_out);
+  }
+  return (ferror(stream) == 0) ? FILE_END : file_analyzer_refuse_line(EIO, system_error_out);
 }
 
 /**
@@ -326,7 +344,7 @@ static inline enum file_line_status file_analyzer_refuse_line(int system_error, 
  *   Receives the number of the reason, or 0. It may be NULL.
  *
  * @return enum file_line_status
- *   FILE_LINE, FILE_END or FILE_LINE_FAILED.
+ *   FILE_LINE, FILE_END, FILE_LINE_TOO_LONG or FILE_LINE_FAILED.
  */
 static inline enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out, int *system_error_out) {
   // 0 is the number for a line and for the end.
@@ -344,8 +362,7 @@ static inline enum file_line_status file_read_line(FILE *stream, size_t max_leng
   int character = fgetc(stream);
   if (character == EOF || max_length == 0) {
     allocator_free(line);
-    bool is_at_end = (character == EOF && ferror(stream) == 0);
-    return (is_at_end) ? FILE_END : file_analyzer_refuse_line(EIO, system_error_out);
+    return file_analyzer_end_lines(stream, character, system_error_out);
   }
   line[0] = (char)character;
   line[1] = '\0';

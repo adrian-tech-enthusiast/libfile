@@ -124,8 +124,13 @@ enum file_line_status {
   FILE_END,
 
   /**
-   * No line, for the reason that the number says: EMSGSIZE for a line that is longer than the
-   * limit of the call, EINVAL for a wrong call, ENOMEM without memory, or what the system said.
+   * No line: the next one has more bytes than the limit of the call. The number is EMSGSIZE.
+   */
+  FILE_LINE_TOO_LONG,
+
+  /**
+   * No line, for the reason that the number says: EINVAL for a wrong call, ENOMEM without memory,
+   * or what the system said.
    */
   FILE_LINE_FAILED,
 };
@@ -150,6 +155,29 @@ enum file_find_status {
    * memory, or what the system said.
    */
   FILE_SEARCH_FAILED,
+};
+
+/**
+ * Whether a path leads to the file of an open stream, for file_compare_place(). Two answers are
+ * good, so there is no value for "it worked".
+ */
+enum file_place_status {
+
+  /**
+   * The path leads to the file of the stream.
+   */
+  FILE_SAME_PLACE,
+
+  /**
+   * The path leads to another file.
+   */
+  FILE_OTHER_PLACE,
+
+  /**
+   * Nobody knows, for the reason that the number says: ENOENT when nothing stands at the path,
+   * EINVAL for a wrong call, or what the system said.
+   */
+  FILE_PLACE_UNKNOWN,
 };
 
 /**

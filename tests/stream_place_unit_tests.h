@@ -15,14 +15,14 @@
 
 /**
  * @file stream_place_unit_tests.h
- * @brief The tests of file_is_at().
+ * @brief The tests of file_compare_place().
  */
 
 #ifndef STREAM_PLACE_UNIT_TESTS_H
 #define STREAM_PLACE_UNIT_TESTS_H
 
 /**
- * Run the tests of file_is_at().
+ * Run the tests of file_compare_place().
  *
  * @return int
  *   EXIT_SUCCESS if all tests pass, otherwise EXIT_FAILURE.

@@ -422,6 +422,37 @@ static int check_finish_before_lock(void) {
 }
 
 /**
+ * Put the unfinished file of another draft in the place of the one that is there: what two other
+ * programs can do between the opening and the lock.
+ *
+ * @param void *context
+ *   Whether it was done, a bool. It happens once.
+ */
+static void replace_unfinished_file(void *context) {
+  bool *is_done = context;
+  if (!*is_done) {
+    *is_done = remove(DRAFT_UNFINISHED) == 0 && file_prepare(DRAFT_UNFINISHED, "another text\n") == 0;
+  }
+}
+
+/**
+ * Let another draft take the path between the opening of a draft and its lock. The lock of the
+ * file that was opened is worth nothing then, so the draft opens the new one.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_replaced_before_lock(void) {
+  bool is_done = false;
+  run_before_call(CALL_FLOCK, replace_unfinished_file, &is_done);
+  struct file_draft *draft = start_with_text("the new text\n");
+  run_before_call(CALL_FLOCK, NULL, NULL);
+  enum file_status status = file_draft_finish(&draft, FILE_NOT_SYNCED, NULL);
+  bool is_right = is_done && status == FILE_OK && file_holds(DRAFT_FILE, "the new text\n");
+  return unit_test_report(START, is_right, "a file that has lost its path to another one gives no lock");
+}
+
+/**
  * A child of fork() that starts just before a descriptor is closed.
  */
 struct late_child {
@@ -1363,6 +1394,27 @@ static int check_abandoned_late(void) {
 }
 
 /**
+ * Let the finish of a draft fail after another draft has taken the place of its unfinished file.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_failed_late(void) {
+  struct file_draft *first = start_with_text("the first text\n");
+  FILE *stream = file_draft_stream(first);
+
+  // The stream only writes, so this call fails, and leaves the same mark as a write.
+  int character = (stream != NULL) ? fgetc(stream) : 0;
+  enum file_status delete_status = file_delete_draft(DRAFT_FILE, NULL);
+  struct file_draft *second = start_with_text("the second text\n");
+  bool is_refused = is_finish_refused(&first, FILE_NOT_SYNCED, EIO);
+  bool is_right = character == EOF && delete_status == FILE_OK && is_refused;
+  is_right = is_right && file_holds(DRAFT_UNFINISHED, "the second text\n");
+  enum file_status status = file_draft_abandon(&second, NULL);
+  return unit_test_report(FINISH, is_right && status == FILE_OK, "a write that failed, and the unfinished file of another draft stays");
+}
+
+/**
  * Give up a draft in a folder whose rights are taken away meanwhile.
  *
  * @param mode_t permissions
@@ -1810,6 +1862,7 @@ static const task_function checks[] = {
   check_two_paths,
   check_second_draft,
   check_finish_before_lock,
+  check_replaced_before_lock,
   check_lock_of_the_first_try,
   check_failing_close,
   check_file_that_never_stays,
@@ -1834,6 +1887,7 @@ static const task_function checks[] = {
   check_two_failures_at_the_start,
   check_two_failures_at_the_end,
   check_abandoned_late,
+  check_failed_late,
   check_abandon_failure,
   check_close_failure,
   check_unknown_place,

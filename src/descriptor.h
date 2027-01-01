@@ -29,27 +29,6 @@
 #define NO_DESCRIPTOR (-1)
 
 /**
- * Where a path leads, compared with an open file.
- */
-enum file_place {
-
-  /**
-   * The path leads to the file.
-   */
-  FILE_AT_PATH,
-
-  /**
-   * It leads to another file, or to none.
-   */
-  FILE_NOT_AT_PATH,
-
-  /**
-   * The system can't answer.
-   */
-  FILE_PLACE_UNKNOWN,
-};
-
-/**
  * Lock the file behind a descriptor, without waiting.
  *
  * @param int descriptor
@@ -74,10 +53,10 @@ enum file_status file_internal_descriptor_lock(int descriptor, int *system_error
  *   Receives the number of the reason for FILE_PLACE_UNKNOWN, ENOENT when nothing is at the path,
  *   and 0 otherwise. It may be NULL.
  *
- * @return enum file_place
+ * @return enum file_place_status
  *   The answer.
  */
-enum file_place file_internal_descriptor_place(int descriptor, const char *path, int *system_error_out);
+enum file_place_status file_internal_descriptor_place(int descriptor, const char *path, int *system_error_out);
 
 /**
  * Close a descriptor that has nothing left to write.

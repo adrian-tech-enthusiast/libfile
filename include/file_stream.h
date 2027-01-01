@@ -24,7 +24,6 @@
 #ifndef FILE_STREAM_H
 #define FILE_STREAM_H
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include "file_status_codes.h"
@@ -120,9 +119,9 @@ enum file_status file_update(const char *path, FILE **stream_out, int *system_er
  *
  * The lock only keeps away those who ask for it: a program that doesn't call this function can
  * still read and write the file. It belongs to the file, and not to its path: a new file that takes
- * the same path isn't locked. After the lock, ask with file_is_at() whether the path still leads to
- * this file, and only write when it does: another program may have deleted the file and created a
- * new one at the same path while it was open.
+ * the same path isn't locked. After the lock, ask with file_compare_place() whether the path still
+ * leads to this file, and only write when it does: another program may have deleted the file and
+ * created a new one at the same path while it was open.
  *
  * The lock ends when the stream is closed, and when the program ends or is killed, so nobody has to
  * delete it. A child that fork() makes shares it, also when it runs another program: then the lock
@@ -145,31 +144,6 @@ enum file_status file_update(const char *path, FILE **stream_out, int *system_er
  *   that is NULL.
  */
 enum file_status file_lock(FILE *stream, int *system_error_out);
-
-/**
- * Tell whether a path still leads to the file behind an open stream.
- *
- * The lock of file_lock() belongs to the file, and not to its path, so a lock alone doesn't say
- * that the path still leads to the file that is locked: another program can delete the file and
- * create a new one at the same path between the opening and the lock. Open, lock, and then ask with
- * this function, and only write when it says yes.
- *
- * A link counts as the file that it leads to, as for the functions that open a file, and two names
- * of one file both count.
- *
- * @param FILE *stream
- *   The stream, such as one of file_update().
- * @param const char *path
- *   The path to ask about.
- * @param int *system_error_out
- *   Receives 0 when the path leads to this file or to another one. Otherwise it receives the number
- *   of the reason: ENOENT when no file is there, EINVAL when a pointer is NULL, or what the system
- *   said. It may be NULL.
- *
- * @return bool
- *   True when the path leads to the stream's file.
- */
-bool file_is_at(FILE *stream, const char *path, int *system_error_out);
 
 /**
  * Open a text file to add lines at its end, or create it. A last line without a line break gets
@@ -255,8 +229,9 @@ enum file_status file_cut(FILE *stream, size_t length, int *system_error_out);
  *   Receives the number of the reason, or 0 for a line and for the end. It may be NULL.
  *
  * @return enum file_line_status
- *   FILE_LINE for a line, and FILE_END when there is none left. FILE_LINE_FAILED when a pointer is
- *   NULL, the line is longer than max_length, the stream can't be read, or the memory is missing.
+ *   FILE_LINE for a line, and FILE_END when there is none left. FILE_LINE_TOO_LONG when the line is
+ *   longer than max_length. FILE_LINE_FAILED when a pointer is NULL, the stream can't be read, or
+ *   the memory is missing.
  *   The number is EIO when an earlier read or write on the stream had failed, because the reason
  *   is gone.
  */
