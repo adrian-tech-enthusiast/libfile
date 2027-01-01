@@ -533,7 +533,7 @@ int main(void) {
     printf("Another program is at the file right now: try it again a moment later.\n");
     return EXIT_FAILURE;
   }
-  if (status != FILE_OK) {
+  if (status != FILE_OK && status != FILE_NAME_NOT_SYNCED) {
     char reason[200];
     file_error_text(status, system_error, path, reason, sizeof(reason));
     printf("It didn't work: %s.\n", reason);
