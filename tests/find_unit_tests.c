@@ -14,8 +14,8 @@
 */
 
 /**
- * @file exists_unit_tests.c
- * @brief The tests of file_exists().
+ * @file find_unit_tests.c
+ * @brief The tests of file_find().
  */
 
 /**
@@ -32,18 +32,18 @@
 #include <unistd.h>
 #include <test.h>
 #include "../include/filehelper.h"
-#include "exists_unit_tests.h"
+#include "find_unit_tests.h"
 #include "test_files.h"
 
 /**
  * What the checks are about.
  */
-#define EXISTS "file_exists()"
+#define FIND "file_find()"
 
 /**
  * What the tests ask for, and the folder that has it.
  */
-#define TEST_FOLDER "exists_unit_tests"
+#define TEST_FOLDER "find_unit_tests"
 #define TEST_FILE TEST_FOLDER "/file"
 #define HIDDEN_FILE TEST_FOLDER "/.hidden"
 #define TEST_PIPE TEST_FOLDER "/pipe"
@@ -61,7 +61,7 @@
 /**
  * A path, and the answer.
  */
-struct exists_case {
+struct find_case {
 
   /**
    * What has the path.
@@ -95,7 +95,7 @@ struct exists_case {
 /**
  * The paths.
  */
-static const struct exists_case exists_cases[] = {
+static const struct find_case find_cases[] = {
   {"a file", TEST_FILE, FILE_FOUND, 0},
   {"a hidden file", HIDDEN_FILE, FILE_FOUND, 0},
   {"a folder", TEST_FOLDER, FILE_FOUND, 0},
@@ -151,16 +151,16 @@ static int create_paths(void) {
 /**
  * Ask for one path.
  *
- * @param const struct exists_case *test
+ * @param const struct find_case *test
  *   The path, and the answer.
  *
  * @return int
  *   0 when the answer and its number are right; otherwise 1.
  */
-static int check_path(const struct exists_case *test) {
+static int check_path(const struct find_case *test) {
   int system_error = NO_ANSWER;
-  enum file_find_status status = file_exists(test->path, &system_error);
-  return unit_test_report(EXISTS, status == test->status && system_error == test->system_error, test->name);
+  enum file_find_status status = file_find(test->path, &system_error);
+  return unit_test_report(FIND, status == test->status && system_error == test->system_error, test->name);
 }
 
 /**
@@ -171,12 +171,12 @@ static int check_path(const struct exists_case *test) {
  */
 static int check_closed_folder(void) {
   if (geteuid() == 0) {
-    return unit_test_report(EXISTS, 1, "a check is skipped, because no folder is closed for the administrator");
+    return unit_test_report(FIND, 1, "a check is skipped, because no folder is closed for the administrator");
   }
   if (chmod(CLOSED_FOLDER, 0) != 0) {
     return unit_test_report("chmod()", 0, "the folder is closed");
   }
-  const struct exists_case closed_case = {"a file in a folder that is closed", CLOSED_FOLDER "/inside", FILE_SEARCH_FAILED, EACCES};
+  const struct find_case closed_case = {"a file in a folder that is closed", CLOSED_FOLDER "/inside", FILE_SEARCH_FAILED, EACCES};
   int failure_count = check_path(&closed_case);
   int open_status = chmod(CLOSED_FOLDER, S_IRWXU);
   return failure_count + unit_test_report("chmod()", open_status == 0, "the closed folder is open again");
@@ -191,7 +191,7 @@ static int check_closed_folder(void) {
 static int check_too_long_name(void) {
   char path[PATH_SIZE];
   (void)snprintf(path, sizeof(path), "%s/%0*d", TEST_FOLDER, TOO_LONG_NAME, 0);
-  const struct exists_case long_case = {"a name that is too long", path, FILE_SEARCH_FAILED, ENAMETOOLONG};
+  const struct find_case long_case = {"a name that is too long", path, FILE_SEARCH_FAILED, ENAMETOOLONG};
   return check_path(&long_case);
 }
 
@@ -217,12 +217,12 @@ static int check_link_to_nothing(void) {
 }
 
 /** {@inheritdoc} */
-int run_exists_unit_tests(void) {
+int run_find_unit_tests(void) {
   remove_created_paths();
   int create_status = create_paths();
   int failure_count = unit_test_report("the paths to ask for", create_status == 0, "they are there");
-  for (size_t i = 0; i < sizeof(exists_cases) / sizeof(exists_cases[0]); i++) {
-    failure_count += check_path(&exists_cases[i]);
+  for (size_t i = 0; i < sizeof(find_cases) / sizeof(find_cases[0]); i++) {
+    failure_count += check_path(&find_cases[i]);
   }
   failure_count += check_closed_folder();
   failure_count += check_too_long_name();

@@ -14,19 +14,19 @@
 */
 
 /**
- * @file exists_unit_tests.h
- * @brief The tests of file_exists().
+ * @file find_unit_tests.h
+ * @brief The tests of file_find().
  */
 
-#ifndef EXISTS_UNIT_TESTS_H
-#define EXISTS_UNIT_TESTS_H
+#ifndef FIND_UNIT_TESTS_H
+#define FIND_UNIT_TESTS_H
 
 /**
- * Run the tests of file_exists().
+ * Run the tests of file_find().
  *
  * @return int
  *   EXIT_SUCCESS if all tests pass, otherwise EXIT_FAILURE.
  */
-int run_exists_unit_tests(void);
+int run_find_unit_tests(void);
 
-#endif // EXISTS_UNIT_TESTS_H
+#endif // FIND_UNIT_TESTS_H

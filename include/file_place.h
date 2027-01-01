@@ -68,7 +68,7 @@ enum file_kind {
  * To create a file only when there is none, call file_create(), which does both in one step.
  *
  * The answer is none of yes and no, so compare it with the name of a value. In
- * "if (file_exists(path, NULL))", the answer "nobody knows" would count as "it is there".
+ * "if (file_find(path, NULL))", the answer "nobody knows" would count as "it is there".
  *
  * @param const char *path
  *   The path.
@@ -82,13 +82,13 @@ enum file_kind {
  *   such as EACCES for a folder above that the program may not search, and ENOTDIR when a file
  *   stands in the place of a folder above.
  */
-enum file_find_status file_exists(const char *path, int *system_error_out);
+enum file_find_status file_find(const char *path, int *system_error_out);
 
 /**
  * Find out what kind of thing a path leads to.
  *
  * A symbolic link counts as what it leads to, as for the calls that open a file. One that leads
- * to nothing is FILE_KIND_MISSING here, and file_exists() finds the link itself.
+ * to nothing is FILE_KIND_MISSING here, and file_find() finds the link itself.
  *
  * @param const char *path
  *   The path.
@@ -98,7 +98,7 @@ enum file_find_status file_exists(const char *path, int *system_error_out);
  * @return enum file_kind
  *   The kind. FILE_KIND_MISSING when nothing is there, also for an empty path and when a folder
  *   above is missing. FILE_KIND_UNKNOWN when the path is NULL or the system can't say it, as for
- *   file_exists().
+ *   file_find().
  */
 enum file_kind file_find_kind(const char *path, int *system_error_out);
 

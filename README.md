@@ -54,7 +54,7 @@ with paths and folders.
 - **What a folder has in it:** `file_visit_folder()` gives each name to a function of yours, and
   `file_find_name()` finds one, or says that the folder is empty. A folder that can't be read to its
   end is a failure, and never looks like a small one.
-- **"No" and "nobody knows" are two answers:** `file_exists()` says that nothing has a path only
+- **"No" and "nobody knows" are two answers:** `file_find()` says that nothing has a path only
   when the system says so. A folder that your program may not search is a failure.
 - **What a path leads to:** `file_find_kind()` tells a file from a folder and from something else,
   such as a pipe. `file_find_stream_kind()` says the same of a file that is open. So a program that
@@ -652,7 +652,7 @@ The two finishes and `file_draft_abandon()` end the draft in any case, and set y
 
 | Function | What it does |
 |---|---|
-| `file_exists()` | says whether something has the path, also a folder or a link that leads to nothing |
+| `file_find()` | says whether something has the path, also a folder or a link that leads to nothing |
 | `file_find_kind()` | says whether a path leads to a file, a folder, something else or nothing |
 | `file_find_stream_kind()` | says the same of what an open stream reads from |
 | `file_compare_place()` | says whether a path still leads to the file of an open stream |
