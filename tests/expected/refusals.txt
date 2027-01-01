@@ -20,8 +20,8 @@ file_visit_folder() without a path: refused 1, with the right reason 1
 file_visit_folder() without a visitor: refused 1, with the right reason 1
 file_find_name() in a missing folder: refused 1, with the right reason 1
 file_find_name() without a place for the name: refused 1, with the right reason 1
-file_exists() below a file: refused 1, with the right reason 1
-file_exists() without a path: refused 1, with the right reason 1
+file_find() below a file: refused 1, with the right reason 1
+file_find() without a path: refused 1, with the right reason 1
 file_put_contents() of a device: refused 1, with the right reason 1
 file_open() of a missing file: refused 1, with the right reason 1
 file_open() without a path: refused 1, with the right reason 1

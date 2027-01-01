@@ -467,7 +467,7 @@ static bool find_without_place(int *system_error_out) {
  *   True when it was refused.
  */
 static bool ask_below_file(int *system_error_out) {
-  return file_exists(PRESENT_FILE "/below", system_error_out) == FILE_SEARCH_FAILED;
+  return file_find(PRESENT_FILE "/below", system_error_out) == FILE_SEARCH_FAILED;
 }
 
 /**
@@ -480,7 +480,7 @@ static bool ask_below_file(int *system_error_out) {
  *   True when it was refused.
  */
 static bool ask_without_path(int *system_error_out) {
-  return file_exists(NULL, system_error_out) == FILE_SEARCH_FAILED;
+  return file_find(NULL, system_error_out) == FILE_SEARCH_FAILED;
 }
 
 /**
@@ -995,8 +995,8 @@ static const struct refused_call calls[] = {
   {"file_visit_folder() without a visitor", visit_without_visitor, EINVAL, 0},
   {"file_find_name() in a missing folder", find_in_missing_folder, ENOENT, 0},
   {"file_find_name() without a place for the name", find_without_place, EINVAL, 0},
-  {"file_exists() below a file", ask_below_file, ENOTDIR, 0},
-  {"file_exists() without a path", ask_without_path, EINVAL, 0},
+  {"file_find() below a file", ask_below_file, ENOTDIR, 0},
+  {"file_find() without a path", ask_without_path, EINVAL, 0},
   {"file_put_contents() of a device", put_on_device, EINVAL, 0},
   {"file_open() of a missing file", open_missing_file, ENOENT, 0},
   {"file_open() without a path", open_without_path, EINVAL, 0},

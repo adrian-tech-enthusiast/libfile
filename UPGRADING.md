@@ -40,7 +40,7 @@ last parameter may be `NULL`. The compiler finds each of these places:
 | `draft = file_draft_start(path)` | `status = file_draft_start(path, &draft, &system_error)` |
 | `file_draft_finish(draft, sync)`, `file_draft_abandon(draft)` | `file_draft_finish(&draft, sync, &system_error)`, `file_draft_abandon(&draft, &system_error)`, which set your pointer to `NULL` |
 | `stream = file_draft_finish_open(draft, sync)` | `status = file_draft_finish_open(&draft, sync, &stream, &system_error)` |
-| `file_exists(path)`, `enum file_search_status` | `file_exists(path, &system_error)`, `enum file_find_status` |
+| `file_exists(path)`, `enum file_search_status` | `file_find(path, &system_error)`, `enum file_find_status`. The three answers have the names that they had |
 | `file_visit_folder(folder, visitor, context)`, whose visitor returned 0 to go on | `file_visit_folder(folder, visitor, context, &system_error)`, whose visitor returns `FILE_VISIT_GO_ON` or `FILE_VISIT_STOP` |
 | `file_find_name(folder, test, context, &name)`, whose test returned an `int` and got a `const void *` | `file_find_name(folder, test, context, &name, &system_error)`, whose test returns a `bool` and gets a `void *` |
 | `file_error_text(path, text, size)`, straight after the call | `file_error_text(status, system_error, path, text, size)`, at any time. It returns nothing |

@@ -121,7 +121,7 @@ enum file_status file_create_folder(const char *path, int *system_error_out) {
 }
 
 /** {@inheritdoc} */
-enum file_find_status file_exists(const char *path, int *system_error_out) {
+enum file_find_status file_find(const char *path, int *system_error_out) {
   if (path == NULL) {
     file_internal_give_error(EINVAL, system_error_out);
     return FILE_SEARCH_FAILED;

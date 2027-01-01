@@ -29,8 +29,8 @@
 #include "draft_sync_unit_tests.h"
 #include "draft_unit_tests.h"
 #include "error_text_unit_tests.h"
-#include "exists_unit_tests.h"
 #include "file_kind_unit_tests.h"
+#include "find_unit_tests.h"
 #include "folder_names_unit_tests.h"
 #include "folder_unit_tests.h"
 #include "get_contents_unit_tests.h"
@@ -65,7 +65,7 @@ int main(void) {
     {"the text of a path", run_paths_unit_tests},
     {"folders", run_folder_unit_tests},
     {"the names in a folder", run_folder_names_unit_tests},
-    {"whether something has a path", run_exists_unit_tests},
+    {"whether something has a path", run_find_unit_tests},
     {"the kind of a file", run_file_kind_unit_tests},
     {"the sentences", run_status_unit_tests},
     {"the text of an error", run_error_text_unit_tests},
