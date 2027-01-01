@@ -139,6 +139,76 @@ static size_t check_reason(const struct reason_case *test) {
 }
 
 /**
+ * A path with a control character.
+ */
+struct control_case {
+
+  /**
+   * What the character is.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * The path.
+   *
+   * @var const char *path.
+   */
+  const char *path;
+
+  /**
+   * The room, at most TEXT_SIZE.
+   *
+   * @var size_t size.
+   */
+  size_t size;
+
+  /**
+   * The text.
+   *
+   * @var const char *expected_text.
+   */
+  const char *expected_text;
+};
+
+/**
+ * The characters that would start a new line, or that a terminal would follow. One with two bytes
+ * becomes one space too. What the room can't hold is cut off before that.
+ */
+static const struct control_case control_cases[] = {
+  {"a line break", "a\nError: b", 100, "Is a directory: a Error: b"},
+  {"a sequence that clears the screen", "a\x1b[2Jb", 100, "Is a directory: a [2Jb"},
+  {"a control character of two bytes", "a\xc2\x9b" "2Jb", 100, "Is a directory: a 2Jb"},
+  {"a tab, a carriage return and the character 127", "\t\r\x7f", 100, "Is a directory:    "},
+  {"the first and the last character of two bytes", "\xc2\x80\xc2\x9f", 100, "Is a directory:   "},
+  {"a space without a break, which is no control character", "a\xc2\xa0" "b", 100, "Is a directory: a\xc2\xa0" "b"},
+  {"a cut behind a control character of two bytes", "a\xc2\x9b" "bc", 21, "Is a directory: a b"},
+  {"a cut inside a control character of two bytes", "a\xc2\x9b" "bc", 19, "Is a directory: a"},
+};
+
+/**
+ * Describe an error of each path with a control character. The path itself stays as it is.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+static size_t check_controls(void) {
+  size_t failure_count = 0;
+  for (size_t i = 0; i < sizeof(control_cases) / sizeof(control_cases[0]); i++) {
+    const struct control_case *test = &control_cases[i];
+    char path[TEXT_SIZE] = "";
+    (void)snprintf(path, sizeof(path), "%s", test->path);
+    char text[TEXT_SIZE] = UNTOUCHED;
+    file_error_text(FILE_WRONG_KIND, EISDIR, path, text, test->size);
+    bool is_same_text = (strcmp(text, test->expected_text) == 0);
+    bool is_same_path = (strcmp(path, test->path) == 0);
+    failure_count += unit_test_report(ERROR_TEXT, test->name, is_same_text && is_same_path);
+  }
+  return failure_count;
+}
+
+/**
  * Describe an error in the place where the path stands.
  *
  * @param size_t offset
@@ -286,6 +356,8 @@ size_t run_error_text_unit_tests(void) {
   for (size_t i = 0; i < sizeof(reason_cases) / sizeof(reason_cases[0]); i++) {
     failure_count += check_reason(&reason_cases[i]);
   }
+
+  failure_count += check_controls();
 
   // The reason and what stands behind it have 16 bytes.
   static const size_t offsets[] = {0, 1, 15, 16, 17, 40};
