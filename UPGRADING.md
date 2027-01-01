@@ -134,6 +134,9 @@ Short lines take a little longer to read, about 25 billionths of a second a line
 bytes and more take less time than before. A whole file of 10 megabytes takes about 2 thousandths of
 a second more.
 
+**New in version 4.3,** and nothing has to change for it: `file_has_extension_in_any_case()` finds
+`.csv` in `TABLE.CSV` too. It needs version 6.5 of libstr.
+
 ## From version 2 to version 3
 
 A file that gets its name only when it is complete is an object now, a draft. It knows its path, has

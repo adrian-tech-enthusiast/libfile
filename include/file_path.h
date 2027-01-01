@@ -117,4 +117,21 @@ const char* file_base_name(const char *path);
  */
 bool file_has_extension(const char *path, const char *extension);
 
+/**
+ * Tell the same without regard to capitals: "A.CSV" and "a.Csv" have the extension ".csv" too.
+ * Windows and several spreadsheets write it in capitals.
+ *
+ * Only the letters A to Z are the same as a to z, whatever language the program has set. Every
+ * other byte has to be the same. Everything else is as for file_has_extension().
+ *
+ * @param const char *path
+ *   The path of the file.
+ * @param const char *extension
+ *   The extension, which may have capitals too.
+ *
+ * @return bool
+ *   True when the name ends in the extension, in any case.
+ */
+bool file_has_extension_in_any_case(const char *path, const char *extension);
+
 #endif // FILE_PATH_H
