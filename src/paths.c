@@ -25,6 +25,7 @@
 #include <allocator.h>
 #include <str_buffer.h>
 #include <str_copy.h>
+#include <str_question.h>
 #include "../include/file_path.h"
 
 /**
@@ -116,24 +117,48 @@ const char* file_base_name(const char *path) {
   return (last_slash == NULL) ? path : last_slash + 1;
 }
 
-/** {@inheritdoc} */
-bool file_has_extension(const char *path, const char *extension) {
+/**
+ * Find the end of a path that is as long as an extension, when its file can have one.
+ *
+ * @param const char *path
+ *   The path, or NULL.
+ * @param const char *extension
+ *   The extension, or NULL.
+ *
+ * @return const char*
+ *   The end of the path. NULL when the extension has no point at its start or has a slash, when the
+ *   name has nothing before it, or without one of the two.
+ */
+static const char* find_ending(const char *path, const char *extension) {
   if (path == NULL || extension == NULL) {
-    return false;
+    return NULL;
   }
   if (extension[0] != '.' || strchr(extension, '/') != NULL) {
-    return false;
+    return NULL;
   }
   size_t path_length = strlen(path);
   size_t extension_length = strlen(extension);
   if (extension_length >= path_length) {
-    return false;
+    return NULL;
   }
 
   // The file's name needs a character of its own before the extension.
   const char *ending = &path[path_length - extension_length];
-  if (ending[-1] == '/') {
+  return (ending[-1] == '/') ? NULL : ending;
+}
+
+/** {@inheritdoc} */
+bool file_has_extension(const char *path, const char *extension) {
+  const char *ending = find_ending(path, extension);
+  return ending != NULL && strcmp(ending, extension) == 0;
+}
+
+/** {@inheritdoc} */
+bool file_has_extension_in_any_case(const char *path, const char *extension) {
+  const char *ending = find_ending(path, extension);
+  if (ending == NULL) {
     return false;
   }
-  return strcmp(ending, extension) == 0;
+  size_t length = strlen(ending);
+  return str_is_same_in_any_case(ending, length, extension);
 }

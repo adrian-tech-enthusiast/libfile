@@ -79,8 +79,8 @@ Linux, macOS or a BSD. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.2.0) or later | gives the memory, and lets your program replace where it comes from |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.3.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.3.0) or later | copies a text, and finds out how much of one fits |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.2.1](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.2.1) or later | gives the memory, and lets your program replace where it comes from |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.5.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.5.0) or later | copies a text, and finds out how much of one fits |
 
 The build also needs these two, which are only headers. `.github/build.sh` fetches them. A program
 that uses libfile doesn't need them:
@@ -88,7 +88,7 @@ that uses libfile doesn't need them:
 | Library | Version | What it does here |
 |---|---|---|
 | [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.2.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.2.0) or later | liballocator is built with it |
-| [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.0.1](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.0.1) or later | cuts the start of a long path where a character begins |
+| [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.1.0](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.1.0) or later | cuts the start of a long path where a character begins |
 
 Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest) and
 [libprng](https://github.com/adrian-tech-enthusiast/libprng), and `.github/build.sh` fetches them.
@@ -97,13 +97,13 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libfile/releases). After the two libraries
-above, these commands install version 4.2.1:
+above, these commands install version 4.3.0:
 
 1. Download the library and its headers. `file_analyzer.h` is only for gcc's static analyzer,
    see [below](#gccs-static-analyzer):
 
    ```bash
-   VERSION=v4.2.1
+   VERSION=v4.3.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libfile/releases/download/$VERSION/libfile.so.4 -o /usr/local/lib/libfile.so.4
    sudo ln -sf libfile.so.4 /usr/local/lib/libfile.so
    for header in file file_analyzer file_contents file_draft file_folder file_options file_path file_place file_status_codes file_stream; do
@@ -740,6 +740,7 @@ status:
 | `file_resolve_path()` | returns the path of a file that another file names, or NULL without memory |
 | `file_base_name()` | returns the name of a file without its folders, as a part of the path that nobody frees |
 | `file_has_extension()` | tells whether the name ends in an extension, such as `.csv` |
+| `file_has_extension_in_any_case()` | tells the same without regard to capitals, so `.CSV` is one too |
 
 ## How it is built
 
