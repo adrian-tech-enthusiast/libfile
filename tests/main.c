@@ -24,6 +24,7 @@
 #include <allocator_counter.h>
 #include <allocator_counter_groups.h>
 #include <test.h>
+#include "add_line_unit_tests.h"
 #include "allocation_unit_tests.h"
 #include "analyzer_unit_tests.h"
 #include "draft_finish_open_unit_tests.h"
@@ -45,6 +46,7 @@
 #include "stream_close_unit_tests.h"
 #include "stream_cut_unit_tests.h"
 #include "stream_place_unit_tests.h"
+#include "stream_wide_unit_tests.h"
 #include "stream_lock_unit_tests.h"
 #include "whole_file_unit_tests.h"
 #include "write_safely_unit_tests.h"
@@ -78,12 +80,14 @@ int main(void) {
     {"cuts", run_stream_cut_unit_tests, "build"},
     {"locks", run_stream_lock_unit_tests, "build"},
     {"the path of a stream", run_stream_place_unit_tests, "build"},
+    {"streams of wide characters", run_stream_wide_unit_tests, "build"},
     {"lines", run_read_line_unit_tests, "build"},
     {"the rest of a stream", run_read_rest_unit_tests, "build"},
     {"drafts", run_draft_unit_tests, "build"},
     {"drafts that stay open", run_draft_finish_open_unit_tests, "build"},
     {"drafts that are synced", run_draft_sync_unit_tests, "build"},
     {"whole files that are written", run_put_contents_unit_tests, "build"},
+    {"lines that are added", run_add_line_unit_tests, "build"},
     {"files that a function writes", run_write_safely_unit_tests, "build"},
     {"the header for the analyzer", run_analyzer_unit_tests, "build"},
     {"missing memory", run_allocation_unit_tests, "build"},

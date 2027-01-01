@@ -22,7 +22,7 @@
  *
  * 1. file_status_codes.h has all answers, and the text for a message.
  * 2. file_options.h has what the caller chooses: whether to wait for the disk.
- * 3. file_contents.h reads and writes a whole file in one call.
+ * 3. file_contents.h reads and writes a whole file in one call, and adds a line to one.
  * 4. file_stream.h opens a file as a stream, locks it, reads lines, and closes it.
  * 5. file_draft.h writes a file that gets its name only when it is complete.
  * 6. file_place.h asks what stands at a path, and deletes a file.

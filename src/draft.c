@@ -235,19 +235,6 @@ static enum file_status write_out(FILE *stream, int *system_error_out) {
 }
 
 /**
- * Tell whether a value is one of enum file_sync.
- *
- * @param enum file_sync sync
- *   The value.
- *
- * @return bool
- *   True when it is. 0 is none: nobody has set it.
- */
-static bool is_known_sync(enum file_sync sync) {
-  return sync == FILE_NOT_SYNCED || sync == FILE_SYNCED;
-}
-
-/**
  * Make the file of a draft complete: all is written, and on the disk when that is asked for.
  *
  * @param const struct file_draft *draft
@@ -261,17 +248,11 @@ static bool is_known_sync(enum file_sync sync) {
  *   FILE_OK when it is complete, and FILE_BAD_ARGUMENT for a value that is no enum file_sync.
  */
 static enum file_status complete_file(const struct file_draft *draft, enum file_sync sync, int *system_error_out) {
-  if (!is_known_sync(sync)) {
+  if (!file_internal_is_known_sync(sync)) {
     return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
   enum file_status status = write_out(draft->stream, system_error_out);
-  if (status != FILE_OK || sync == FILE_NOT_SYNCED) {
-    return status;
-  }
-  if (fsync(draft->descriptor) != 0) {
-    return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
-  }
-  return FILE_OK;
+  return (status == FILE_OK) ? file_internal_descriptor_sync(draft->descriptor, sync, system_error_out) : status;
 }
 
 /**
@@ -409,7 +390,7 @@ enum file_status file_draft_finish(struct file_draft **draft, enum file_sync syn
 /** {@inheritdoc} */
 enum file_status file_write_safely(const char *path, file_writer_function writer, enum file_sync sync, void *context, int *system_error_out) {
   // file_draft_start() refuses the path. Nobody calls the writer for a file that can't be finished.
-  if (writer == NULL || !is_known_sync(sync)) {
+  if (writer == NULL || !file_internal_is_known_sync(sync)) {
     return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
   struct file_draft *draft = NULL;

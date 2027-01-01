@@ -23,12 +23,16 @@ with paths and folders.
   that has taken its path meanwhile.
 - **Large files line by line:** `file_read_line()` gives the next line with its length, and says
   whether it was a line, the end, a line that is too long, or an error. You set how long a line may
-  be, so a damaged file can't take all the memory.
+  be, so a damaged file can't take all the memory. A stream that was set to wide characters is an
+  error too, where `fgetc()` calls it the end of the file.
 - **Nothing is overwritten by accident:** `file_create()` refuses a file that is there, and
   `file_overwrite()` is the one that empties it.
 - **A new line is a line of its own:** `file_extend()` opens a text file to add lines at its end.
   When the last line has no line break, because a program was stopped or an editor left it out, it
   gets one first. With `fopen(path, "a")`, `34` behind `12` makes `1234`.
+- **One line into a file that programs share:** `file_add_line()` takes the lock of the file, adds
+  the line, and lets go of it. After a full disk, the file is as it was: no half number is left for
+  the next line to end.
 - **Two programs don't spoil one file:** `file_update_locked()` opens a file with its lock, and says
   at once when another program has it. It also makes sure that the path still leads to the file that
   it has locked, so nobody writes into a file that has lost its name. The lock ends with the
@@ -75,15 +79,15 @@ Linux, macOS or a BSD. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.0.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.0.0) or later | gives the memory, and lets your program replace where it comes from |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.0.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.0.0) or later | copies a text, and finds out how much of one fits |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.1.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.1.0) or later | gives the memory, and lets your program replace where it comes from |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.3.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.3.0) or later | copies a text, and finds out how much of one fits |
 
 The build also needs these two, which are only headers. `.github/build.sh` fetches them. A program
 that uses libfile doesn't need them:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.0.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.0.0) or later | liballocator is built with it |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.1.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.1.0) or later | liballocator is built with it |
 | [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.0.1](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.0.1) or later | cuts the start of a long path where a character begins |
 
 Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest) and
@@ -93,13 +97,13 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libfile/releases). After the two libraries
-above, these commands install version 4.0.0:
+above, these commands install version 4.1.0:
 
 1. Download the library and its headers. `file_analyzer.h` is only for gcc's static analyzer,
    see [below](#gccs-static-analyzer):
 
    ```bash
-   VERSION=v4.0.0
+   VERSION=v4.1.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libfile/releases/download/$VERSION/libfile.so.4 -o /usr/local/lib/libfile.so.4
    sudo ln -sf libfile.so.4 /usr/local/lib/libfile.so
    for header in file file_analyzer file_contents file_draft file_folder file_options file_path file_place file_status_codes file_stream; do
@@ -511,7 +515,41 @@ It prints:
 34
 ```
 
-### Example 8: count the names in a folder
+### Example 8: add one line to a file that programs share
+
+Several programs write into the same log. Each of them adds a whole line, and waits until it is on
+the disk:
+
+```c
+#include <stdio.h>
+#include <stdlib.h>
+#include <file.h>
+
+int main(void) {
+  const char *path = "shared_log.txt";
+  int system_error = 0;
+  enum file_status status = file_add_line(path, "the program has started", FILE_SYNCED, &system_error);
+  if (status == FILE_IN_USE) {
+    printf("Another program is at the file right now: try it again a moment later.\n");
+    return EXIT_FAILURE;
+  }
+  if (status != FILE_OK && status != FILE_NAME_NOT_SYNCED) {
+    char reason[200];
+    file_error_text(status, system_error, path, reason, sizeof(reason));
+    printf("It didn't work: %s.\n", reason);
+    return EXIT_FAILURE;
+  }
+  printf("The line is in the file.\n");
+  return EXIT_SUCCESS;
+}
+```
+
+It prints `The line is in the file.`
+
+`FILE_SYNCED` also asks the system to have the name of a new file on the disk. When only that fails,
+the status is `FILE_NAME_NOT_SYNCED`, and the line is in the file: a second call would add it twice.
+
+### Example 9: count the names in a folder
 
 It writes two letters into the folder `letters`, and counts what is in there. The function
 `count_name()` gets each name, and stops the visit when there are too many:
@@ -623,9 +661,10 @@ Every call that asks the system has the same form:
 | `file_get_contents()` | gives the text of a file. It refuses one with a zero byte, and one that is longer than you allow |
 | `file_read()` | gives the bytes of a file and their number, also with zero bytes, up to the same limit |
 | `file_put_contents()` | writes a text to a file through a draft: an earlier file stays as it was when anything fails |
+| `file_add_line()` | adds one line to a file with its lock, or creates the file: it stays as it was when anything fails. `FILE_IN_USE` says that another one is at the file, and a second call a moment later can work |
 
 [`include/file_options.h`](include/file_options.h) has `FILE_NO_LIMIT`, and `enum file_sync`, which
-says whether a call waits until a new file is on the disk. A limit of 0 and a value of 0 are
+says whether a call waits until what it wrote is on the disk. A limit of 0 and a value of 0 are
 refused: nobody has chosen them.
 
 ### An open file
@@ -641,6 +680,7 @@ refused: nobody has chosen them.
 | `file_update_locked()` | the same as the only one that has the lock of the file, without waiting for it. `FILE_IN_USE` says that another stream or program has it |
 | `file_extend()` | opens a text file to add lines at its end, or creates it. A last line without a line break gets one first |
 | `file_cut()` | shortens the file to a number of bytes, and goes to the new end |
+| `file_is_wide_stream()` | says whether a stream was set to wide characters, so that it gives and takes no bytes |
 | `file_read_line()` | gives the next line with its length, or says that none is left. A line that is longer than you allow has an answer of its own |
 | `file_read_rest()` | gives everything from the stream's place to the end, with a limit |
 | `file_close()` | closes the file, and fails when a read or a write has failed before |
@@ -709,16 +749,17 @@ Each file of `src/` is one part, and each one calls only those above it. The fir
 |---|---|
 | `answer.c` | hands an answer to the caller: the status, the number of the reason, and the bytes that were read. It also says which status a number of the system has |
 | `status_codes.c` | has a sentence for each status |
-| `descriptor.c` | works with an open file by the number that the system has for it: locks it, and says whether a path still leads to it |
 | `file_kind.c` | says what kind of thing a path or an open file is, and refuses what is no file |
+| `descriptor.c` | works with an open file by the number that the system has for it: locks it, finds its end, waits until it is on the disk, and says whether a path still leads to it |
 | `unfinished_file.c` | has the file that a draft writes to, beside the earlier one: its name, how it is opened so that no other draft has it, its permissions, its own name at the end, and its deletion. A program calls only `file_delete_draft()` of it |
 | `error_text.c` | makes a text of a status, a number and a path |
 | `paths.c` | works on the text of a path |
 | `folder.c` | creates a folder, and those above it, and says whether something has a path |
 | `folder_names.c` | goes through the names in a folder, and finds one of them |
 | `folder_sync.c` | opens the folder that a file is in, and waits until the names in it are on the disk |
-| `stream.c` | does what a program needs with an open file: compares it with a path, shortens it, closes it |
+| `stream.c` | does what a program needs with an open file: compares it with a path, says whether it has bytes or wide characters, shortens it, closes it |
 | `open.c` | opens a file in one of six ways |
+| `add_line.c` | adds one line to a file with its lock, or cuts the file back to what it was |
 | `read_line.c` | reads the next line |
 | `read_rest.c` | reads all that is left of a stream |
 | `draft.c` | starts a draft, and makes the file complete or gives it up |

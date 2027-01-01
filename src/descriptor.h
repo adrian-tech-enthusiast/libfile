@@ -15,18 +15,29 @@
 
 /**
  * @file descriptor.h
- * @brief Lock, unlock, compare and close an open file by the number that the system has for it.
+ * @brief Lock, unlock, compare, sync and close an open file by the number that the system has for
+ *   it.
  */
 
 #ifndef DESCRIPTOR_H
 #define DESCRIPTOR_H
 
+#include <stdbool.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include "../include/file_options.h"
 #include "../include/file_status_codes.h"
 
 /**
  * What stands for "no descriptor", also in the answers of the system.
  */
 #define NO_DESCRIPTOR (-1)
+
+/**
+ * What a new file asks for, as with fopen(): everybody may read and write it. The program's
+ * umask takes away what it doesn't allow.
+ */
+#define NEW_FILE_PERMISSIONS (S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH | S_IWOTH)
 
 /**
  * Lock the file behind a descriptor, without waiting.
@@ -76,6 +87,75 @@ enum file_place_status file_internal_descriptor_place(int descriptor, const char
 enum file_status file_internal_descriptor_confirm(int descriptor, const char *path, int *system_error_out);
 
 /**
+ * Lock a file that was just opened, when it is one that can have a lock and still has its path.
+ *
+ * @param int descriptor
+ *   The descriptor of the file.
+ * @param const char *path
+ *   The path with which it was opened.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
+ *
+ * @return enum file_status
+ *   FILE_OK when the descriptor has the lock of the file at the path. FILE_WRONG_KIND for a folder,
+ *   a pipe or a device, and otherwise what file_internal_descriptor_lock() and
+ *   file_internal_descriptor_confirm() give.
+ */
+enum file_status file_internal_descriptor_lock_at_path(int descriptor, const char *path, int *system_error_out);
+
+/**
+ * Go to the end of a file, and read its last byte.
+ *
+ * @param int descriptor
+ *   The descriptor of the file, which is open to read it too.
+ * @param off_t *size_out
+ *   Receives the number of bytes of the file.
+ * @param char *last_byte_out
+ *   Receives the byte. An empty file gives a line break: no line is there that needs one.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
+ *
+ * @return enum file_status
+ *   FILE_OK for a byte, otherwise FILE_WRITE_FAILED: the file is opened to write it.
+ */
+enum file_status file_internal_descriptor_find_end(int descriptor, off_t *size_out, char *last_byte_out, int *system_error_out);
+
+/**
+ * Tell whether a value is one of enum file_sync.
+ *
+ * @param enum file_sync sync
+ *   The value.
+ *
+ * @return bool
+ *   True when it is. 0 is none: nobody has set it.
+ */
+bool file_internal_is_known_sync(enum file_sync sync);
+
+/**
+ * Wait until all that was written to a file is on the disk, when that is asked for.
+ *
+ * @param int descriptor
+ *   The descriptor of the file.
+ * @param enum file_sync sync
+ *   Whether to wait.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
+ *
+ * @return enum file_status
+ *   FILE_OK on success, and when nobody waits. Otherwise FILE_WRITE_FAILED.
+ */
+enum file_status file_internal_descriptor_sync(int descriptor, enum file_sync sync, int *system_error_out);
+
+/**
+ * Let go of the lock of a file. A child of fork() shares it, and would keep it when the file was
+ * only closed.
+ *
+ * @param int descriptor
+ *   The descriptor of an open file, which doesn't need to have a lock.
+ */
+void file_internal_descriptor_unlock(int descriptor);
+
+/**
  * Close a descriptor that has nothing left to write.
  *
  * @param int descriptor
@@ -84,9 +164,7 @@ enum file_status file_internal_descriptor_confirm(int descriptor, const char *pa
 void file_internal_descriptor_close(int descriptor);
 
 /**
- * Unlock a file, and close it.
- *
- * A child of fork() shares the lock, and would keep it when the file was only closed.
+ * Unlock a file, and close it when it has nothing left to write.
  *
  * @param int descriptor
  *   The descriptor of an open file, which doesn't need to have a lock.

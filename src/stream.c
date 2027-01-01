@@ -15,8 +15,8 @@
 
 /**
  * @file stream.c
- * @brief What a program does with a file that is open: lock it, compare it with a path, shorten
- *   it, and close it.
+ * @brief What a program does with a file that is open: compare it with a path, ask whether it has
+ *   bytes, shorten it, and close it.
  */
 
 /**
@@ -31,6 +31,7 @@
 #include <stdio.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <wchar.h>
 #include "../include/file_place.h"
 #include "../include/file_status_codes.h"
 #include "../include/file_stream.h"
@@ -92,6 +93,12 @@ enum file_place_status file_compare_place(FILE *stream, const char *path, int *s
   }
   int descriptor = fileno(stream);
   return file_internal_descriptor_place(descriptor, path, system_error_out);
+}
+
+/** {@inheritdoc} */
+bool file_is_wide_stream(FILE *stream) {
+  // With 0, fwide() only asks, and sets nothing.
+  return stream != NULL && fwide(stream, 0) > 0;
 }
 
 /** {@inheritdoc} */
