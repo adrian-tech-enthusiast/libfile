@@ -77,6 +77,13 @@ is different then:
 To write in place as before, call `file_overwrite()`, write, and ask `file_close()` whether it went
 well.
 
+### One call for a draft
+
+The functions of a draft are still there. A program that writes its file in one go needs none of
+them any more: `file_write_safely(path, writer, sync, context, &system_error)` starts the draft,
+calls your function with its stream, and finishes it or gives it up. So no way out can forget
+`file_draft_abandon()`, which left the lock and an unfinished file.
+
 ### One call for a file with its lock
 
 `file_lock()` is gone. A program had to open the file, lock it, and then ask whether the path still
@@ -85,7 +92,7 @@ more. `file_update_locked()` does the three steps. What is different:
 
 - It refuses a folder, a pipe and a device with `FILE_WRONG_KIND`.
 - It gives `FILE_REPLACED` when another file took the path between the opening and the lock. Call it
-  a second time then. It is the one status for which the number is 0.
+  a second time then. The number is 0, because the system refused nothing.
 - After `FILE_NO_LOCKS`, nothing is open. A program that went on without a lock opens the file with
   `file_update()` now.
 - It opens the file to read and to write. A stream that only reads gets no lock any more.

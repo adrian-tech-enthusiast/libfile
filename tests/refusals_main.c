@@ -259,6 +259,49 @@ static bool put_on_device(int *system_error_out) {
 }
 
 /**
+ * Write nothing, and say that it failed.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param void *context
+ *   Nothing.
+ *
+ * @return enum file_status
+ *   FILE_READ_FAILED.
+ */
+static enum file_status give_up(FILE *stream, void *context) {
+  (void)stream;
+  (void)context;
+  return FILE_READ_FAILED;
+}
+
+/**
+ * Write a file with a function that fails.
+ *
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
+ */
+static bool write_with_failing_writer(int *system_error_out) {
+  return file_write_safely(MISSING_FILE, give_up, FILE_NOT_SYNCED, NULL, system_error_out) == FILE_CALLBACK_FAILED;
+}
+
+/**
+ * Write a file without a function.
+ *
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
+ */
+static bool write_without_writer(int *system_error_out) {
+  return file_write_safely(MISSING_FILE, NULL, FILE_NOT_SYNCED, NULL, system_error_out) == FILE_BAD_ARGUMENT;
+}
+
+/**
  * Put a name behind no folder.
  *
  * @param int *system_error_out
@@ -982,6 +1025,8 @@ static const struct refused_call calls[] = {
   {"file_put_contents() without a path", put_without_path, EINVAL, 0},
   {"file_put_contents() without a text", put_without_text, EINVAL, 0},
   {"file_put_contents() into a missing folder", put_into_missing_folder, ENOENT, 0},
+  {"file_write_safely() with a writer that fails", write_with_failing_writer, 0, 0},
+  {"file_write_safely() without a writer", write_without_writer, EINVAL, 0},
   {"file_get_contents() with a limit of 0", get_with_no_room, EINVAL, 0},
   {"file_join_path() without a folder", join_without_folder, 0, 0},
   {"file_join_path() without a name", join_without_name, 0, 0},

@@ -61,6 +61,7 @@ static const struct status_case status_cases[] = {
   {"the sentence of FILE_WRONG_FORM", FILE_WRONG_FORM, "The file has a zero byte, so it is no text."},
   {"the sentence of FILE_READ_FAILED", FILE_READ_FAILED, "The system could not read the file."},
   {"the sentence of FILE_WRITE_FAILED", FILE_WRITE_FAILED, "The system could not write or change the file."},
+  {"the sentence of FILE_CALLBACK_FAILED", FILE_CALLBACK_FAILED, "The function that writes the file said that it failed."},
   {"the sentence of FILE_MISSING", FILE_MISSING, "Nothing stands at the path, or a folder above it is missing."},
   {"the sentence of FILE_ALREADY_THERE", FILE_ALREADY_THERE, "Something stands at the path already."},
   {"the sentence of FILE_WRONG_KIND", FILE_WRONG_KIND, "The path leads to something else than a file."},

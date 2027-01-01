@@ -92,20 +92,30 @@ enum file_status file_get_contents(const char *path, size_t max_length, char **t
   return file_internal_refuse(FILE_WRONG_FORM, EILSEQ, system_error_out);
 }
 
+/**
+ * Write a text to a stream.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param void *context
+ *   The address of the text, a const char *.
+ *
+ * @return enum file_status
+ *   FILE_OK: file_write_safely() looks at each write.
+ */
+static enum file_status write_text(FILE *stream, void *context) {
+  const char *const *text = context;
+  (void)fputs(*text, stream); // file_write_safely() asks the stream whether this went well.
+  return FILE_OK;
+}
+
 /** {@inheritdoc} */
 enum file_status file_put_contents(const char *path, const char *text, enum file_sync sync, int *system_error_out) {
-  // file_draft_start() refuses the path.
+  // file_write_safely() refuses the path and the value for the disk.
   if (text == NULL) {
     return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
-  struct file_draft *draft = NULL;
-  enum file_status status = file_draft_start(path, &draft, system_error_out);
-  if (status != FILE_OK) {
-    return status;
-  }
-  FILE *stream = file_draft_stream(draft);
-  (void)fputs(text, stream); // file_draft_finish() asks the stream whether this went well.
-  return file_draft_finish(&draft, sync, system_error_out);
+  return file_write_safely(path, write_text, sync, &text, system_error_out);
 }
 
 /** {@inheritdoc} */

@@ -7,6 +7,8 @@ file_get_contents() of a text that is too long: refused 1, with the right reason
 file_put_contents() without a path: refused 1, with the right reason 1
 file_put_contents() without a text: refused 1, with the right reason 1
 file_put_contents() into a missing folder: refused 1, with the right reason 1
+file_write_safely() with a writer that fails: refused 1, with the right reason 1
+file_write_safely() without a writer: refused 1, with the right reason 1
 file_get_contents() with a limit of 0: refused 1, with the right reason 1
 file_join_path() without a folder: refused 1, with the right reason 1
 file_join_path() without a name: refused 1, with the right reason 1
