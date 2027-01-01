@@ -24,8 +24,8 @@
 #include <stddef.h>
 
 /**
- * Run the tests of file_join_path(), file_resolve_path(), file_base_name() and
- * file_has_extension().
+ * Run the tests of file_join_path(), file_resolve_path(), file_base_name(), file_has_extension()
+ * and file_has_extension_in_any_case().
  *
  * @return size_t
  *   The number of failed checks.

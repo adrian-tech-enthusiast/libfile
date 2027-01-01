@@ -206,7 +206,7 @@ static const struct name_case name_cases[] = {
 };
 
 /**
- * A path, an extension, and the answer.
+ * A path, an extension, and the answers.
  */
 struct extension_case {
 
@@ -230,38 +230,54 @@ struct extension_case {
    * @var bool expected.
    */
   bool expected;
+
+  /**
+   * What file_has_extension_in_any_case() must answer.
+   *
+   * @var bool expected_in_any_case.
+   */
+  bool expected_in_any_case;
 };
 
 /**
- * The cases of file_has_extension().
+ * The cases of file_has_extension() and of file_has_extension_in_any_case().
  */
 static const struct extension_case extension_cases[] = {
-  {"a.csv", ".csv", true},
-  {"results/table.csv", ".csv", true},
-  {"archive.tar.gz", ".gz", true},
-  {"archive.tar.gz", ".tar.gz", true},
-  {"..csv", ".csv", true},
-  {"a.csv.gz", ".csv", false},
-  {"a.cfg", ".csv", false},
-  {"a.CSV", ".csv", false},
-  {"a.csv", ".CSV", false},
-  {"a.csv ", ".csv", false},
-  {"acsv", ".csv", false},
-  {"results.csv/table", ".csv", false},
-  {".csv", ".csv", false},
-  {"results/.csv", ".csv", false},
-  {"csv", ".csv", false},
-  {"a", ".csv", false},
-  {"", ".csv", false},
-  {"a.csv", "", false},
-  {"a.csv", "csv", false},
-  {"notes.", ".", true},
-  {"notes.csv", ".", false},
-  {"results/table.csv", "/table.csv", false},
-  {"a.d/table", ".d/table", false},
-  {"", "", false},
-  {NULL, ".csv", false},
-  {"a.csv", NULL, false},
+  {"a.csv", ".csv", true, true},
+  {"results/table.csv", ".csv", true, true},
+  {"archive.tar.gz", ".gz", true, true},
+  {"archive.tar.gz", ".tar.gz", true, true},
+  {"..csv", ".csv", true, true},
+  {"a.csv.gz", ".csv", false, false},
+  {"a.cfg", ".csv", false, false},
+  {"a.CSV", ".csv", false, true},
+  {"a.csv", ".CSV", false, true},
+  {"a.csv ", ".csv", false, false},
+  {"acsv", ".csv", false, false},
+  {"results.csv/table", ".csv", false, false},
+  {".csv", ".csv", false, false},
+  {"results/.csv", ".csv", false, false},
+  {"csv", ".csv", false, false},
+  {"a", ".csv", false, false},
+  {"", ".csv", false, false},
+  {"a.csv", "", false, false},
+  {"a.csv", "csv", false, false},
+  {"notes.", ".", true, true},
+  {"notes.csv", ".", false, false},
+  {"results/table.csv", "/table.csv", false, false},
+  {"a.d/table", ".d/table", false, false},
+  {"", "", false, false},
+  {NULL, ".csv", false, false},
+  {"a.csv", NULL, false, false},
+  {"T.CSV", ".csv", false, true},
+  {"t.Csv", ".csv", false, true},
+  {"t.csvx", ".csv", false, false},
+  {".CSV", ".csv", false, false},
+  {"results/.CSV", ".csv", false, false},
+  {"RESULTS.CSV/table", ".csv", false, false},
+  {"t.cSv", ".CsV", false, true},
+  {"t.TAR.gz", ".tar.GZ", false, true},
+  {"t.\xC3\x89", ".\xC3\xA9", false, false},
 };
 
 /**
@@ -388,7 +404,30 @@ static size_t check_names(void) {
 }
 
 /**
- * Ask for the extension in each case.
+ * Compare one answer about an extension with the right one.
+ *
+ * @param const char *function_name
+ *   The name of the function.
+ * @param const struct extension_case *test
+ *   The path and the extension.
+ * @param bool answer
+ *   What the function gave.
+ * @param bool expected
+ *   What it must give.
+ *
+ * @return size_t
+ *   0 when the answer is right, otherwise 1.
+ */
+static size_t check_extension(const char *function_name, const struct extension_case *test, bool answer, bool expected) {
+  const char *shown_path = (test->path != NULL) ? test->path : "NULL";
+  const char *shown_extension = (test->extension != NULL) ? test->extension : "NULL";
+  char name[NAME_SIZE];
+  (void)snprintf(name, sizeof(name), "\"%s\" and \"%s\" give %d (%d)", shown_path, shown_extension, expected, answer);
+  return unit_test_report(function_name, name, answer == expected);
+}
+
+/**
+ * Ask both functions for the extension in each case.
  *
  * @return size_t
  *   The number of failures.
@@ -398,11 +437,9 @@ static size_t check_extensions(void) {
   for (size_t i = 0; i < sizeof(extension_cases) / sizeof(extension_cases[0]); i++) {
     const struct extension_case *test = &extension_cases[i];
     bool answer = file_has_extension(test->path, test->extension);
-    const char *shown_path = (test->path != NULL) ? test->path : "NULL";
-    const char *shown_extension = (test->extension != NULL) ? test->extension : "NULL";
-    char name[NAME_SIZE];
-    (void)snprintf(name, sizeof(name), "\"%s\" and \"%s\" give %d (%d)", shown_path, shown_extension, test->expected, answer);
-    failure_count += unit_test_report("file_has_extension()", name, answer == test->expected);
+    failure_count += check_extension("file_has_extension()", test, answer, test->expected);
+    answer = file_has_extension_in_any_case(test->path, test->extension);
+    failure_count += check_extension("file_has_extension_in_any_case()", test, answer, test->expected_in_any_case);
   }
   return failure_count;
 }
