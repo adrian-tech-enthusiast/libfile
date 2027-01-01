@@ -32,18 +32,18 @@
 #include "exists_unit_tests.h"
 #include "folder_names_unit_tests.h"
 #include "folder_unit_tests.h"
+#include "get_contents_unit_tests.h"
 #include "open_unit_tests.h"
 #include "paths_unit_tests.h"
+#include "put_contents_unit_tests.h"
 #include "read_line_unit_tests.h"
 #include "read_rest_unit_tests.h"
-#include "read_text_unit_tests.h"
 #include "spoiled_errno.h"
 #include "status_unit_tests.h"
 #include "stream_close_unit_tests.h"
 #include "stream_cut_unit_tests.h"
 #include "stream_place_unit_tests.h"
 #include "stream_lock_unit_tests.h"
-#include "whole_file_replace_unit_tests.h"
 #include "whole_file_unit_tests.h"
 
 /**
@@ -60,7 +60,7 @@ int main(void) {
   }
   static const struct unit_test_group groups[] = {
     {"whole files", run_whole_file_unit_tests},
-    {"texts with a limit", run_read_text_unit_tests},
+    {"texts with a limit", run_get_contents_unit_tests},
     {"the text of a path", run_paths_unit_tests},
     {"folders", run_folder_unit_tests},
     {"the names in a folder", run_folder_names_unit_tests},
@@ -77,7 +77,7 @@ int main(void) {
     {"drafts", run_draft_unit_tests},
     {"drafts that stay open", run_draft_finish_open_unit_tests},
     {"drafts that are synced", run_draft_sync_unit_tests},
-    {"replaced files", run_whole_file_replace_unit_tests},
+    {"whole files that are written", run_put_contents_unit_tests},
     {"the header for the analyzer", run_analyzer_unit_tests},
     {"missing memory", run_allocation_unit_tests},
   };

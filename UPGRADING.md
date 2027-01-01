@@ -13,7 +13,7 @@ pointer, and hands over the system's number of the reason through its last param
 -  (void)file_error_text(path, reason, sizeof(reason));
 +char *text = NULL;
 +int system_error = 0;
-+enum file_status status = file_get_contents(path, &text, &system_error);
++enum file_status status = file_get_contents(path, FILE_NO_LIMIT, &text, &system_error);
 +if (status != FILE_OK) {
 +  file_error_text(status, system_error, path, reason, sizeof(reason));
    printf("It didn't work: %s.\n", reason);
@@ -25,10 +25,14 @@ last parameter may be `NULL`. The compiler finds each of these places:
 
 | Version 3 | Version 4 |
 |---|---|
-| `text = file_get_contents(path)`, `file_read_text(path, max_length)` | `status = file_get_contents(path, &text, &system_error)`, `file_read_text(path, max_length, &text, &system_error)` |
-| `bytes = file_read(path, &length)`, `file_read_rest(stream, max_length, &length)` | `status = file_read(path, &bytes, &length, &system_error)`, `file_read_rest(stream, max_length, &bytes, &length, &system_error)` |
+| `text = file_read_text(path, max_length)` | `status = file_get_contents(path, max_length, &text, &system_error)` |
+| `text = file_get_contents(path)` | `status = file_get_contents(path, FILE_NO_LIMIT, &text, &system_error)` |
+| `bytes = file_read(path, &length)` | `status = file_read(path, FILE_NO_LIMIT, &bytes, &length, &system_error)` |
+| `bytes = file_read_rest(stream, max_length, &length)` | `status = file_read_rest(stream, max_length, &bytes, &length, &system_error)` |
+| `file_replace_contents(path, text, sync)` | `file_put_contents(path, text, sync, &system_error)` |
+| `file_put_contents(path, text)`, which wrote in place | `file_put_contents(path, text, FILE_NOT_SYNCED, &system_error)`, which doesn't. See below |
 | `stream = file_open(path)`, and the same for `file_create()`, `file_overwrite()`, `file_update()` and `file_extend()` | `status = file_open(path, &stream, &system_error)` |
-| `file_put_contents()`, `file_replace_contents()`, `file_lock()`, `file_cut()`, `file_close()`, `file_delete()`, `file_create_folder()`, `file_delete_draft()`, which returned 0 or 1 | the same with `&system_error` at the end, and a status. `FILE_OK` is 0 |
+| `file_lock()`, `file_cut()`, `file_close()`, `file_delete()`, `file_create_folder()`, `file_delete_draft()`, which returned 0 or 1 | the same with `&system_error` at the end, and a status. `FILE_OK` is 0 |
 | `file_read_line(stream, max_length, &line, &length)` | `file_read_line(stream, max_length, &line, &length, &system_error)` |
 | `FILE_FAILURE` | `FILE_LINE_TOO_LONG` for a line above the limit, and `FILE_LINE_FAILED` for everything else |
 | `file_is_at(stream, path)`, 1 or 0 | `file_compare_place(stream, path, &system_error)`: `FILE_SAME_PLACE`, `FILE_OTHER_PLACE` or `FILE_PLACE_UNKNOWN` |
@@ -48,7 +52,7 @@ Where a program read `errno`, the status has the answer:
 | `errno == EEXIST` | `FILE_ALREADY_THERE` |
 | `errno == EWOULDBLOCK` after `file_lock()` or `file_draft_start()` | `FILE_IN_USE` |
 | `errno == ENOLCK` | `FILE_NO_LOCKS` |
-| `errno == EFBIG` after `file_read_text()` or `file_read_rest()` | `FILE_TOO_LARGE` |
+| `errno == EFBIG` after `file_read_text()` or `file_read_rest()`, and now after `file_read()` too | `FILE_TOO_LARGE` |
 | `errno == EMSGSIZE` after `file_read_line()` | `FILE_LINE_TOO_LONG` |
 | `errno == EILSEQ` | `FILE_WRONG_FORM` |
 | `errno == ENOMEM` | `FILE_NO_MEMORY` |
@@ -56,10 +60,30 @@ Where a program read `errno`, the status has the answer:
 The last parameter has the same numbers as `errno` before, so `file_error_text()` writes the same
 text for the same failure.
 
-The compiler finds nothing here:
+### Writing a file keeps the earlier one
+
+`file_put_contents()` emptied the earlier file, and then wrote into it. Now it does what
+`file_replace_contents()` did: it writes the text to `<path>.unfinished`, and gives that file the
+name when all of it is there. The compiler finds each call, because the third parameter is new. What
+is different then:
+
+- Until the end, the disk has to have room for both files, and the folder has to be one in which the
+  program may create a file.
+- The path leads to a new file. Another name of the earlier file, which `link()` made, still leads
+  to the earlier one. A lock on the earlier file says nothing about the new one.
+- A pipe and a device are refused with `FILE_WRONG_KIND`.
+
+To write in place as before, call `file_overwrite()`, write, and ask `file_close()` whether it went
+well.
+
+### What the compiler doesn't find
 
 - **`file_has_extension()` gives a `bool`.** Compile the program again: one that was compiled with
   the old header reads the answer wrongly.
+- **A limit of 0 is refused** by each function that has one. Version 3 took an empty file with it.
+- **`FILE_NOT_SYNCED` is 1 and `FILE_SYNCED` is 2.** They were 0 and 1. A field that nobody has set
+  is refused now, where it meant "not synced" before. A 0 or a 1 that stands in a call as a number
+  has to get its name.
 - **`FILE_LINE_FAILED` isn't every failure:** a loop that ends with "anything but a line and the
   end" has to ask for `FILE_LINE_TOO_LONG` too.
 - **A folder is `FILE_WRONG_KIND`,** with `EISDIR`, in every call that opens or reads a file.

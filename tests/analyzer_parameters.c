@@ -61,7 +61,7 @@ int write_through_draft(const char *path, const char *text) {
 bool has_failed_line(FILE *stream) {
   char *line = NULL;
   size_t length = 0;
-  enum file_line_status status = file_read_line(stream, 1, &line, &length, NULL);
+  enum file_line_status status = file_read_line(stream, 2, &line, &length, NULL);
   allocator_free(line);
   return status == FILE_LINE_FAILED && ferror(stream) != 0;
 }
@@ -70,7 +70,7 @@ bool has_failed_line(FILE *stream) {
 bool has_failed_rest(FILE *stream) {
   char *rest = NULL;
   size_t length = 0;
-  enum file_status status = file_read_rest(stream, 1, &rest, &length, NULL);
+  enum file_status status = file_read_rest(stream, 2, &rest, &length, NULL);
   allocator_free(rest);
   return status != FILE_OK && ferror(stream) != 0;
 }

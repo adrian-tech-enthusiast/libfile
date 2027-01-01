@@ -26,7 +26,6 @@
 
 #include <errno.h>
 #include <stddef.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -68,18 +67,18 @@ static enum file_status open_and_read(const char *path, size_t max_length, char 
 }
 
 /** {@inheritdoc} */
-enum file_status file_read(const char *path, char **bytes_out, size_t *length_out, int *system_error_out) {
-  // file_open() refuses the path. Without a place for the result, no file is opened.
-  if (!file_internal_clear_bytes(bytes_out, length_out)) {
+enum file_status file_read(const char *path, size_t max_length, char **bytes_out, size_t *length_out, int *system_error_out) {
+  // file_open() refuses the path. Without a place for the result or a limit, no file is opened.
+  if (!file_internal_clear_bytes(bytes_out, length_out) || max_length == 0) {
     return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
-  return open_and_read(path, SIZE_MAX, bytes_out, length_out, system_error_out);
+  return open_and_read(path, max_length, bytes_out, length_out, system_error_out);
 }
 
 /** {@inheritdoc} */
-enum file_status file_read_text(const char *path, size_t max_length, char **text_out, int *system_error_out) {
+enum file_status file_get_contents(const char *path, size_t max_length, char **text_out, int *system_error_out) {
   size_t length = 0;
-  if (!file_internal_clear_bytes(text_out, &length)) {
+  if (!file_internal_clear_bytes(text_out, &length) || max_length == 0) {
     return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
   enum file_status status = open_and_read(path, max_length, text_out, &length, system_error_out);
@@ -94,36 +93,7 @@ enum file_status file_read_text(const char *path, size_t max_length, char **text
 }
 
 /** {@inheritdoc} */
-enum file_status file_get_contents(const char *path, char **text_out, int *system_error_out) {
-  return file_read_text(path, SIZE_MAX, text_out, system_error_out);
-}
-
-/** {@inheritdoc} */
-enum file_status file_put_contents(const char *path, const char *text, int *system_error_out) {
-  // file_overwrite() refuses the path.
-  if (text == NULL) {
-    return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
-  }
-  FILE *stream = NULL;
-  enum file_status status = file_overwrite(path, &stream, system_error_out);
-  if (status != FILE_OK) {
-    return status;
-  }
-  if (fputs(text, stream) == EOF) {
-    status = file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
-    (void)fclose(stream); // The file is spoiled already.
-    return status;
-  }
-
-  // The last bytes are written only now, so a full disk can show here for the first time.
-  if (fclose(stream) != 0) {
-    return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
-  }
-  return FILE_OK;
-}
-
-/** {@inheritdoc} */
-enum file_status file_replace_contents(const char *path, const char *text, enum file_sync sync, int *system_error_out) {
+enum file_status file_put_contents(const char *path, const char *text, enum file_sync sync, int *system_error_out) {
   // file_draft_start() refuses the path.
   if (text == NULL) {
     return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);

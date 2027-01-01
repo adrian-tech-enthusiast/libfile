@@ -316,7 +316,7 @@ static int check_without_sync(const char *function, finish_function finish) {
 static int check_unknown_sync(const char *function, finish_function finish) {
   struct file_draft *draft = start_with_text(SYNC_FILE);
   int system_error = NO_ANSWER;
-  enum file_status status = finish(&draft, (enum file_sync)2, &system_error);
+  enum file_status status = finish(&draft, (enum file_sync)3, &system_error);
   bool is_refused = draft == NULL && is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
   bool is_right = is_refused && file_holds(SYNC_FILE, EARLIER_TEXT) && unit_test_file_exists(SYNC_UNFINISHED) == 0;
   return unit_test_report(function, is_right, "a sync that is no value of the enum");

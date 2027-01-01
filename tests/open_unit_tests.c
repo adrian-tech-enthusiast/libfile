@@ -241,10 +241,11 @@ static int check_pipe(void) {
   enum file_status status = file_close(stream, NULL);
   bool is_right = is_in_pipe(reading_end, "one\n");
   int failure_count = unit_test_report(OVERWRITE, status == FILE_OK && is_right, "a text goes through a pipe");
-  status = file_put_contents(PIPE, "two\n", NULL);
-  is_right = is_in_pipe(reading_end, "two\n");
+  int system_error = NO_ANSWER;
+  status = file_put_contents(PIPE, "two\n", FILE_NOT_SYNCED, &system_error);
+  is_right = is_right_answer(status, FILE_WRONG_KIND, system_error, EINVAL) && !is_in_pipe(reading_end, "two\n");
   (void)close(reading_end);
-  return failure_count + unit_test_report("file_put_contents()", status == FILE_OK && is_right, "a text goes through a pipe");
+  return failure_count + unit_test_report("file_put_contents()", is_right, "a pipe is refused, and gets nothing");
 }
 
 /**

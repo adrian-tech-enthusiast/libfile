@@ -13,8 +13,11 @@ with paths and folders.
   whose size isn't known at the start, such as a pipe.
 - **Zero bytes aren't lost:** `file_read()` gives the length of the contents too, so a zero byte
   inside a file doesn't hide the rest. `file_get_contents()` refuses such a file.
-- **A limit for a whole text:** `file_read_text()` refuses a file that is longer than you allow, as
-  soon as that is passed. So a path without an end, such as `/dev/zero`, can't take all the memory.
+- **A limit for every file:** `file_get_contents()` and `file_read()` refuse a file that is longer
+  than you allow, as soon as that is passed. So a path without an end, such as `/dev/zero`, can't
+  take all the memory. `FILE_NO_LIMIT` takes every length, and says so where you read the call.
+- **An earlier file isn't lost:** `file_put_contents()` writes the new text beside it, and puts it
+  in its place only when all of it is there. After a full disk, the earlier file is as it was.
 - **All that is left of an open file:** `file_read_rest()` reads from the place of a stream to the
   end, also with a limit. So a program that has locked its file reads this one, and not another one
   that has taken its path meanwhile.
@@ -36,7 +39,7 @@ with paths and folders.
 - **A name only when it is complete:** `file_draft_start()` starts a draft, which writes to
   `<path>.unfinished`. `file_draft_finish()` gives the file its own name when every write went well,
   and `file_draft_abandon()` deletes it. A program that is killed in the middle leaves an earlier
-  file as it was. `file_replace_contents()` does it in one call for a text that is there as a whole.
+  file as it was. `file_put_contents()` does it in one call for a text that is there as a whole.
   `file_draft_finish_open()` gives the name and goes on writing, with the lock.
 - **A private file stays private:** the new file has the permissions of the earlier one, from before
   its first byte.
@@ -137,7 +140,7 @@ static void print_reason(enum file_status status, int system_error, const char *
 int main(void) {
   const char *path = "example.txt";
   int system_error = 0;
-  enum file_status status = file_put_contents(path, "Hello, World!", &system_error);
+  enum file_status status = file_put_contents(path, "Hello, World!", FILE_NOT_SYNCED, &system_error);
   if (status != FILE_OK) {
     print_reason(status, system_error, path);
     return EXIT_FAILURE;
@@ -145,7 +148,7 @@ int main(void) {
 
   // The contents are the caller's to free.
   char *contents = NULL;
-  status = file_get_contents(path, &contents, &system_error);
+  status = file_get_contents(path, FILE_NO_LIMIT, &contents, &system_error);
   if (status != FILE_OK) {
     print_reason(status, system_error, path);
     return EXIT_FAILURE;
@@ -158,6 +161,10 @@ int main(void) {
 
 It prints `The file holds: Hello, World!`, or for example
 `It didn't work: Permission denied: example.txt.` when the file can't be written.
+
+With `FILE_NOT_SYNCED`, the call doesn't wait for the disk. A power cut straight after it can cost
+the text, and `FILE_SYNCED` waits for it. `FILE_NO_LIMIT` is right for a file of your own. For one
+that somebody else chooses, give the largest number of bytes that you want to read.
 
 ### Example 2: read a file that another one names
 
@@ -190,7 +197,7 @@ int main(void) {
   size_t length = 0;
   char *contents = NULL;
   int system_error = 0;
-  enum file_status status = file_read(path, &contents, &length, &system_error);
+  enum file_status status = file_read(path, FILE_NO_LIMIT, &contents, &length, &system_error);
   if (status != FILE_OK) {
     print_reason(status, system_error, path);
     allocator_free(path);
@@ -239,7 +246,7 @@ int main(void) {
     printf("There is not enough memory for the path.\n");
     return EXIT_FAILURE;
   }
-  status = file_put_contents(path, "name,points\nAnna,12\n", &system_error);
+  status = file_put_contents(path, "name,points\nAnna,12\n", FILE_NOT_SYNCED, &system_error);
   if (status != FILE_OK) {
     print_reason(status, system_error, path);
     allocator_free(path);
@@ -342,7 +349,7 @@ static void print_reason(enum file_status status, int system_error, const char *
 int main(void) {
   const char *path = "locked.txt";
   int system_error = 0;
-  enum file_status status = file_put_contents(path, "text", &system_error);
+  enum file_status status = file_put_contents(path, "text", FILE_NOT_SYNCED, &system_error);
   if (status != FILE_OK) {
     print_reason(status, system_error, path);
     return EXIT_FAILURE;
@@ -419,7 +426,7 @@ int main(void) {
     return EXIT_FAILURE;
   }
   char *contents = NULL;
-  status = file_get_contents(path, &contents, &system_error);
+  status = file_get_contents(path, FILE_NO_LIMIT, &contents, &system_error);
   if (status != FILE_OK) {
     print_reason(status, system_error, path);
     return EXIT_FAILURE;
@@ -457,7 +464,7 @@ static void print_reason(enum file_status status, int system_error, const char *
 int main(void) {
   const char *path = "numbers.txt";
   int system_error = 0;
-  enum file_status status = file_put_contents(path, "12", &system_error);
+  enum file_status status = file_put_contents(path, "12", FILE_NOT_SYNCED, &system_error);
   if (status != FILE_OK) {
     print_reason(status, system_error, path);
     return EXIT_FAILURE;
@@ -477,7 +484,7 @@ int main(void) {
     return EXIT_FAILURE;
   }
   char *contents = NULL;
-  status = file_get_contents(path, &contents, &system_error);
+  status = file_get_contents(path, FILE_NO_LIMIT, &contents, &system_error);
   if (status != FILE_OK) {
     print_reason(status, system_error, path);
     return EXIT_FAILURE;
@@ -524,8 +531,8 @@ static enum file_visit_step count_name(const char *name, void *context) {
 int main(void) {
   // Whatever fails here shows in the number of the names.
   (void)file_create_folder("letters", NULL);
-  (void)file_put_contents("letters/anna.txt", "Dear Anna", NULL);
-  (void)file_put_contents("letters/berta.txt", "Dear Berta", NULL);
+  (void)file_put_contents("letters/anna.txt", "Dear Anna", FILE_NOT_SYNCED, NULL);
+  (void)file_put_contents("letters/berta.txt", "Dear Berta", FILE_NOT_SYNCED, NULL);
 
   size_t count = 0;
   int system_error = 0;
@@ -604,14 +611,13 @@ Every call that asks the system has the same form:
 
 | Function | What it does |
 |---|---|
-| `file_get_contents()` | gives the text of a file, and refuses one with a zero byte |
-| `file_read_text()` | the same, and refuses a file that is longer than you allow |
-| `file_read()` | gives the bytes of a file and their number, also with zero bytes |
-| `file_put_contents()` | replaces the contents of a file in place, so a full disk destroys an earlier text |
-| `file_replace_contents()` | the same through a draft: an earlier file stays as it was when anything fails |
+| `file_get_contents()` | gives the text of a file. It refuses one with a zero byte, and one that is longer than you allow |
+| `file_read()` | gives the bytes of a file and their number, also with zero bytes, up to the same limit |
+| `file_put_contents()` | writes a text to a file through a draft: an earlier file stays as it was when anything fails |
 
-[`include/file_options.h`](include/file_options.h) has `enum file_sync`, which says whether a call
-waits until a new file is on the disk.
+[`include/file_options.h`](include/file_options.h) has `FILE_NO_LIMIT`, and `enum file_sync`, which
+says whether a call waits until a new file is on the disk. A limit of 0 and a value of 0 are
+refused: nobody has chosen them.
 
 ### An open file
 
@@ -699,9 +705,9 @@ Each file of `src/` is one part, and each one calls only those above it. The fir
 | `read_line.c` | reads the next line |
 | `read_rest.c` | reads all that is left of a stream |
 | `draft.c` | starts a draft, and makes the file complete or gives it up |
-| `whole_file.c` | reads, writes, replaces or deletes a whole file by its path |
+| `whole_file.c` | reads, writes or deletes a whole file by its path |
 
-So `file_replace_contents()` in `whole_file.c` starts a draft. `draft.c` lets `unfinished_file.c`
+So `file_put_contents()` in `whole_file.c` starts a draft. `draft.c` lets `unfinished_file.c`
 open the file beside the earlier one, with a lock and the same permissions, and puts a stream on
 it. When the text is written, `draft.c` writes out what the stream still holds, waits for the disk
 when that is asked for, and closes the stream. Then `unfinished_file.c` gives the file its name.

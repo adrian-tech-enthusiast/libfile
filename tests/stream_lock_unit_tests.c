@@ -103,7 +103,11 @@ static int check_kept_lock(void) {
   int close_status = (file_close(third, NULL) != FILE_OK);
   bool is_refused = is_lock_refused(second, FILE_IN_USE, EWOULDBLOCK);
   int failure_count = unit_test_report(LOCK, lock_status + close_status == 0 && is_refused, "closing another stream of the file leaves the lock");
-  enum file_status write_status = file_put_contents(LOCKED_FILE, "written without a lock", NULL);
+  FILE *writer = open_with(file_overwrite, LOCKED_FILE);
+  if (writer != NULL) {
+    (void)fputs("written without a lock", writer); // file_close() says whether it went well.
+  }
+  enum file_status write_status = file_close(writer, NULL);
   failure_count += unit_test_report(LOCK, write_status == FILE_OK, "a program that doesn't ask can still write");
   (void)file_close(first, NULL);
   (void)file_close(second, NULL);

@@ -21,7 +21,6 @@
 #include <errno.h>
 #include <stdbool.h>
 #include <stddef.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -68,7 +67,7 @@
  * The lengths of the rests. The library reads 4096 bytes first, and doubles its block whenever it
  * is full.
  */
-static const size_t rest_lengths[] = {0, 1, 300, 4095, 4096, 4097, 8192, LONGEST_REST};
+static const size_t rest_lengths[] = {0, 1, 2, 300, 4095, 4096, 4097, 8192, LONGEST_REST};
 
 /**
  * The bytes of the files: 0 to 126, again and again. So there are zero bytes among them, and a
@@ -170,9 +169,11 @@ static int check_limits(void) {
     char name[NAME_SIZE];
     (void)snprintf(name, sizeof(name), "a file with %zu bytes behind the place is there", length);
     failure_count += unit_test_report(READ_REST, write_status == 0, name);
-    failure_count += check_taken(length, length);
-    failure_count += check_taken(length, SIZE_MAX);
     if (length > 0) {
+      failure_count += check_taken(length, length);
+    }
+    failure_count += check_taken(length, FILE_NO_LIMIT);
+    if (length > 1) {
       FILE *stream = open_at(REST_FILE, PLACE);
       (void)snprintf(name, sizeof(name), "%zu bytes are left, and are refused with a limit of %zu", length, length - 1);
       failure_count += check_refused(stream, length - 1, FILE_TOO_LARGE, EFBIG, name);
@@ -189,7 +190,9 @@ static int check_limits(void) {
  */
 static int check_endless_device(void) {
   FILE *stream = open_with(file_open, ENDLESS_DEVICE);
-  int failure_count = check_refused(stream, 0, FILE_TOO_LARGE, EFBIG, "a device without an end, with a limit of 0");
+  int failure_count = check_refused(stream, 0, FILE_BAD_ARGUMENT, EINVAL, "a limit of 0");
+  stream = open_with(file_open, ENDLESS_DEVICE);
+  failure_count += check_refused(stream, 1, FILE_TOO_LARGE, EFBIG, "a device without an end, with a limit of 1");
   stream = open_with(file_open, ENDLESS_DEVICE);
   return failure_count + check_refused(stream, 1000000, FILE_TOO_LARGE, EFBIG, "a device without an end, with a limit of 1000000");
 }
@@ -210,7 +213,7 @@ static int check_endless_device(void) {
 static int check_text(FILE *stream, const char *expected, const char *name) {
   size_t length = UNTOUCHED_LENGTH;
   char *rest = NULL;
-  enum file_status status = file_read_rest(stream, SIZE_MAX, &rest, &length, NULL);
+  enum file_status status = file_read_rest(stream, FILE_NO_LIMIT, &rest, &length, NULL);
   size_t expected_length = strlen(expected);
   bool is_same = status == FILE_OK && length == expected_length && strcmp(rest, expected) == 0;
   allocator_free(rest);

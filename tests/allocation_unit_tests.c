@@ -212,7 +212,7 @@ static enum allocator_job_result read_file(void *context) {
   const char *letters = prepare_letters(*letter_count);
   size_t length = 0;
   char *contents = NULL;
-  enum file_status status = file_read(JOB_FILE, &contents, &length, NULL);
+  enum file_status status = file_read(JOB_FILE, FILE_NO_LIMIT, &contents, &length, NULL);
   size_t expected_length = (status == FILE_OK) ? *letter_count : 0;
   bool is_right = contents != NULL && strcmp(contents, letters) == 0;
   allocator_free(contents);
@@ -246,7 +246,7 @@ static enum allocator_job_result read_line(void *context) {
 }
 
 /**
- * Write a text to a file.
+ * Write a file in place.
  *
  * @param void *context
  *   Nothing for this job.
@@ -254,9 +254,13 @@ static enum allocator_job_result read_line(void *context) {
  * @return enum allocator_job_result
  *   The result of the job.
  */
-static enum allocator_job_result put_file(void *context) {
+static enum allocator_job_result overwrite_file(void *context) {
   (void)context;
-  enum file_status status = file_put_contents(JOB_FILE, "text", NULL);
+  FILE *stream = open_with(file_overwrite, JOB_FILE);
+  if (stream != NULL) {
+    (void)fputs("text", stream); // file_close() says whether it went well.
+  }
+  enum file_status status = file_close(stream, NULL);
   bool is_right = file_holds(JOB_FILE, "text");
   return job_result(status, is_right);
 }
@@ -271,12 +275,12 @@ static enum allocator_job_result put_file(void *context) {
  * @return enum allocator_job_result
  *   The result of the job.
  */
-static enum allocator_job_result replace_file(void *context) {
+static enum allocator_job_result put_file(void *context) {
   (void)context;
   if (file_prepare(JOB_FILE, "the earlier text") != 0) {
     return ALLOCATOR_JOB_WRONG;
   }
-  enum file_status status = file_replace_contents(JOB_FILE, "the new text", FILE_NOT_SYNCED, NULL);
+  enum file_status status = file_put_contents(JOB_FILE, "the new text", FILE_NOT_SYNCED, NULL);
   enum allocator_job_result result = job_result(status, true);
   const char *expected = (status == FILE_OK) ? "the new text" : "the earlier text";
   bool is_right = file_holds(JOB_FILE, expected) && unit_test_file_exists(JOB_FILE ".unfinished") == 0;
@@ -293,7 +297,7 @@ static const struct memory_case memory_cases[] = {
   {"file_read_line(), the longest line for the first block", read_line, 128, 2},
   {"file_read_line(), one byte more", read_line, 129, 3},
   {"file_read_line(), a line for which the block grows three times", read_line, 1000, 5},
-  {"file_replace_contents()", replace_file, 0, 4},
+  {"file_put_contents()", put_file, 0, 4},
   {"file_resolve_path()", resolve_path, 0, 2},
   {"file_join_path()", join_path, 0, 2},
   {"file_create_folder()", create_folder, 0, 1},
@@ -326,9 +330,9 @@ static int check_memory(const struct memory_case *test) {
 static int check_writing(void) {
   struct allocator_counter *counter = allocator_counter_of_program();
   allocator_counter_fail_from(counter, 1);
-  enum allocator_job_result result = put_file(NULL);
+  enum allocator_job_result result = overwrite_file(NULL);
   allocator_counter_fail_none(counter);
-  return unit_test_report("file_put_contents()", result == ALLOCATOR_JOB_DONE, "it needs no memory");
+  return unit_test_report("file_overwrite()", result == ALLOCATOR_JOB_DONE, "it writes a text without any memory");
 }
 
 /**

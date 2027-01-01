@@ -118,20 +118,20 @@ static void print_lines(struct allocator_counter *counter) {
     return;
   }
   print_missing_places(stream);
-  print_line("no room", stream, 0);
+  print_line("no room", stream, 1);
   allocator_counter_fail_once(counter, 1);
-  print_line("no memory", stream, 1);
+  print_line("no memory", stream, 2);
   allocator_counter_fail_none(counter);
-  print_line("the next byte", stream, 1);
-  print_line("a byte that was not changed", stream, 1);
-  print_rest("one byte", stream, 1);
-  print_rest("no room", stream, 0);
+  print_line("the next byte", stream, 2);
+  print_line("a byte that was not changed", stream, 2);
+  print_rest("one byte", stream, 2);
+  print_rest("no room", stream, 1);
   allocator_counter_fail_once(counter, 1);
-  print_rest("no memory", stream, 1);
+  print_rest("no memory", stream, 2);
   allocator_counter_fail_none(counter);
   (void)fseek(stream, 0, SEEK_END);
-  print_line("after the last byte", stream, 1);
-  print_rest("after the last byte", stream, 0);
+  print_line("after the last byte", stream, 2);
+  print_rest("after the last byte", stream, 1);
   int close_status = (file_close(stream, NULL) != FILE_OK);
   printf("close %d\n", close_status);
 }
@@ -148,11 +148,11 @@ static void print_written_file(void) {
   bool is_at = (file_compare_place(stream, ANALYZER_FILE, NULL) == FILE_SAME_PLACE);
   int cut_status = (file_cut(stream, 0, NULL) != FILE_OK);
   printf("lock %d, at its path %d, cut %d\n", lock_status, is_at, cut_status);
-  print_line("a stream to write", stream, 1);
-  print_line("a stream that failed before", stream, 1);
+  print_line("a stream to write", stream, 2);
+  print_line("a stream that failed before", stream, 2);
   clearerr(stream);
-  print_rest("a stream to write", stream, 1);
-  print_rest("a stream that failed before", stream, 1);
+  print_rest("a stream to write", stream, 2);
+  print_rest("a stream that failed before", stream, 2);
   lock_status = (file_lock(stream, NULL) != FILE_OK);
   is_at = (file_compare_place(stream, ANALYZER_FILE, NULL) == FILE_SAME_PLACE);
   printf("after a failure: lock %d, at its path %d\n", lock_status, is_at);
@@ -248,8 +248,8 @@ static void print_missing_things(void) {
     int lock_status = (file_lock(stream, NULL) != FILE_OK);
     bool is_at = (file_compare_place(stream, ANALYZER_FILE, NULL) == FILE_SAME_PLACE);
     int cut_status = (file_cut(stream, 0, NULL) != FILE_OK);
-    print_line("without a stream", stream, 1);
-    print_rest("without a stream", stream, 1);
+    print_line("without a stream", stream, 2);
+    print_rest("without a stream", stream, 2);
     int close_status = (file_close(stream, NULL) != FILE_OK);
     printf("without a stream: lock %d, at its path %d, cut %d, close %d\n", lock_status, is_at, cut_status, close_status);
   }
