@@ -25,6 +25,7 @@
 #ifndef FILE_DRAFT_H
 #define FILE_DRAFT_H
 
+#include <stdbool.h>
 #include <stdio.h>
 #include "file_options.h"
 #include "file_status_codes.h"
@@ -94,6 +95,7 @@ enum file_status file_write_safely(const char *path, file_writer_function writer
  * - One draft for a path at a time. The draft has the lock of the unfinished file, of the kind
  *   that file_update_locked() takes, and a second one is refused, in this program or in another.
  *   On a drive that has no locks, nobody is refused, and two programs spoil each other's file.
+ *   file_draft_has_lock() says so.
  * - What a killed program has left is emptied, and used again. But a file at the unfinished name
  *   that has a second name, as link() gives one, is refused and stays as it is: under its other
  *   name, somebody can still need it.
@@ -243,6 +245,24 @@ enum file_status file_draft_finish_open(struct file_draft **draft, enum file_syn
 enum file_status file_draft_abandon(struct file_draft **draft, int *system_error_out);
 
 #endif // FILE_FOR_ANALYZER
+
+/**
+ * Tell whether a draft has the lock of its unfinished file.
+ *
+ * On a drive that has no locks, such as some network drives, file_draft_start() gives a draft all
+ * the same. Another program that writes to the same unfinished file isn't noticed there. So a
+ * program that has to be the only one asks here, and gives the draft up when the answer is false:
+ * an earlier file is as it was then. After file_draft_finish_open(), the stream has the lock when
+ * the draft had it.
+ *
+ * @param const struct file_draft *draft
+ *   The draft.
+ *
+ * @return bool
+ *   True when it has the lock. False when its drive gives none, when the system refuses it, and for
+ *   NULL.
+ */
+bool file_draft_has_lock(const struct file_draft *draft);
 
 /**
  * Delete the unfinished file that a killed program has left.
