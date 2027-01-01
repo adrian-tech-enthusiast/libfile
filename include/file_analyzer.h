@@ -48,6 +48,20 @@
 #include "file.h"
 
 /**
+ * Write the number of an answer.
+ *
+ * @param int system_error
+ *   The number, or 0.
+ * @param int *system_error_out
+ *   Receives the number. It may be NULL.
+ */
+static inline void file_analyzer_give_number(int system_error, int *system_error_out) {
+  if (system_error_out != NULL) {
+    *system_error_out = system_error;
+  }
+}
+
+/**
  * Write the number of an answer, and give its status.
  *
  * @param enum file_status status
@@ -61,9 +75,7 @@
  *   The same status.
  */
 static inline enum file_status file_analyzer_give_answer(enum file_status status, int system_error, int *system_error_out) {
-  if (system_error_out != NULL) {
-    *system_error_out = system_error;
-  }
+  file_analyzer_give_number(system_error, system_error_out);
   return status;
 }
 
@@ -234,14 +246,14 @@ static inline enum file_status file_close(FILE *stream, int *system_error_out) {
  */
 static inline enum file_place_status file_compare_place(FILE *stream, const char *path, int *system_error_out) {
   if (stream == NULL || path == NULL) {
-    (void)file_analyzer_give_answer(FILE_BAD_ARGUMENT, EINVAL, system_error_out); // The place is the answer.
+    file_analyzer_give_number(EINVAL, system_error_out);
     return FILE_PLACE_UNKNOWN;
   }
   if (ferror(stream) != 0) {
-    (void)file_analyzer_give_answer(FILE_READ_FAILED, EIO, system_error_out); // The place is the answer.
+    file_analyzer_give_number(EIO, system_error_out);
     return FILE_PLACE_UNKNOWN;
   }
-  (void)file_analyzer_give_answer(FILE_OK, 0, system_error_out); // The place is the answer.
+  file_analyzer_give_number(0, system_error_out);
   return FILE_SAME_PLACE;
 }
 
@@ -383,13 +395,13 @@ static inline enum file_line_status file_analyzer_end_lines(FILE *stream, int ch
  */
 static inline enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out, int *system_error_out) {
   // 0 is the number for a line and for the end.
-  (void)file_analyzer_give_answer(FILE_OK, 0, system_error_out);
+  file_analyzer_give_number(0, system_error_out);
   if (!file_analyzer_clear_bytes(line_out, length_out) || max_length == 0) {
     return file_analyzer_refuse_line(EINVAL, system_error_out);
   }
 
   // One answer for both: with one of its own for NULL, the analyzer goes on without a stream.
-  char *line = allocator_allocate(2, sizeof(char));
+  char *line = allocator_allocate(2, sizeof(*line));
   if (line == NULL || stream == NULL) {
     allocator_free(line);
     return file_analyzer_refuse_line((stream == NULL) ? EINVAL : ENOMEM, system_error_out);
@@ -436,7 +448,7 @@ static inline enum file_status file_read_rest(FILE *stream, size_t max_length, c
   if (stream == NULL || ferror(stream) != 0) {
     return file_analyzer_give_answer(FILE_READ_FAILED, EIO, system_error_out);
   }
-  char *contents = allocator_allocate(2, sizeof(char));
+  char *contents = allocator_allocate(2, sizeof(*contents));
   if (contents == NULL) {
     return file_analyzer_give_answer(FILE_NO_MEMORY, ENOMEM, system_error_out);
   }
@@ -542,6 +554,21 @@ static inline enum file_status file_draft_finish(struct file_draft **draft, enum
 }
 
 /**
+ * Close and free a draft after a failure, which is the one that counts.
+ *
+ * @param struct file_draft **draft
+ *   The address of the pointer to the draft, which is NULL after the call. It may be NULL.
+ */
+static inline void file_analyzer_give_up_draft(struct file_draft **draft) {
+  if (draft == NULL || *draft == NULL) {
+    return;
+  }
+  (void)fclose((*draft)->stream); // The caller has a failure to tell already.
+  allocator_free(*draft);
+  *draft = NULL;
+}
+
+/**
  * Free a draft and give its stream, as file_draft_finish_open() does. It renames nothing.
  *
  * @param struct file_draft **draft
@@ -562,7 +589,7 @@ static inline enum file_status file_draft_finish_open(struct file_draft **draft,
   }
   bool is_missing = (draft == NULL || *draft == NULL);
   if (is_missing || stream_out == NULL || ferror((*draft)->stream) != 0) {
-    (void)file_draft_finish(draft, sync, system_error_out); // The failure is known already.
+    file_analyzer_give_up_draft(draft);
     return file_analyzer_give_answer(FILE_WRITE_FAILED, EIO, system_error_out);
   }
   *stream_out = (*draft)->stream;

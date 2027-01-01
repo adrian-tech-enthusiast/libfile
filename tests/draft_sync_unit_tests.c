@@ -279,7 +279,7 @@ static size_t check_sync_failure(const char *function, finish_function finish, c
   bool is_left = file_holds(SYNC_UNFINISHED, NEW_TEXT);
   bool is_there = (unit_test_find_file(SYNC_UNFINISHED) == UNIT_TEST_FOUND);
   bool is_right = file_holds(SYNC_FILE, test->expected_text) && is_left == test->is_unfinished_left && is_there == is_left;
-  (void)file_prepare(SYNC_UNFINISHED, NULL); // The next draft would find what is left.
+  (void)remove(SYNC_UNFINISHED); // Mostly there is none. The next draft would find it.
   return unit_test_report(function, test->name, is_as_expected && !is_never_called && is_right);
 }
 

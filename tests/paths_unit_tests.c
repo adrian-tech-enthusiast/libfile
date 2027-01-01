@@ -26,7 +26,6 @@
 #include <test.h>
 #include "../include/file.h"
 #include "paths_unit_tests.h"
-#include "prepared_files.h"
 
 /**
  * The most bytes of a check's name.
