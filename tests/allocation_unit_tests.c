@@ -145,6 +145,21 @@ static enum allocator_job_result join_path(void *context) {
 }
 
 /**
+ * Join a folder, a folder in it and a name.
+ *
+ * @param void *context
+ *   Nothing for this job.
+ *
+ * @return enum allocator_job_result
+ *   The result of the job.
+ */
+static enum allocator_job_result join_three(void *context) {
+  (void)context;
+  char *path = file_join_three("results", "run-3", "table.csv");
+  return path_job_result(path, "results/run-3/table.csv");
+}
+
+/**
  * Find a file that another one names.
  *
  * @param void *context
@@ -300,6 +315,7 @@ static const struct memory_case memory_cases[] = {
   {"file_put_contents()", put_file, 0, 4},
   {"file_resolve_path()", resolve_path, 0, 2},
   {"file_join_path()", join_path, 0, 2},
+  {"file_join_three()", join_three, 0, 4},
   {"file_create_folder()", create_folder, 0, 1},
   {"file_find_name()", find_name, 0, 1},
 };

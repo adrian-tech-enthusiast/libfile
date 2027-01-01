@@ -47,6 +47,26 @@
 char* file_join_path(const char *folder, const char *name);
 
 /**
+ * Join a folder, a folder in it, and the name of a file in that one, in one step.
+ *
+ * It is file_join_path() twice, without the path in between, which the caller would have to free:
+ * "results", "run-3" and "table.csv" are "results/run-3/table.csv". The parts stand in the order
+ * in which the path has them.
+ *
+ * @param const char *folder
+ *   The path of the outer folder.
+ * @param const char *name
+ *   The name of the folder inside of it. An empty one is left out, with its slash.
+ * @param const char *file
+ *   The name of the file. An empty one gives the path of the inner folder with a slash at its end.
+ *
+ * @return char*
+ *   The new path, which the caller frees with allocator_free(). NULL when a pointer is NULL or the
+ *   memory is missing.
+ */
+char* file_join_three(const char *folder, const char *name, const char *file);
+
+/**
  * Find a file that another file names relative to its own folder.
  *
  * The result is the folder of base_file, one slash, and path: "names.txt" in "settings/main.ini"

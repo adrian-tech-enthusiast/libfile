@@ -15,13 +15,14 @@
 
 /**
  * @file paths.c
- * @brief Work on the text of a path: join two of them, take the name out of one, and look at its
+ * @brief Work on the text of a path: join its parts, take the name out of it, and look at its
  * extension.
  */
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
+#include <allocator.h>
 #include <str_buffer.h>
 #include <str_copy.h>
 #include "../include/file_path.h"
@@ -82,6 +83,15 @@ char* file_join_path(const char *folder, const char *name) {
   }
   size_t folder_length = strlen(folder);
   return join_folder(folder, folder_length, inner_name);
+}
+
+/** {@inheritdoc} */
+char* file_join_three(const char *folder, const char *name, const char *file) {
+  // Without the inner folder, there is no path of the file either.
+  char *inner_folder = file_join_path(folder, name);
+  char *path = file_join_path(inner_folder, file);
+  allocator_free(inner_folder);
+  return path;
 }
 
 /** {@inheritdoc} */
