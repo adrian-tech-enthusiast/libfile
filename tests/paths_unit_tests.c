@@ -21,13 +21,12 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <allocator.h>
 #include <test.h>
 #include "../include/filehelper.h"
 #include "paths_unit_tests.h"
-#include "test_files.h"
+#include "prepared_files.h"
 
 /**
  * The most bytes of a check's name.
@@ -278,11 +277,11 @@ static const struct extension_case extension_cases[] = {
  * @param size_t case_count
  *   How many there are.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_path_cases(const char *function_name, path_function function, const struct path_case *cases, size_t case_count) {
-  int failure_count = 0;
+static size_t check_path_cases(const char *function_name, path_function function, const struct path_case *cases, size_t case_count) {
+  size_t failure_count = 0;
   for (size_t i = 0; i < case_count; i++) {
     char *path = function(cases[i].first, cases[i].second);
     char name[NAME_SIZE];
@@ -301,15 +300,15 @@ static int check_path_cases(const char *function_name, path_function function, c
  * @param path_function function
  *   The function.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_missing_path(const char *function_name, path_function function) {
+static size_t check_missing_path(const char *function_name, path_function function) {
   char *path = function(NULL, "table.csv");
-  int failure_count = unit_test_report(function_name, path == NULL, "without the first path");
+  size_t failure_count = unit_test_report(function_name, "without the first path", path == NULL);
   allocator_free(path);
   path = function("results", NULL);
-  failure_count += unit_test_report(function_name, path == NULL, "without the second path");
+  failure_count += unit_test_report(function_name, "without the second path", path == NULL);
   allocator_free(path);
   return failure_count;
 }
@@ -330,11 +329,11 @@ static const char* show_part(const char *part) {
 /**
  * Join the three parts of each path.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_three_parts(void) {
-  int failure_count = 0;
+static size_t check_three_parts(void) {
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(three_cases) / sizeof(three_cases[0]); i++) {
     const struct three_case *test = &three_cases[i];
     char *path = file_join_three(test->folder, test->name, test->file);
@@ -352,10 +351,10 @@ static int check_three_parts(void) {
 /**
  * Join a folder with a path that is longer than any system allows.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_long_path(void) {
+static size_t check_long_path(void) {
   char folder[LONG_FOLDER_LENGTH + 1];
   memset(folder, 'a', LONG_FOLDER_LENGTH);
   folder[LONG_FOLDER_LENGTH] = '\0';
@@ -365,17 +364,17 @@ static int check_long_path(void) {
   char *path = file_join_path(folder, "table.csv");
   bool is_whole = path != NULL && strcmp(path, expected) == 0;
   allocator_free(path);
-  return unit_test_report("file_join_path()", is_whole, "a path of more than 5000 bytes comes whole");
+  return unit_test_report("file_join_path()", "a path of more than 5000 bytes comes whole", is_whole);
 }
 
 /**
  * Take the name out of each path. It has to be a part of the path itself, and no copy.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_names(void) {
-  int failure_count = 0;
+static size_t check_names(void) {
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(name_cases) / sizeof(name_cases[0]); i++) {
     const char *path = name_cases[i].path;
     const char *expected = &path[name_cases[i].start];
@@ -383,20 +382,20 @@ static int check_names(void) {
     char name[NAME_SIZE];
     (void)snprintf(name, sizeof(name), "file_base_name() of \"%s\"", path);
     failure_count += unit_test_text(name, base_name, expected);
-    failure_count += unit_test_report(name, base_name == expected, "the name is a part of the path");
+    failure_count += unit_test_report(name, "the name is a part of the path", base_name == expected);
   }
   const char *missing_name = file_base_name(NULL);
-  return failure_count + unit_test_report("file_base_name()", missing_name == NULL, "without a path");
+  return failure_count + unit_test_report("file_base_name()", "without a path", missing_name == NULL);
 }
 
 /**
  * Ask for the extension in each case.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_extensions(void) {
-  int failure_count = 0;
+static size_t check_extensions(void) {
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(extension_cases) / sizeof(extension_cases[0]); i++) {
     const struct extension_case *test = &extension_cases[i];
     bool answer = file_has_extension(test->path, test->extension);
@@ -404,15 +403,15 @@ static int check_extensions(void) {
     const char *shown_extension = (test->extension != NULL) ? test->extension : "NULL";
     char name[NAME_SIZE];
     (void)snprintf(name, sizeof(name), "\"%s\" and \"%s\" give %d (%d)", shown_path, shown_extension, test->expected, answer);
-    failure_count += unit_test_report("file_has_extension()", answer == test->expected, name);
+    failure_count += unit_test_report("file_has_extension()", name, answer == test->expected);
   }
   return failure_count;
 }
 
 /** {@inheritdoc} */
-int run_paths_unit_tests(void) {
+size_t run_paths_unit_tests(void) {
   size_t join_count = sizeof(join_cases) / sizeof(join_cases[0]);
-  int failure_count = check_path_cases("file_join_path()", file_join_path, join_cases, join_count);
+  size_t failure_count = check_path_cases("file_join_path()", file_join_path, join_cases, join_count);
   size_t resolve_count = sizeof(resolve_cases) / sizeof(resolve_cases[0]);
   failure_count += check_path_cases("file_resolve_path()", file_resolve_path, resolve_cases, resolve_count);
   failure_count += check_missing_path("file_join_path()", file_join_path);
@@ -421,5 +420,5 @@ int run_paths_unit_tests(void) {
   failure_count += check_long_path();
   failure_count += check_names();
   failure_count += check_extensions();
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failure_count;
 }

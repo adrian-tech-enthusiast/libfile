@@ -22,12 +22,13 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <test.h>
+#include <test_files.h>
+#include <test_surroundings.h>
 #include "../include/filehelper.h"
 #include "planned_calls.h"
-#include "test_files.h"
+#include "prepared_files.h"
 #include "write_safely_unit_tests.h"
 
 /**
@@ -112,16 +113,16 @@ static enum file_status write_as_planned(FILE *stream, void *context) {
  *   True when both are true.
  */
 static bool is_finished_with(const char *text) {
-  return unit_test_file_exists(SAFE_UNFINISHED) == 0 && file_holds(SAFE_FILE, text);
+  return unit_test_find_file(SAFE_UNFINISHED) == UNIT_TEST_NOT_FOUND && file_holds(SAFE_FILE, text);
 }
 
 /**
  * Write a file, and find the earlier text until the end of the writer.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_success(void) {
+static size_t check_success(void) {
   int prepare_status = file_prepare(SAFE_FILE, EARLIER_TEXT);
 
   // What a killed program has left.
@@ -130,12 +131,12 @@ static int check_success(void) {
   int system_error = NO_ANSWER;
   enum file_status status = file_write_safely(SAFE_FILE, write_as_planned, FILE_SYNCED, &plan, &system_error);
   bool is_right = is_right_answer(status, FILE_OK, system_error, 0) && is_finished_with(NEW_TEXT);
-  int failure_count = unit_test_report(WRITE_SAFELY, prepare_status == 0 && is_right, "the file has what the writer wrote");
-  failure_count += unit_test_report(WRITE_SAFELY, plan.call_count == 1 && plan.has_right_start, "the writer starts with an empty file, beside the earlier one");
+  size_t failure_count = unit_test_report(WRITE_SAFELY, "the file has what the writer wrote", prepare_status == 0 && is_right);
+  failure_count += unit_test_report(WRITE_SAFELY, "the writer starts with an empty file, beside the earlier one", plan.call_count == 1 && plan.has_right_start);
   plan.text = "";
   status = file_write_safely(SAFE_FILE, write_as_planned, FILE_NOT_SYNCED, &plan, NULL);
   is_right = status == FILE_OK && is_finished_with("");
-  return failure_count + unit_test_report(WRITE_SAFELY, is_right, "a writer that writes nothing makes an empty file");
+  return failure_count + unit_test_report(WRITE_SAFELY, "a writer that writes nothing makes an empty file", is_right);
 }
 
 /**
@@ -164,52 +165,82 @@ static bool has_failed_with(struct writer_plan *plan, enum file_sync sync, enum 
 /**
  * Let the writer fail after it has written something, with statuses of every kind.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_failing_writer(void) {
+static size_t check_failing_writer(void) {
   static const enum file_status statuses[] = {FILE_BAD_ARGUMENT, FILE_NO_MEMORY, FILE_WRITE_FAILED, FILE_CALLBACK_FAILED, (enum file_status)99, (enum file_status)-1};
-  int failure_count = 0;
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(statuses) / sizeof(statuses[0]); i++) {
     struct writer_plan plan = {.text = "half of", .status = statuses[i], .call_count = 0, .has_right_start = false};
     bool is_right = has_failed_with(&plan, FILE_SYNCED, FILE_CALLBACK_FAILED, 0);
     char name[80];
     (void)snprintf(name, sizeof(name), "a writer that gives %d leaves the earlier file", (int)statuses[i]);
-    failure_count += unit_test_report(WRITE_SAFELY, is_right, name);
+    failure_count += unit_test_report(WRITE_SAFELY, name, is_right);
   }
   return failure_count;
 }
 
 /**
+ * A file that is written on a disk that is full, and whether that was refused.
+ */
+struct refused_write {
+
+  /**
+   * What the writer does.
+   *
+   * @var struct writer_plan *plan.
+   */
+  struct writer_plan *plan;
+
+  /**
+   * True when the disk was the reason, and the earlier file is there.
+   *
+   * @var bool is_right.
+   */
+  bool is_right;
+};
+
+/**
+ * Write a file with a writer that doesn't look at its stream.
+ *
+ * @param void *context
+ *   The file, a struct refused_write *.
+ */
+static void write_on_full_disk(void *context) {
+  struct refused_write *file = context;
+  file->is_right = has_failed_with(file->plan, FILE_SYNCED, FILE_WRITE_FAILED, EFBIG);
+}
+
+/**
  * Let the system fail while the writer says that all is well.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_failing_disk(void) {
+static size_t check_failing_disk(void) {
   static char large_text[LARGE_LENGTH + 1];
   memset(large_text, 'x', LARGE_LENGTH);
   struct writer_plan plan = {.text = large_text, .status = FILE_OK, .call_count = 0, .has_right_start = false};
-  int limit_status = unit_test_limit_file_size(DISK_ROOM);
-  bool is_right = has_failed_with(&plan, FILE_SYNCED, FILE_WRITE_FAILED, EFBIG);
-  limit_status += unit_test_lift_file_limit();
-  int failure_count = unit_test_report(WRITE_SAFELY, limit_status == 0 && is_right, "a full disk that the writer didn't look at");
+  struct refused_write file = {.plan = &plan, .is_right = false};
+  size_t limit_status = unit_test_with_file_limit(DISK_ROOM, write_on_full_disk, &file);
+  size_t failure_count = unit_test_report(WRITE_SAFELY, "a full disk that the writer didn't look at", limit_status == 0 && file.is_right);
   plan.text = NEW_TEXT;
   fail_call(CALL_FSYNC, 1, EIO);
-  is_right = has_failed_with(&plan, FILE_SYNCED, FILE_WRITE_FAILED, EIO);
-  failure_count += unit_test_report(WRITE_SAFELY, is_right, "when the file can't be synced");
+  bool is_right = has_failed_with(&plan, FILE_SYNCED, FILE_WRITE_FAILED, EIO);
+  failure_count += unit_test_report(WRITE_SAFELY, "when the file can't be synced", is_right);
   fail_call(CALL_FSYNC, 2, EIO);
   int system_error = NO_ANSWER;
   enum file_status status = file_write_safely(SAFE_FILE, write_as_planned, FILE_SYNCED, &plan, &system_error);
   is_right = is_right_answer(status, FILE_NAME_NOT_SYNCED, system_error, EIO) && is_finished_with(NEW_TEXT);
-  failure_count += unit_test_report(WRITE_SAFELY, is_right, "when the folder can't be synced, the file has its name");
+  failure_count += unit_test_report(WRITE_SAFELY, "when the folder can't be synced, the file has its name", is_right);
   fail_call(CALL_FSYNC, 1, EIO);
   status = file_write_safely(SAFE_FILE, write_as_planned, FILE_NOT_SYNCED, &plan, NULL);
   bool is_left = is_failure_left(CALL_FSYNC);
   fail_call(CALL_FSYNC, 0, 0);
-  failure_count += unit_test_report(WRITE_SAFELY, status == FILE_OK && is_left, "with FILE_NOT_SYNCED, nobody waits for the disk");
+  failure_count += unit_test_report(WRITE_SAFELY, "with FILE_NOT_SYNCED, nobody waits for the disk", status == FILE_OK && is_left);
   int prepare_status = file_prepare(SAFE_FILE, EARLIER_TEXT);
-  return failure_count + unit_test_report("the earlier file", prepare_status == 0, "it is there again");
+  return failure_count + unit_test_report("the earlier file", "it is there again", prepare_status == 0);
 }
 
 /**
@@ -270,27 +301,27 @@ static const struct refused_call refused_calls[] = {
  * Make each call that is refused. The writer could have side effects, so it isn't called, and what
  * a killed program has left stays.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_refused_calls(void) {
+static size_t check_refused_calls(void) {
   int prepare_status = file_prepare(SAFE_UNFINISHED, "half of");
-  int failure_count = 0;
+  size_t failure_count = 0;
   struct writer_plan plan = {.text = NEW_TEXT, .status = FILE_OK, .call_count = 0, .has_right_start = false};
   for (size_t i = 0; i < sizeof(refused_calls) / sizeof(refused_calls[0]); i++) {
     const struct refused_call *test = &refused_calls[i];
     int system_error = NO_ANSWER;
     enum file_status status = file_write_safely(test->path, write_as_planned, test->sync, &plan, &system_error);
     bool is_refused = is_right_answer(status, test->status, system_error, test->system_error);
-    failure_count += unit_test_report(WRITE_SAFELY, is_refused && plan.call_count == 0, test->name);
+    failure_count += unit_test_report(WRITE_SAFELY, test->name, is_refused && plan.call_count == 0);
   }
   int system_error = NO_ANSWER;
   enum file_status status = file_write_safely(SAFE_FILE, NULL, FILE_SYNCED, &plan, &system_error);
   bool is_refused = is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
-  failure_count += unit_test_report(WRITE_SAFELY, is_refused, "without a writer");
+  failure_count += unit_test_report(WRITE_SAFELY, "without a writer", is_refused);
   bool is_unchanged = file_holds(SAFE_FILE, EARLIER_TEXT) && file_holds(SAFE_UNFINISHED, "half of");
   enum file_status delete_status = file_delete_draft(SAFE_FILE, NULL);
-  return failure_count + unit_test_report(WRITE_SAFELY, prepare_status == 0 && is_unchanged && delete_status == FILE_OK, "a refused call changes nothing");
+  return failure_count + unit_test_report(WRITE_SAFELY, "a refused call changes nothing", prepare_status == 0 && is_unchanged && delete_status == FILE_OK);
 }
 
 /**
@@ -315,28 +346,28 @@ static enum file_status write_again(FILE *stream, void *context) {
 /**
  * Let two calls for one path meet.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_path_in_use(void) {
+static size_t check_path_in_use(void) {
   enum file_status inner_status = FILE_OK;
   enum file_status status = file_write_safely(SAFE_FILE, write_again, FILE_NOT_SYNCED, &inner_status, NULL);
   bool is_right = status == FILE_OK && is_finished_with(NEW_TEXT);
-  return unit_test_report(WRITE_SAFELY, inner_status == FILE_IN_USE && is_right, "a second call for a path in use is refused, and the first one goes on");
+  return unit_test_report(WRITE_SAFELY, "a second call for a path in use is refused, and the first one goes on", inner_status == FILE_IN_USE && is_right);
 }
 
 /** {@inheritdoc} */
-int run_write_safely_unit_tests(void) {
+size_t run_write_safely_unit_tests(void) {
   enum file_status folder_status = file_create_folder(SAFE_FOLDER, NULL);
-  int failure_count = unit_test_report("file_create_folder()", folder_status == FILE_OK, "the folder for the safe writing is there");
+  size_t failure_count = unit_test_report("file_create_folder()", "the folder for the safe writing is there", folder_status == FILE_OK);
   failure_count += check_success();
   int prepare_status = file_prepare(SAFE_FILE, EARLIER_TEXT);
-  failure_count += unit_test_report("the earlier file", prepare_status == 0, "it is there");
+  failure_count += unit_test_report("the earlier file", "it is there", prepare_status == 0);
   failure_count += check_failing_writer();
   failure_count += check_failing_disk();
   failure_count += check_refused_calls();
   failure_count += check_path_in_use();
   (void)remove(SAFE_FILE);
   (void)remove(SAFE_FOLDER);
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failure_count;
 }

@@ -28,7 +28,7 @@
 #include <allocator_counter.h>
 #include <allocator_counter_failures.h>
 #include "../include/filehelper.h"
-#include "test_files.h"
+#include "prepared_files.h"
 
 /**
  * A file that no call finishes.

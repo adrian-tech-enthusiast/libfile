@@ -23,7 +23,11 @@
 
 #include <stdbool.h>
 #include <sys/types.h>
-#include "task_function.h"
+
+/**
+ * Something that the second program does. It gives 0 when it went well.
+ */
+typedef int (*task_function)(void);
 
 /**
  * Start a second program, and wait until it is ready. It has a copy of every open stream of

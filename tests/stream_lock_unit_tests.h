@@ -21,12 +21,14 @@
 #ifndef STREAM_LOCK_UNIT_TESTS_H
 #define STREAM_LOCK_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Run the tests of file_update_locked().
  *
- * @return int
- *   EXIT_SUCCESS if all tests pass, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_stream_lock_unit_tests(void);
+size_t run_stream_lock_unit_tests(void);
 
 #endif // STREAM_LOCK_UNIT_TESTS_H

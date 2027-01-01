@@ -29,16 +29,17 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
 #include <test.h>
+#include <test_files.h>
+#include <test_surroundings.h>
 #include "../include/filehelper.h"
-#include "planned_calls.h"
 #include "open_unit_tests.h"
-#include "test_files.h"
+#include "planned_calls.h"
+#include "prepared_files.h"
 
 /**
  * What the checks are about.
@@ -168,11 +169,11 @@ static const struct refused_opening closed_paths[] = {
  * @param size_t path_count
  *   How many there are.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_refused_paths(const struct refused_opening *paths, size_t path_count) {
-  int failure_count = 0;
+static size_t check_refused_paths(const struct refused_opening *paths, size_t path_count) {
+  size_t failure_count = 0;
   for (size_t i = 0; i < path_count; i++) {
     int system_error = NO_ANSWER;
 
@@ -180,7 +181,7 @@ static int check_refused_paths(const struct refused_opening *paths, size_t path_
     FILE *stream = stdout;
     enum file_status status = paths[i].open(paths[i].path, &stream, &system_error);
     bool is_refused = stream == NULL && is_right_answer(status, paths[i].status, system_error, paths[i].system_error);
-    failure_count += unit_test_report(paths[i].function, is_refused, paths[i].name);
+    failure_count += unit_test_report(paths[i].function, paths[i].name, is_refused);
     if (stream != NULL && stream != stdout) {
       (void)fclose(stream);
     }
@@ -191,19 +192,19 @@ static int check_refused_paths(const struct refused_opening *paths, size_t path_
 /**
  * Open files without a place for the stream: nobody could close it.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_missing_places(void) {
+static size_t check_missing_places(void) {
   int system_error = NO_ANSWER;
   enum file_status status = file_open(OPEN_FILE, NULL, &system_error);
   bool is_right = is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
-  int failure_count = unit_test_report(OPEN, is_right, "without a place for the stream");
+  size_t failure_count = unit_test_report(OPEN, "without a place for the stream", is_right);
   system_error = NO_ANSWER;
   status = file_create(MISSING_FILE, NULL, &system_error);
   is_right = is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
-  bool is_missing = (unit_test_file_exists(MISSING_FILE) == 0);
-  return failure_count + unit_test_report(CREATE, is_right && is_missing, "without a place for the stream, no file is created");
+  bool is_missing = (unit_test_find_file(MISSING_FILE) == UNIT_TEST_NOT_FOUND);
+  return failure_count + unit_test_report(CREATE, "without a place for the stream, no file is created", is_right && is_missing);
 }
 
 /**
@@ -226,13 +227,13 @@ static bool is_in_pipe(int reading_end, const char *text) {
 /**
  * Write to a pipe: there is nothing to empty, and nothing to put in its place.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_pipe(void) {
+static size_t check_pipe(void) {
   int reading_end = open(PIPE, O_RDONLY | O_NONBLOCK);
   if (reading_end == -1) {
-    return unit_test_report("open()", 0, "the pipe is there");
+    return unit_test_report("open()", "the pipe is there", false);
   }
   FILE *stream = open_with(file_overwrite, PIPE);
   if (stream != NULL) {
@@ -240,25 +241,25 @@ static int check_pipe(void) {
   }
   enum file_status status = file_close(stream, NULL);
   bool is_right = is_in_pipe(reading_end, "one\n");
-  int failure_count = unit_test_report(OVERWRITE, status == FILE_OK && is_right, "a text goes through a pipe");
+  size_t failure_count = unit_test_report(OVERWRITE, "a text goes through a pipe", status == FILE_OK && is_right);
   int system_error = NO_ANSWER;
   status = file_put_contents(PIPE, "two\n", FILE_NOT_SYNCED, &system_error);
   is_right = is_right_answer(status, FILE_WRONG_KIND, system_error, EINVAL) && !is_in_pipe(reading_end, "two\n");
   (void)close(reading_end);
-  return failure_count + unit_test_report("file_put_contents()", is_right, "a pipe is refused, and gets nothing");
+  return failure_count + unit_test_report("file_put_contents()", "a pipe is refused, and gets nothing", is_right);
 }
 
 /**
  * Look at the files after all the calls that were refused.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_unchanged_files(void) {
-  bool is_created = (unit_test_file_exists(MISSING_FILE) == 1);
-  int failure_count = unit_test_report("a refused call", !is_created, "it creates no file");
+static size_t check_unchanged_files(void) {
+  bool is_created = (unit_test_find_file(MISSING_FILE) == UNIT_TEST_FOUND);
+  size_t failure_count = unit_test_report("a refused call", "it creates no file", !is_created);
   bool is_unchanged = file_holds(OPEN_FILE, FIRST_TEXT);
-  return failure_count + unit_test_report("a refused call", is_unchanged, "it leaves a file as it was");
+  return failure_count + unit_test_report("a refused call", "it leaves a file as it was", is_unchanged);
 }
 
 /**
@@ -363,16 +364,16 @@ static int write_file(const struct write_case *test) {
 /**
  * Open and write every file.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_written_files(void) {
-  int failure_count = 0;
+static size_t check_written_files(void) {
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(write_cases) / sizeof(write_cases[0]); i++) {
     const struct write_case *test = &write_cases[i];
     int status = write_file(test);
     bool is_right = file_holds(NEW_FILE, test->expected);
-    failure_count += unit_test_report(test->function, status == 0 && is_right, test->name);
+    failure_count += unit_test_report(test->function, test->name, status == 0 && is_right);
   }
   (void)remove(NEW_FILE);
   return failure_count;
@@ -415,17 +416,17 @@ struct end_case {
 /**
  * Look where a stream stands that adds lines, and read with it.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_place_of_new_lines(void) {
+static size_t check_place_of_new_lines(void) {
   static const struct end_case cases[] = {
     {"it stands behind the last line", "12\n", 3, '1'},
     {"it stands behind the new line break", "12", 3, '1'},
     {"it stands at the start of an empty file", "", 0, EOF},
     {"it stands at the start of a new file", NULL, 0, EOF},
   };
-  int failure_count = 0;
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
     int wrong_count = file_prepare(NEW_FILE, cases[i].earlier_text);
     FILE *stream = open_with(file_extend, NEW_FILE);
@@ -436,7 +437,7 @@ static int check_place_of_new_lines(void) {
       wrong_count += (fgetc(stream) != cases[i].first_byte);
     }
     wrong_count += (file_close(stream, NULL) != FILE_OK);
-    failure_count += unit_test_report(EXTEND, wrong_count == 0, cases[i].name);
+    failure_count += unit_test_report(EXTEND, cases[i].name, wrong_count == 0);
   }
   (void)remove(NEW_FILE);
   return failure_count;
@@ -445,26 +446,26 @@ static int check_place_of_new_lines(void) {
 /**
  * Add lines to a file while another program adds one.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_two_writers(void) {
-  int failure_count = file_prepare(NEW_FILE, "12");
+static size_t check_two_writers(void) {
+  int failed_count = file_prepare(NEW_FILE, "12");
   FILE *stream = open_with(file_extend, NEW_FILE);
   FILE *other_stream = open_with(file_extend, NEW_FILE);
   if (stream != NULL && other_stream != NULL) {
     // Each line goes to the file when its stream is flushed or closed.
     (void)fputs("first\n", stream);
-    failure_count += (fflush(stream) != 0);
+    failed_count += (fflush(stream) != 0);
     (void)fputs("second\n", other_stream);
-    failure_count += (fflush(other_stream) != 0);
+    failed_count += (fflush(other_stream) != 0);
     (void)fputs("third\n", stream);
   }
-  failure_count += (file_close(stream, NULL) != FILE_OK);
-  failure_count += (file_close(other_stream, NULL) != FILE_OK);
+  failed_count += (file_close(stream, NULL) != FILE_OK);
+  failed_count += (file_close(other_stream, NULL) != FILE_OK);
   bool is_right = file_holds(NEW_FILE, "12\nfirst\nsecond\nthird\n");
   (void)remove(NEW_FILE);
-  return unit_test_report(EXTEND, failure_count == 0 && is_right, "a line stands behind the one that another program has added");
+  return unit_test_report(EXTEND, "a line stands behind the one that another program has added", failed_count == 0 && is_right);
 }
 
 /**
@@ -488,68 +489,77 @@ static bool is_completion_refused(int expected_error) {
 }
 
 /**
+ * Open a file whose last line has to be completed, on a disk that is full.
+ *
+ * @param void *context
+ *   Receives whether it was refused, a bool *.
+ */
+static void complete_on_full_disk(void *context) {
+  bool *is_refused = context;
+  *is_refused = is_completion_refused(EFBIG);
+}
+
+/**
  * Let the calls fail that complete a last line. The group notices a stream that stays open.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_failed_completion(void) {
+static size_t check_failed_completion(void) {
   int prepare_status = file_prepare(NEW_FILE, "12");
   fail_call(CALL_FSTAT, 1, EIO);
   bool is_refused = is_completion_refused(EIO);
-  int failure_count = unit_test_report(EXTEND, prepare_status == 0 && is_refused, "when the system can't say what it is");
+  size_t failure_count = unit_test_report(EXTEND, "when the system can't say what it is", prepare_status == 0 && is_refused);
   fail_call(CALL_LSEEK, 1, EIO);
   is_refused = is_completion_refused(EIO);
-  failure_count += unit_test_report(EXTEND, is_refused, "when the end of the file can't be found");
+  failure_count += unit_test_report(EXTEND, "when the end of the file can't be found", is_refused);
   fail_call(CALL_PREAD, 1, EIO);
   is_refused = is_completion_refused(EIO);
-  failure_count += unit_test_report(EXTEND, is_refused, "when the last byte can't be read");
-  int limit_status = unit_test_limit_file_size(2);
-  is_refused = is_completion_refused(EFBIG);
-  limit_status += unit_test_lift_file_limit();
+  failure_count += unit_test_report(EXTEND, "when the last byte can't be read", is_refused);
+  size_t limit_status = unit_test_with_file_limit(2, complete_on_full_disk, &is_refused);
   (void)remove(NEW_FILE);
-  return failure_count + unit_test_report(EXTEND, limit_status == 0 && is_refused, "when there is no room for the line break");
+  return failure_count + unit_test_report(EXTEND, "when there is no room for the line break", limit_status == 0 && is_refused);
 }
 
 /**
  * Read from a stream, and read and write with one.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_reading(void) {
+static size_t check_reading(void) {
   FILE *stream = open_with(file_open, OPEN_FILE);
   int first_byte = (stream != NULL) ? fgetc(stream) : EOF;
   enum file_status status = file_close(stream, NULL);
-  int failure_count = unit_test_report(OPEN, first_byte == 't' && status == FILE_OK, "it reads from the start");
+  size_t failure_count = unit_test_report(OPEN, "it reads from the start", first_byte == 't' && status == FILE_OK);
 
   stream = open_with(file_update, OPEN_FILE);
   if (stream == NULL) {
-    return failure_count + unit_test_report(UPDATE, 0, "the file can be changed");
+    return failure_count + unit_test_report(UPDATE, "the file can be changed", false);
   }
   first_byte = fgetc(stream);
   int seek_status = fseek(stream, 0, SEEK_SET);
   int written_byte = fputc('T', stream);
   status = file_close(stream, NULL);
   bool is_changed = seek_status == 0 && written_byte == 'T' && file_holds(OPEN_FILE, "The first text");
-  return failure_count + unit_test_report(UPDATE, first_byte == 't' && status == FILE_OK && is_changed, "it reads from the start, and writes after that");
+  return failure_count + unit_test_report(UPDATE, "it reads from the start, and writes after that", first_byte == 't' && status == FILE_OK && is_changed);
 }
 
 /**
  * Work where the program has no rights.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_closed_folder(void) {
+static size_t check_closed_folder(void) {
   if (geteuid() == 0) {
-    return unit_test_report(OPEN, 1, "a check is skipped, because no file is closed for the administrator");
+    return unit_test_report(OPEN, "a check is skipped, because no file is closed for the administrator", true);
   }
   int prepare_status = (file_create_folder(CLOSED_FOLDER, NULL) != FILE_OK);
   prepare_status += file_prepare(CLOSED_FILE, "text");
   prepare_status += chmod(CLOSED_FILE, 0);
   prepare_status += chmod(CLOSED_FOLDER, S_IRUSR | S_IXUSR);
-  int failure_count = unit_test_report("chmod()", prepare_status == 0, "a folder and a file in it are closed");
+  size_t failure_count = unit_test_report("chmod()", "a folder and a file in it are closed", prepare_status == 0);
   failure_count += check_refused_paths(closed_paths, sizeof(closed_paths) / sizeof(closed_paths[0]));
   (void)chmod(CLOSED_FOLDER, S_IRWXU);
   (void)remove(CLOSED_FILE);
@@ -558,7 +568,7 @@ static int check_closed_folder(void) {
 }
 
 /** {@inheritdoc} */
-int run_open_unit_tests(void) {
+size_t run_open_unit_tests(void) {
   int prepare_status = (file_create_folder(EMPTY_FOLDER, NULL) != FILE_OK);
   prepare_status += file_prepare(OPEN_FILE, FIRST_TEXT);
 
@@ -567,7 +577,7 @@ int run_open_unit_tests(void) {
   prepare_status += file_prepare(MISSING_FILE, NULL);
   (void)remove(PIPE);
   prepare_status += (mkfifo(PIPE, S_IRUSR | S_IWUSR) != 0);
-  int failure_count = unit_test_report("the files to open", prepare_status == 0, "they are there");
+  size_t failure_count = unit_test_report("the files to open", "they are there", prepare_status == 0);
   failure_count += check_refused_paths(refused_paths, sizeof(refused_paths) / sizeof(refused_paths[0]));
   failure_count += check_missing_places();
   failure_count += check_unchanged_files();
@@ -582,5 +592,5 @@ int run_open_unit_tests(void) {
   (void)remove(PIPE);
   (void)remove(EMPTY_FOLDER);
   (void)remove(OPEN_FOLDER);
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failure_count;
 }

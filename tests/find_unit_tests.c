@@ -27,13 +27,13 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <test.h>
+#include <test_files.h>
 #include "../include/filehelper.h"
 #include "find_unit_tests.h"
-#include "test_files.h"
+#include "prepared_files.h"
 
 /**
  * What the checks are about.
@@ -154,41 +154,41 @@ static int create_paths(void) {
  * @param const struct find_case *test
  *   The path, and the answer.
  *
- * @return int
+ * @return size_t
  *   0 when the answer and its number are right; otherwise 1.
  */
-static int check_path(const struct find_case *test) {
+static size_t check_path(const struct find_case *test) {
   int system_error = NO_ANSWER;
   enum file_find_status status = file_find(test->path, &system_error);
-  return unit_test_report(FIND, status == test->status && system_error == test->system_error, test->name);
+  return unit_test_report(FIND, test->name, status == test->status && system_error == test->system_error);
 }
 
 /**
  * Ask for a file in a folder that the program may not search.
  *
- * @return int
+ * @return size_t
  *   0 when nobody knows whether it is there; otherwise 1.
  */
-static int check_closed_folder(void) {
+static size_t check_closed_folder(void) {
   if (geteuid() == 0) {
-    return unit_test_report(FIND, 1, "a check is skipped, because no folder is closed for the administrator");
+    return unit_test_report(FIND, "a check is skipped, because no folder is closed for the administrator", true);
   }
   if (chmod(CLOSED_FOLDER, 0) != 0) {
-    return unit_test_report("chmod()", 0, "the folder is closed");
+    return unit_test_report("chmod()", "the folder is closed", false);
   }
   const struct find_case closed_case = {"a file in a folder that is closed", CLOSED_FOLDER "/inside", FILE_SEARCH_FAILED, EACCES};
-  int failure_count = check_path(&closed_case);
+  size_t failure_count = check_path(&closed_case);
   int open_status = chmod(CLOSED_FOLDER, S_IRWXU);
-  return failure_count + unit_test_report("chmod()", open_status == 0, "the closed folder is open again");
+  return failure_count + unit_test_report("chmod()", "the closed folder is open again", open_status == 0);
 }
 
 /**
  * Ask for a name that is too long for the file system.
  *
- * @return int
+ * @return size_t
  *   0 when the answer is a failure; otherwise 1.
  */
-static int check_too_long_name(void) {
+static size_t check_too_long_name(void) {
   char path[PATH_SIZE];
   (void)snprintf(path, sizeof(path), "%s/%0*d", TEST_FOLDER, TOO_LONG_NAME, 0);
   const struct find_case long_case = {"a name that is too long", path, FILE_SEARCH_FAILED, ENAMETOOLONG};
@@ -198,29 +198,29 @@ static int check_too_long_name(void) {
 /**
  * Check what the answer for a link to nothing stands for: the path isn't free.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_link_to_nothing(void) {
+static size_t check_link_to_nothing(void) {
   FILE *stream = NULL;
   int system_error = NO_ANSWER;
   enum file_status status = file_create(LINK_TO_NOTHING, &stream, &system_error);
   bool is_right = stream == NULL && is_right_answer(status, FILE_ALREADY_THERE, system_error, EEXIST);
-  int failure_count = unit_test_report("file_create()", is_right, "it creates no file where a link to nothing is");
+  size_t failure_count = unit_test_report("file_create()", "it creates no file where a link to nothing is", is_right);
   if (stream != NULL) {
     (void)file_close(stream, NULL);
   }
   system_error = NO_ANSWER;
   status = file_create_folder(LINK_TO_NOTHING, &system_error);
   is_right = is_right_answer(status, FILE_ALREADY_THERE, system_error, EEXIST);
-  return failure_count + unit_test_report("file_create_folder()", is_right, "it creates no folder where a link to nothing is");
+  return failure_count + unit_test_report("file_create_folder()", "it creates no folder where a link to nothing is", is_right);
 }
 
 /** {@inheritdoc} */
-int run_find_unit_tests(void) {
+size_t run_find_unit_tests(void) {
   remove_created_paths();
   int create_status = create_paths();
-  int failure_count = unit_test_report("the paths to ask for", create_status == 0, "they are there");
+  size_t failure_count = unit_test_report("the paths to ask for", "they are there", create_status == 0);
   for (size_t i = 0; i < sizeof(find_cases) / sizeof(find_cases[0]); i++) {
     failure_count += check_path(&find_cases[i]);
   }
@@ -228,7 +228,7 @@ int run_find_unit_tests(void) {
   failure_count += check_too_long_name();
   failure_count += check_link_to_nothing();
   remove_created_paths();
-  bool is_left = (unit_test_file_exists(TEST_FOLDER) == 1);
-  failure_count += unit_test_report("the paths to ask for", !is_left, "nothing is left of them");
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  bool is_left = (unit_test_find_file(TEST_FOLDER) == UNIT_TEST_FOUND);
+  failure_count += unit_test_report("the paths to ask for", "nothing is left of them", !is_left);
+  return failure_count;
 }

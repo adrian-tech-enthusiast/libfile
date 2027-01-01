@@ -28,14 +28,13 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <test.h>
 #include "../include/filehelper.h"
 #include "file_kind_unit_tests.h"
 #include "planned_calls.h"
-#include "test_files.h"
+#include "prepared_files.h"
 
 /**
  * What the checks are about.
@@ -156,17 +155,17 @@ static int create_paths(void) {
 /**
  * Ask for the kind of each path.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_paths(void) {
-  int failure_count = 0;
+static size_t check_paths(void) {
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(path_cases) / sizeof(path_cases[0]); i++) {
     const struct kind_case *test = &path_cases[i];
     int system_error = NO_ANSWER;
     enum file_kind kind = file_find_kind(test->path, &system_error);
     bool is_right = kind == test->kind && system_error == test->system_error;
-    failure_count += unit_test_report(FIND_KIND, is_right, test->name);
+    failure_count += unit_test_report(FIND_KIND, test->name, is_right);
   }
   return failure_count;
 }
@@ -193,17 +192,17 @@ static bool is_stream_kind(FILE *stream, enum file_kind expected_kind, int expec
 /**
  * Ask for the kind of each open stream.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_streams(void) {
-  int failure_count = 0;
+static size_t check_streams(void) {
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(stream_cases) / sizeof(stream_cases[0]); i++) {
     const struct kind_case *test = &stream_cases[i];
     FILE *stream = open_with(file_open, test->path);
     bool is_right = stream != NULL && is_stream_kind(stream, test->kind, test->system_error);
     (void)file_close(stream, NULL);
-    failure_count += unit_test_report(STREAM_KIND, is_right, test->name);
+    failure_count += unit_test_report(STREAM_KIND, test->name, is_right);
   }
   return failure_count;
 }
@@ -211,39 +210,39 @@ static int check_streams(void) {
 /**
  * Ask for the kind of a pipe, which is open to read it while nobody writes to it.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_open_pipe(void) {
+static size_t check_open_pipe(void) {
   int descriptor = open(KIND_PIPE, O_RDONLY | O_NONBLOCK);
   FILE *stream = (descriptor != -1) ? fdopen(descriptor, "rb") : NULL;
   bool is_right = stream != NULL && is_stream_kind(stream, FILE_KIND_OTHER, 0);
   (void)file_close(stream, NULL);
-  return unit_test_report(STREAM_KIND, is_right, "a pipe");
+  return unit_test_report(STREAM_KIND, "a pipe", is_right);
 }
 
 /**
  * Ask in the middle of a file, and after its path is gone.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_open_file(void) {
+static size_t check_open_file(void) {
   FILE *stream = open_with(file_open, KIND_FILE);
   if (stream == NULL) {
-    return unit_test_report(STREAM_KIND, 0, "the file to read is there");
+    return unit_test_report(STREAM_KIND, "the file to read is there", false);
   }
   int first_character = fgetc(stream);
   bool is_file = is_stream_kind(stream, FILE_KIND_FILE, 0);
   int second_character = fgetc(stream);
   bool is_right = is_file && first_character == 't' && second_character == 'e';
-  int failure_count = unit_test_report(STREAM_KIND, is_right, "the stream stays where it stands");
+  size_t failure_count = unit_test_report(STREAM_KIND, "the stream stays where it stands", is_right);
   enum file_status status = file_delete(KIND_FILE, NULL);
   is_right = status == FILE_OK && is_stream_kind(stream, FILE_KIND_FILE, 0);
-  failure_count += unit_test_report(STREAM_KIND, is_right, "a file that was deleted is still one");
+  failure_count += unit_test_report(STREAM_KIND, "a file that was deleted is still one", is_right);
   fail_call(CALL_FSTAT, 1, EIO);
   is_right = is_stream_kind(stream, FILE_KIND_UNKNOWN, EIO);
-  failure_count += unit_test_report(STREAM_KIND, is_right, "the system can't say it");
+  failure_count += unit_test_report(STREAM_KIND, "the system can't say it", is_right);
   (void)file_close(stream, NULL);
   return failure_count;
 }
@@ -251,33 +250,33 @@ static int check_open_file(void) {
 /**
  * Ask for what has no kind, and without a place for the number.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_no_kind(void) {
+static size_t check_no_kind(void) {
   bool is_right = is_stream_kind(NULL, FILE_KIND_UNKNOWN, EINVAL);
-  int failure_count = unit_test_report(STREAM_KIND, is_right, "without a stream");
+  size_t failure_count = unit_test_report(STREAM_KIND, "without a stream", is_right);
   char text[] = "a text in the memory";
   FILE *stream = fmemopen(text, sizeof(text), "rb");
   is_right = stream != NULL && is_stream_kind(stream, FILE_KIND_UNKNOWN, EBADF);
   (void)file_close(stream, NULL);
-  failure_count += unit_test_report(STREAM_KIND, is_right, "a stream without a file");
+  failure_count += unit_test_report(STREAM_KIND, "a stream without a file", is_right);
   enum file_kind kind = file_find_kind(NULL, NULL);
-  failure_count += unit_test_report(FIND_KIND, kind == FILE_KIND_UNKNOWN, "without a place for the number");
+  failure_count += unit_test_report(FIND_KIND, "without a place for the number", kind == FILE_KIND_UNKNOWN);
   kind = file_find_stream_kind(NULL, NULL);
-  return failure_count + unit_test_report(STREAM_KIND, kind == FILE_KIND_UNKNOWN, "without a place for the number");
+  return failure_count + unit_test_report(STREAM_KIND, "without a place for the number", kind == FILE_KIND_UNKNOWN);
 }
 
 /** {@inheritdoc} */
-int run_file_kind_unit_tests(void) {
+size_t run_file_kind_unit_tests(void) {
   remove_created_paths();
   int create_status = create_paths();
-  int failure_count = unit_test_report("one of every kind", create_status == 0, "they are there");
+  size_t failure_count = unit_test_report("one of every kind", "they are there", create_status == 0);
   failure_count += check_paths();
   failure_count += check_streams();
   failure_count += check_open_pipe();
   failure_count += check_open_file();
   failure_count += check_no_kind();
   remove_created_paths();
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failure_count;
 }

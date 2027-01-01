@@ -29,13 +29,13 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <unistd.h>
 #include <test.h>
+#include <test_files.h>
 #include "../include/filehelper.h"
-#include "stream_cut_unit_tests.h"
 #include "planned_calls.h"
-#include "test_files.h"
+#include "prepared_files.h"
+#include "stream_cut_unit_tests.h"
 
 /**
  * What the checks are about.
@@ -143,17 +143,17 @@ static bool is_cut_right(const struct cut_case *test) {
 /**
  * Make every cut.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_cuts(void) {
-  int failure_count = 0;
+static size_t check_cuts(void) {
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(cut_cases) / sizeof(cut_cases[0]); i++) {
     const struct cut_case *test = &cut_cases[i];
     int prepare_status = file_prepare(CUT_FILE, test->text);
     bool is_right = is_cut_right(test);
     bool is_expected = file_holds(CUT_FILE, test->expected);
-    failure_count += unit_test_report(CUT, prepare_status == 0 && is_right && is_expected, test->name);
+    failure_count += unit_test_report(CUT, test->name, prepare_status == 0 && is_right && is_expected);
   }
   return failure_count;
 }
@@ -254,17 +254,17 @@ static int cut_used_stream(const struct used_stream_case *test) {
 /**
  * Cut the file of every stream.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_used_streams(void) {
-  int failure_count = 0;
+static size_t check_used_streams(void) {
+  size_t failure_count = 0;
   for (size_t i = 0; i < sizeof(used_stream_cases) / sizeof(used_stream_cases[0]); i++) {
     const struct used_stream_case *test = &used_stream_cases[i];
     int prepare_status = file_prepare(CUT_FILE, test->text);
     int status = cut_used_stream(test);
     bool is_expected = file_holds(CUT_FILE, test->expected);
-    failure_count += unit_test_report(CUT, prepare_status + status == 0 && is_expected, test->name);
+    failure_count += unit_test_report(CUT, test->name, prepare_status + status == 0 && is_expected);
   }
   return failure_count;
 }
@@ -323,51 +323,51 @@ static bool is_pipe_refused(size_t length, enum file_status expected_status, int
 /**
  * Cut the files of streams that can't do it.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_refused_streams(void) {
+static size_t check_refused_streams(void) {
   int system_error = NO_ANSWER;
   enum file_status status = file_cut(NULL, 0, &system_error);
   bool is_refused = is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
-  int failure_count = unit_test_report(CUT, is_refused, "without a stream");
+  size_t failure_count = unit_test_report(CUT, "without a stream", is_refused);
   int prepare_status = file_prepare(CUT_FILE, "abcdef");
   FILE *stream = open_with(file_open, CUT_FILE);
   is_refused = is_cut_refused(stream, 2, FILE_WRITE_FAILED, EBADF, EINVAL);
   bool is_unchanged = file_holds(CUT_FILE, "abcdef");
-  failure_count += unit_test_report(CUT, prepare_status == 0 && is_refused && is_unchanged, "a stream that only reads");
+  failure_count += unit_test_report(CUT, "a stream that only reads", prepare_status == 0 && is_refused && is_unchanged);
   is_refused = is_pipe_refused(1, FILE_BAD_ARGUMENT, EINVAL);
-  failure_count += unit_test_report(CUT, is_refused, "a pipe, and a length above 0");
+  failure_count += unit_test_report(CUT, "a pipe, and a length above 0", is_refused);
   is_refused = is_pipe_refused(0, FILE_WRITE_FAILED, ESPIPE);
-  failure_count += unit_test_report(CUT, is_refused, "a pipe, and a length of 0");
+  failure_count += unit_test_report(CUT, "a pipe, and a length of 0", is_refused);
   char text[16] = "";
   stream = fmemopen(text, sizeof(text), "w+b");
   is_refused = is_cut_refused(stream, 0, FILE_WRITE_FAILED, EBADF, EBADF);
-  return failure_count + unit_test_report(CUT, is_refused, "a stream without a file");
+  return failure_count + unit_test_report(CUT, "a stream without a file", is_refused);
 }
 
 /**
  * Cut on a disk that is full, while a text still waits in the stream.
  *
- * @return int
+ * @return size_t
  *   The number of failures.
  */
-static int check_full_disk(void) {
+static size_t check_full_disk(void) {
   FILE *stream = unit_test_open_full_disk();
   if (stream == NULL) {
-    return unit_test_report(CUT, 1, "a check is skipped, because there is no full disk");
+    return unit_test_report(CUT, "a check is skipped, because there is no full disk", true);
   }
   (void)fputs("text", stream);
   bool is_refused = is_cut_refused(stream, 0, FILE_WRITE_FAILED, ENOSPC, ENOSPC);
-  return unit_test_report(CUT, is_refused, "when the waiting text can't be written");
+  return unit_test_report(CUT, "when the waiting text can't be written", is_refused);
 }
 
 /** {@inheritdoc} */
-int run_stream_cut_unit_tests(void) {
-  int failure_count = check_cuts();
+size_t run_stream_cut_unit_tests(void) {
+  size_t failure_count = check_cuts();
   failure_count += check_used_streams();
   failure_count += check_refused_streams();
   failure_count += check_full_disk();
   (void)remove(CUT_FILE);
-  return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
+  return failure_count;
 }

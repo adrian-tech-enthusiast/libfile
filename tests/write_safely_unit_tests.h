@@ -21,12 +21,14 @@
 #ifndef WRITE_SAFELY_UNIT_TESTS_H
 #define WRITE_SAFELY_UNIT_TESTS_H
 
+#include <stddef.h>
+
 /**
  * Run the tests of file_write_safely().
  *
- * @return int
- *   EXIT_SUCCESS if all tests pass, otherwise EXIT_FAILURE.
+ * @return size_t
+ *   The number of failed checks.
  */
-int run_write_safely_unit_tests(void);
+size_t run_write_safely_unit_tests(void);
 
 #endif // WRITE_SAFELY_UNIT_TESTS_H
