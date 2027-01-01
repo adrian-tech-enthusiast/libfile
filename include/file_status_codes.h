@@ -29,7 +29,8 @@
  *   number, so it has a sentence for each failure.
  * - errno is no part of an answer. What it holds after a call is not promised.
  * - What a call gives through a pointer is there with a good answer only. After any other answer,
- *   a pointer is NULL and a length is 0.
+ *   a pointer is NULL and a length is 0. There is one exception: with FILE_NAME_NOT_SYNCED,
+ *   file_draft_finish_open() gives an open stream, which the caller closes.
  */
 
 #ifndef FILE_STATUS_CODES_H
@@ -120,6 +121,13 @@ enum file_status {
    * nothing.
    */
   FILE_REPLACED = 13,
+
+  /**
+   * A new file is complete and has its name, and only its folder could not be written to the
+   * disk. An earlier file is gone, and a power cut can still bring it back. The number is the
+   * system's.
+   */
+  FILE_NAME_NOT_SYNCED = 14,
 };
 
 /**

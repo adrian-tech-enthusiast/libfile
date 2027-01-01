@@ -211,7 +211,7 @@ static int check_sync(void) {
   fail_call(CALL_FSYNC, 2, EIO);
   int system_error = NO_ANSWER;
   enum file_status status = file_put_contents(PUT_FILE, "the synced text", FILE_SYNCED, &system_error);
-  bool is_refused = is_right_answer(status, FILE_WRITE_FAILED, system_error, EIO);
+  bool is_refused = is_right_answer(status, FILE_NAME_NOT_SYNCED, system_error, EIO);
   bool is_named = is_finished_with("the synced text");
   failure_count += unit_test_report(PUT, is_refused && is_named, "when the folder can't be synced, the text is in its place");
   fail_call(CALL_FSYNC, 1, EIO);

@@ -107,6 +107,10 @@ more. `file_update_locked()` does the three steps. What is different:
   has to get its name.
 - **`FILE_LINE_FAILED` isn't every failure:** a loop that ends with "anything but a line and the
   end" has to ask for `FILE_LINE_TOO_LONG` too.
+- **`FILE_NAME_NOT_SYNCED` comes with an open stream.** It is the answer of each call with
+  `FILE_SYNCED` when the new file has its name, and the folder can't be written to the disk.
+  `file_draft_finish_open()` closed the stream then, and gives it now. A program that stops at
+  everything but `FILE_OK` has to close it.
 - **A folder is `FILE_WRONG_KIND`,** with `EISDIR`, in every call that opens or reads a file.
 - **`file_draft_abandon()` without a draft is `FILE_OK`.** Version 3 refused it. So a program can
   call it at its end in any case, also after a finish.

@@ -186,8 +186,9 @@ FILE* file_draft_stream(struct file_draft *draft);
  *   - When all is written and only the name can't be given, both stay, so that nothing is lost.
  *     file_delete_draft() deletes the unfinished file then. With FILE_SYNCED, this is also the
  *     answer for a folder that can't be opened, such as one that may not be read.
- *   - With FILE_SYNCED, there is one failure after which the file is complete and has its name: the
- *     folder can't be written to the disk. A power cut can then bring back the earlier file.
+ *   FILE_NAME_NOT_SYNCED, with FILE_SYNCED alone, when the file is complete and has its name, and
+ *   only the folder can't be written to the disk. The earlier file is gone then, but a power cut
+ *   can still bring it back in place of the new one.
  */
 enum file_status file_draft_finish(struct file_draft **draft, enum file_sync sync, int *system_error_out);
 
@@ -213,14 +214,16 @@ enum file_status file_draft_finish(struct file_draft **draft, enum file_sync syn
  *   Whether to wait until the file is on the disk. What is written later isn't waited for. Any
  *   other value is refused, and the unfinished file is deleted.
  * @param FILE **stream_out
- *   Receives the stream, which the caller closes with file_close(). It receives NULL when the
- *   answer isn't FILE_OK, and nothing is open any more then.
+ *   Receives the stream, which the caller closes with file_close(), for FILE_OK and for
+ *   FILE_NAME_NOT_SYNCED. It receives NULL for every other answer, and nothing is open any more
+ *   then.
  * @param int *system_error_out
  *   Receives the number of the reason, or 0. It may be NULL.
  *
  * @return enum file_status
- *   As for file_draft_finish(), and the files are as it says there. A place for the stream that is
- *   NULL is FILE_BAD_ARGUMENT, and the unfinished file is deleted.
+ *   As for file_draft_finish(), and the files are as it says there. After FILE_NAME_NOT_SYNCED the
+ *   stream is open, as after FILE_OK. A place for the stream that is NULL is FILE_BAD_ARGUMENT, and
+ *   the unfinished file is deleted.
  */
 enum file_status file_draft_finish_open(struct file_draft **draft, enum file_sync sync, FILE **stream_out, int *system_error_out);
 

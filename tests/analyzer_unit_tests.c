@@ -183,7 +183,23 @@ static int check_refused_drafts(void) {
   struct file_draft *draft = start_analyzer_draft();
   status = file_draft_finish_open(&draft, FILE_SYNCED, NULL, NULL);
   is_right = status != FILE_OK && draft == NULL;
-  return failure_count + unit_test_report(HEADER, is_right, "without a place for its stream, the draft ends");
+  failure_count += unit_test_report(HEADER, is_right, "without a place for its stream, the draft ends");
+  draft = start_analyzer_draft();
+  FILE *stream = file_draft_stream(draft);
+  if (stream != NULL) {
+    (void)fputs("more than the disk has room for", stream); // The finish says whether it went well.
+  }
+  int limit_status = unit_test_limit_file_size(0);
+  status = file_draft_finish_open(&draft, FILE_SYNCED, &stream, &system_error);
+  limit_status += unit_test_lift_file_limit();
+  is_right = is_right_answer(status, FILE_NAME_NOT_SYNCED, system_error, EIO) && stream != NULL;
+  (void)file_close(stream, NULL);
+  failure_count += unit_test_report(HEADER, limit_status == 0 && is_right, "a name that isn't on the disk leaves the stream open");
+  draft = start_analyzer_draft();
+  status = file_draft_finish_open(&draft, FILE_NOT_SYNCED, &stream, &system_error);
+  enum file_status close_status = file_close(stream, NULL);
+  is_right = is_right_answer(status, FILE_OK, system_error, 0) && close_status == FILE_OK;
+  return failure_count + unit_test_report(HEADER, is_right, "without a sync, the stream is open too");
 }
 
 /** {@inheritdoc} */

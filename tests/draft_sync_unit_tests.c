@@ -98,7 +98,11 @@ static struct file_draft* start_with_text(const char *path) {
 static enum file_status finish_open_and_close(struct file_draft **draft, enum file_sync sync, int *system_error_out) {
   FILE *stream = NULL;
   enum file_status status = file_draft_finish_open(draft, sync, &stream, system_error_out);
-  return (status == FILE_OK) ? file_close(stream, system_error_out) : status;
+  if (status == FILE_OK) {
+    return file_close(stream, system_error_out);
+  }
+  (void)file_close(stream, NULL); // It is open after FILE_NAME_NOT_SYNCED alone.
+  return status;
 }
 
 /**
@@ -246,7 +250,7 @@ static const struct sync_failure sync_failures[] = {
   {"when the file can't be synced", CALL_FSYNC, 1, EIO, FILE_WRITE_FAILED, EARLIER_TEXT, false},
   {"when the file is of a kind that can't be synced", CALL_FSYNC, 1, EINVAL, FILE_WRITE_FAILED, EARLIER_TEXT, false},
   {"when the folder can't be opened, the file has no name yet", CALL_OPEN, 1, EMFILE, FILE_WRITE_FAILED, EARLIER_TEXT, true},
-  {"when the folder can't be synced, the file has its name already", CALL_FSYNC, 2, EIO, FILE_WRITE_FAILED, NEW_TEXT, false},
+  {"when the folder can't be synced, the file has its name already", CALL_FSYNC, 2, EIO, FILE_NAME_NOT_SYNCED, NEW_TEXT, false},
   {"a drive that can't sync a folder is no obstacle", CALL_FSYNC, 2, EINVAL, FILE_OK, NEW_TEXT, false},
 };
 
