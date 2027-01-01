@@ -24,9 +24,9 @@
  * - The last parameter, system_error_out, takes the number of the reason, as errno has it. It may
  *   be NULL. It receives 0 with a good answer. With every other answer it receives the number of
  *   the system, or the one that errno had in version 3 where the library itself has refused:
- *   enum file_status says which one. FILE_REPLACED has no number that would tell the truth, and
- *   gives 0. file_error_text() takes the status and the number, so it has a sentence for each
- *   failure.
+ *   enum file_status says which one. Two answers have no number that would tell the truth, and
+ *   give 0: FILE_CALLBACK_FAILED and FILE_REPLACED. file_error_text() takes the status and the
+ *   number, so it has a sentence for each failure.
  * - errno is no part of an answer. What it holds after a call is not promised.
  * - What a call gives through a pointer is there with a good answer only. After any other answer,
  *   a pointer is NULL and a length is 0.
@@ -80,6 +80,12 @@ enum file_status {
    * is the system's, such as ENOSPC for a full disk.
    */
   FILE_WRITE_FAILED = 6,
+
+  /**
+   * The function of the caller that writes the file said that it failed. The number is 0: the
+   * system refused nothing.
+   */
+  FILE_CALLBACK_FAILED = 7,
 
   /**
    * Nothing stands at the path, or a folder above it is missing. An empty path leads to nothing

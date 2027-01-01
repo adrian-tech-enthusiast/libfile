@@ -18,7 +18,8 @@
  * @brief Write a file that gets its name only when it is complete, so that an earlier file stays
  *   as it was when something fails.
  *
- * For a text that is there as a whole, file_put_contents() does the whole round in one call.
+ * file_write_safely() does the whole round, and is the call for nearly every program. The single
+ * steps are for a stream that stays open after the file has its name.
  */
 
 #ifndef FILE_DRAFT_H
@@ -32,6 +33,54 @@
  * A file that isn't complete yet, see file_draft_start(). Its fields are for the library alone.
  */
 struct file_draft;
+
+/**
+ * Write the contents of a file to a stream, for file_write_safely().
+ *
+ * It can write as often as it likes without a look at each write: the caller of this function
+ * looks at all of them afterwards.
+ *
+ * @param FILE *stream
+ *   The stream to write to, at the start of an empty file. It belongs to the library: the function
+ *   doesn't close it.
+ * @param void *context
+ *   What the caller of file_write_safely() has given for it.
+ *
+ * @return enum file_status
+ *   FILE_OK when it wrote what it had to write. Any other status when the file must not get its
+ *   name.
+ */
+typedef enum file_status (*file_writer_function)(FILE *stream, void *context);
+
+/**
+ * Write a file with a function of the caller, and give it its name only when all of it is written.
+ *
+ * It is one round with a draft: it starts one, lets the writer write, and finishes it. When
+ * anything fails, it gives the draft up. So the caller has no end to forget, and an earlier file is
+ * as it was until the new one is complete. What file_draft_start() and file_draft_finish() say
+ * about the new file, its permissions, and two programs that write the same path holds here too.
+ *
+ * @param const char *path
+ *   The path of the file. Its folder has to be there.
+ * @param file_writer_function writer
+ *   What writes the contents.
+ * @param enum file_sync sync
+ *   Whether to wait until the file is on the disk.
+ * @param void *context
+ *   What the writer gets. It may be NULL.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
+ *
+ * @return enum file_status
+ *   FILE_OK only when the file has its name. Otherwise the earlier file is as it was:
+ *   FILE_CALLBACK_FAILED when the writer gave another status than FILE_OK, FILE_IN_USE while
+ *   another draft has this path, FILE_WRONG_KIND for a folder, a pipe or a device,
+ *   FILE_WRITE_FAILED for what the system refused, also in a write of the writer, FILE_NO_MEMORY,
+ *   and FILE_BAD_ARGUMENT for a path or a writer that is NULL and for a value that is no enum
+ *   file_sync. The writer isn't called when the draft can't be started. The two failures after
+ *   which something of the new file is there are those of file_draft_finish().
+ */
+enum file_status file_write_safely(const char *path, file_writer_function writer, enum file_sync sync, void *context, int *system_error_out);
 
 #ifndef FILEHELPER_FOR_ANALYZER // For gcc's analyzer, they stand in filehelper_analyzer.h.
 

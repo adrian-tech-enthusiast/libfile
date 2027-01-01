@@ -38,11 +38,12 @@ with paths and folders.
   "nobody knows" are two answers.
 - **A full disk isn't missed:** `file_close()` fails when something that you wrote didn't arrive,
   also when it was an earlier write that nobody looked at.
-- **A name only when it is complete:** `file_draft_start()` starts a draft, which writes to
-  `<path>.unfinished`. `file_draft_finish()` gives the file its own name when every write went well,
-  and `file_draft_abandon()` deletes it. A program that is killed in the middle leaves an earlier
-  file as it was. `file_put_contents()` does it in one call for a text that is there as a whole.
-  `file_draft_finish_open()` gives the name and goes on writing, with the lock.
+- **A name only when it is complete:** `file_write_safely()` lets a function of yours write to
+  `<path>.unfinished`, and gives the file its own name when every write went well. When anything
+  fails, the unfinished file goes. A program that is killed in the middle leaves an earlier file as
+  it was. `file_put_contents()` does it for a text that is there as a whole.
+- **Single steps for a file that stays open:** `file_draft_start()`, `file_draft_stream()` and
+  `file_draft_finish_open()` give the file its name and go on writing, with the lock.
 - **A private file stays private:** the new file has the permissions of the earlier one, from before
   its first byte.
 - **Files that name other files:** `file_resolve_path()` finds a file that is named relative to the
@@ -385,8 +386,9 @@ at the path, and a second call opens that one. `FILE_NO_LOCKS` comes from a driv
 
 ### Example 6: write a file under another name, until it is complete
 
-It writes a report to `report.txt.unfinished`, and gives it its own name only when every write
-went well. A program that is killed in the middle leaves an earlier report as it was:
+A function of the program writes a table to the stream that it gets. Until the end, the table is in
+`table.csv.unfinished`, and it gets its own name only when every write went well. A program that is
+killed in the middle leaves an earlier table as it was:
 
 ```c
 #include <stdio.h>
@@ -403,20 +405,22 @@ static void print_reason(enum file_status status, int system_error, const char *
   printf("It didn't work: %s.\n", reason);
 }
 
-int main(void) {
-  const char *path = "report.txt";
-  struct file_draft *draft = NULL;
-  int system_error = 0;
-  enum file_status status = file_draft_start(path, &draft, &system_error);
-  if (status != FILE_OK) {
-    print_reason(status, system_error, path);
-    return EXIT_FAILURE;
+/**
+ * Write the squares of the numbers from 1. The library looks at each write, and closes the stream.
+ */
+static enum file_status write_squares(FILE *stream, void *context) {
+  const int *count = context;
+  for (int i = 1; i <= *count; i++) {
+    fprintf(stream, "%d,%d\n", i, i * i);
   }
+  return FILE_OK;
+}
 
-  // A write that fails here shows when the draft is finished. The draft closes the stream.
-  FILE *stream = file_draft_stream(draft);
-  (void)fputs("The report is complete.\n", stream);
-  status = file_draft_finish(&draft, FILE_SYNCED, &system_error);
+int main(void) {
+  const char *path = "table.csv";
+  int count = 3;
+  int system_error = 0;
+  enum file_status status = file_write_safely(path, write_squares, FILE_SYNCED, &count, &system_error);
   if (status != FILE_OK) {
     print_reason(status, system_error, path);
     return EXIT_FAILURE;
@@ -427,16 +431,24 @@ int main(void) {
     print_reason(status, system_error, path);
     return EXIT_FAILURE;
   }
-  printf("The report holds: %s", contents);
+  printf("%s", contents);
   allocator_free(contents);
   return EXIT_SUCCESS;
 }
 ```
 
-It prints `The report holds: The report is complete.`
+It prints the whole table:
 
-To write at an earlier place, such as a number of rows in the first line, go back with `fseek()`.
-`rewind()` makes the stream forget a write that failed, and half a report would get the name.
+```text
+1,1
+2,4
+3,9
+```
+
+Any other status than `FILE_OK` of your function gives up the file, and the call says
+`FILE_CALLBACK_FAILED`. To write at an earlier place, such as a number of rows in the first line, go
+back with `fseek()`. `rewind()` makes the stream forget a write that failed, and half a table would
+get the name.
 
 ### Example 7: add lines to a file
 
@@ -638,6 +650,7 @@ refused: nobody has chosen them.
 
 | Function | What it does |
 |---|---|
+| `file_write_safely()` | writes a file with a function of yours, and gives it its name only when all of it is written. The other functions are its single steps |
 | `file_draft_start()` | starts a file that is written to `<path>.unfinished`. `FILE_IN_USE` says that another draft has the path |
 | `file_draft_stream()` | returns the stream to write to, which the draft closes |
 | `file_draft_finish()` | gives the file its name when every write went well. Otherwise the unfinished file is deleted, and it stays when only the name can't be given |
@@ -706,15 +719,15 @@ Each file of `src/` is one part, and each one calls only those above it. The fir
 | `draft.c` | starts a draft, and makes the file complete or gives it up |
 | `whole_file.c` | reads, writes or deletes a whole file by its path |
 
-So `file_put_contents()` in `whole_file.c` starts a draft. `draft.c` lets `unfinished_file.c`
-open the file beside the earlier one, with a lock and the same permissions, and puts a stream on
-it. When the text is written, `draft.c` writes out what the stream still holds, waits for the disk
-when that is asked for, and closes the stream. Then `unfinished_file.c` gives the file its name.
-Before that, `descriptor.c` says whether the path still leads to this file: somebody can have
-deleted it, and another draft can have put its own there. This look and the new name are two steps.
-So the moment in which somebody can still step in between is small, but it is there. The name stands
-in the folder, and not in the file. So with `FILE_SYNCED`, `folder_sync.c` waits for the folder at
-the end.
+So `file_put_contents()` in `whole_file.c` is a call of `file_write_safely()` in `draft.c`, with a
+function that writes the text. It starts a draft. `draft.c` lets `unfinished_file.c` open the file
+beside the earlier one, with a lock and the same permissions, and puts a stream on it. When the text
+is written, `draft.c` writes out what the stream still holds, waits for the disk when that is asked
+for, and closes the stream. Then `unfinished_file.c` gives the file its name. Before that,
+`descriptor.c` says whether the path still leads to this file: somebody can have deleted it, and
+another draft can have put its own there. This look and the new name are two steps. So the moment in
+which somebody can still step in between is small, but it is there. The name stands in the folder,
+and not in the file. So with `FILE_SYNCED`, `folder_sync.c` waits for the folder at the end.
 
 A line and the rest of a file grow in a buffer of libstr. `read_line.c` and `read_rest.c` read a
 piece, compare its length with the limit, and only then add it.

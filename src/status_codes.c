@@ -37,6 +37,8 @@ const char* file_status_text(enum file_status status) {
       return "The system could not read the file.";
     case FILE_WRITE_FAILED:
       return "The system could not write or change the file.";
+    case FILE_CALLBACK_FAILED:
+      return "The function that writes the file said that it failed.";
     case FILE_MISSING:
       return "Nothing stands at the path, or a folder above it is missing.";
     case FILE_ALREADY_THERE:

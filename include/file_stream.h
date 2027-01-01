@@ -71,7 +71,7 @@ enum file_status file_create(const char *path, FILE **stream_out, int *system_er
  * is created.
  *
  * It writes in place: a full disk or a stop in the middle destroys what was there. For a file that
- * must not get lost, there are file_put_contents() and file_draft_start().
+ * must not get lost, there are file_put_contents() and file_write_safely().
  *
  * A pipe can be opened too, and the call waits until a program reads it.
  *

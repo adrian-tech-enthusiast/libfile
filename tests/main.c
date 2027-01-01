@@ -46,6 +46,7 @@
 #include "stream_place_unit_tests.h"
 #include "stream_lock_unit_tests.h"
 #include "whole_file_unit_tests.h"
+#include "write_safely_unit_tests.h"
 
 /**
  * Run every group. A group that leaves a block of memory or an open file fails, and so does a
@@ -80,6 +81,7 @@ int main(void) {
     {"drafts that stay open", run_draft_finish_open_unit_tests},
     {"drafts that are synced", run_draft_sync_unit_tests},
     {"whole files that are written", run_put_contents_unit_tests},
+    {"files that a function writes", run_write_safely_unit_tests},
     {"the header for the analyzer", run_analyzer_unit_tests},
     {"missing memory", run_allocation_unit_tests},
   };
