@@ -186,7 +186,9 @@ static int check_refused_drafts(void) {
   failure_count += unit_test_report(HEADER, is_right, "without a place for its stream, the draft ends");
   draft = start_analyzer_draft();
   FILE *stream = file_draft_stream(draft);
-  (void)fputs("more than the disk has room for", stream); // The finish says whether it went well.
+  if (stream != NULL) {
+    (void)fputs("more than the disk has room for", stream); // The finish says whether it went well.
+  }
   int limit_status = unit_test_limit_file_size(0);
   status = file_draft_finish_open(&draft, FILE_SYNCED, &stream, &system_error);
   limit_status += unit_test_lift_file_limit();
