@@ -93,15 +93,15 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libfile/releases). After the two libraries
-above, these commands install version 3.7.0:
+above, these commands install version 4.0.0:
 
 1. Download the library and its headers. `file_analyzer.h` is only for gcc's static analyzer,
    see [below](#gccs-static-analyzer):
 
    ```bash
-   VERSION=v3.7.0
-   sudo curl -fL https://github.com/adrian-tech-enthusiast/libfile/releases/download/$VERSION/libfile.so.3 -o /usr/local/lib/libfile.so.3
-   sudo ln -sf libfile.so.3 /usr/local/lib/libfile.so
+   VERSION=v4.0.0
+   sudo curl -fL https://github.com/adrian-tech-enthusiast/libfile/releases/download/$VERSION/libfile.so.4 -o /usr/local/lib/libfile.so.4
+   sudo ln -sf libfile.so.4 /usr/local/lib/libfile.so
    for header in file file_analyzer file_contents file_draft file_folder file_options file_path file_place file_status_codes file_stream; do
      sudo curl -fL https://raw.githubusercontent.com/adrian-tech-enthusiast/libfile/$VERSION/include/$header.h -o /usr/local/include/$header.h
    done

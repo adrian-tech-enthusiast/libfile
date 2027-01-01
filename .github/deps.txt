@@ -2,6 +2,6 @@
 libnum v2.0.0 public
 libutf8 v1.0.1 public
 liballocator v4.0.0 public
-libstr next public
+libstr v6.0.0 public
 libprng v4.0.0 public tests
 libtest v4.0.0 public tests
