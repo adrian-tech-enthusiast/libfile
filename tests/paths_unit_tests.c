@@ -96,6 +96,62 @@ static const struct path_case join_cases[] = {
 };
 
 /**
+ * Three parts of a path, and the path.
+ */
+struct three_case {
+
+  /**
+   * The outer folder.
+   *
+   * @var const char *folder.
+   */
+  const char *folder;
+
+  /**
+   * The folder in it.
+   *
+   * @var const char *name.
+   */
+  const char *name;
+
+  /**
+   * The file.
+   *
+   * @var const char *file.
+   */
+  const char *file;
+
+  /**
+   * What must come out.
+   *
+   * @var const char *expected.
+   */
+  const char *expected;
+};
+
+/**
+ * The cases of file_join_three().
+ */
+static const struct three_case three_cases[] = {
+  {"results", "run-3", "table.csv", "results/run-3/table.csv"},
+  {"results/", "run-3/", "table.csv", "results/run-3/table.csv"},
+  {"results//", "/run-3//", "/table.csv", "results/run-3/table.csv"},
+  {"/var", "results", "table.csv", "/var/results/table.csv"},
+  {"/", "results", "table.csv", "/results/table.csv"},
+  {"results", "2026/run-3", "table.csv", "results/2026/run-3/table.csv"},
+  {"results", "", "table.csv", "results/table.csv"},
+  {"results", "/", "table.csv", "results/table.csv"},
+  {"results", "run-3", "", "results/run-3/"},
+  {"results", "", "", "results/"},
+  {"", "run-3", "table.csv", "run-3/table.csv"},
+  {"", "", "table.csv", "table.csv"},
+  {"", "", "", ""},
+  {NULL, "run-3", "table.csv", NULL},
+  {"results", NULL, "table.csv", NULL},
+  {"results", "run-3", NULL, NULL},
+};
+
+/**
  * The cases of file_resolve_path().
  */
 static const struct path_case resolve_cases[] = {
@@ -259,6 +315,41 @@ static int check_missing_path(const char *function_name, path_function function)
 }
 
 /**
+ * Give a part of a path for the name of a check.
+ *
+ * @param const char *part
+ *   The part, or NULL.
+ *
+ * @return const char*
+ *   The part, or the word for none.
+ */
+static const char* show_part(const char *part) {
+  return (part != NULL) ? part : "NULL";
+}
+
+/**
+ * Join the three parts of each path.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_three_parts(void) {
+  int failure_count = 0;
+  for (size_t i = 0; i < sizeof(three_cases) / sizeof(three_cases[0]); i++) {
+    const struct three_case *test = &three_cases[i];
+    char *path = file_join_three(test->folder, test->name, test->file);
+    const char *folder = show_part(test->folder);
+    const char *inner_folder = show_part(test->name);
+    const char *file = show_part(test->file);
+    char name[NAME_SIZE];
+    (void)snprintf(name, sizeof(name), "file_join_three(): \"%s\", \"%s\" and \"%s\"", folder, inner_folder, file);
+    failure_count += unit_test_text(name, path, test->expected);
+    allocator_free(path);
+  }
+  return failure_count;
+}
+
+/**
  * Join a folder with a path that is longer than any system allows.
  *
  * @return int
@@ -326,6 +417,7 @@ int run_paths_unit_tests(void) {
   failure_count += check_path_cases("file_resolve_path()", file_resolve_path, resolve_cases, resolve_count);
   failure_count += check_missing_path("file_join_path()", file_join_path);
   failure_count += check_missing_path("file_resolve_path()", file_resolve_path);
+  failure_count += check_three_parts();
   failure_count += check_long_path();
   failure_count += check_names();
   failure_count += check_extensions();

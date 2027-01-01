@@ -48,7 +48,8 @@ with paths and folders.
 - **Files that name other files:** `file_resolve_path()` finds a file that is named relative to the
   folder of another one, such as a settings file.
 - **Folders for results:** `file_create_folder()` creates a folder with the ones above it, and
-  `file_join_path()` puts a file's name behind it, with one slash and at any length.
+  `file_join_path()` puts a file's name behind it, with one slash and at any length. With a folder
+  in between, `file_join_three()` does it in one step.
 - **The name without its folders:** `file_base_name()` gives `table.csv` of `results/table.csv`. It
   copies nothing, and a path without a folder is its own name.
 - **What a folder has in it:** `file_visit_folder()` gives each name to a function of yours, and
@@ -670,12 +671,13 @@ The two finishes and `file_draft_abandon()` end the draft in any case, and set y
 
 ### The text of a path
 
-[`include/file_path.h`](include/file_path.h). These four ask the system nothing, so they have no
+[`include/file_path.h`](include/file_path.h). These five ask the system nothing, so they have no
 status:
 
 | Function | What it does |
 |---|---|
 | `file_join_path()` | returns the path of a file in a folder, or NULL without memory |
+| `file_join_three()` | returns the path of a file in a folder that is in another one, or NULL without memory |
 | `file_resolve_path()` | returns the path of a file that another file names, or NULL without memory |
 | `file_base_name()` | returns the name of a file without its folders, as a part of the path that nobody frees |
 | `file_has_extension()` | tells whether the name ends in an extension, such as `.csv` |

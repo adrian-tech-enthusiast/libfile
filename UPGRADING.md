@@ -105,7 +105,7 @@ more. `file_update_locked()` does the three steps. What is different:
   call it at its end in any case, also after a finish.
 - **`file_read()` and `file_read_rest()` set the length to 0 after a refusal.** Version 3 left it
   alone.
-- **The four functions for the text of a path** return `NULL` without a number: for a `NULL` path,
+- **The functions for the text of a path** return `NULL` without a number: for a `NULL` path,
   and without memory.
 
 `filehelper.h` includes a header for each subject now, such as `file_stream.h` and `file_draft.h`.
