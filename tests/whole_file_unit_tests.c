@@ -90,7 +90,7 @@ static const size_t lengths[] = {0, 1, 300, 4095, 4096, 4097, 8192, 12289, 10485
  *   The bytes with a zero byte behind them, or NULL.
  */
 static char* create_bytes(size_t length, int first_byte) {
-  char *bytes = allocator_allocate(length + 1, sizeof(char));
+  char *bytes = allocator_allocate(length + 1, sizeof(*bytes));
   if (bytes == NULL) {
     return NULL;
   }

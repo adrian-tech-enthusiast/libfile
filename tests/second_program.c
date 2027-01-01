@@ -58,6 +58,19 @@ static void run_second_program(task_function prepare, int answer_end) {
   }
 }
 
+/**
+ * Kill a second program that isn't ready, and wait for its end.
+ *
+ * @param pid_t program
+ *   Its number, or -1 when it was never started.
+ */
+static void give_up_program(pid_t program) {
+  if (program > 0) {
+    (void)kill(program, SIGKILL); // It may have ended already.
+    (void)waitpid(program, NULL, 0); // Nobody asks how it ended.
+  }
+}
+
 /** {@inheritdoc} */
 pid_t start_second_program(task_function prepare) {
   int ends[2];
@@ -78,7 +91,7 @@ pid_t start_second_program(task_function prepare) {
   if (length == 1 && answer == 'y') {
     return program;
   }
-  (void)kill_second_program(program);
+  give_up_program(program);
   return -1;
 }
 

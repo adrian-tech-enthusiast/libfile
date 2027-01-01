@@ -79,7 +79,7 @@ Linux, macOS or a BSD. These libraries come first:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.1.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.1.0) or later | gives the memory, and lets your program replace where it comes from |
+| [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.2.0](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.2.0) or later | gives the memory, and lets your program replace where it comes from |
 | [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.3.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.3.0) or later | copies a text, and finds out how much of one fits |
 
 The build also needs these two, which are only headers. `.github/build.sh` fetches them. A program
@@ -97,13 +97,13 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libfile/releases). After the two libraries
-above, these commands install version 4.1.0:
+above, these commands install version 4.2.0:
 
 1. Download the library and its headers. `file_analyzer.h` is only for gcc's static analyzer,
    see [below](#gccs-static-analyzer):
 
    ```bash
-   VERSION=v4.1.0
+   VERSION=v4.2.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libfile/releases/download/$VERSION/libfile.so.4 -o /usr/local/lib/libfile.so.4
    sudo ln -sf libfile.so.4 /usr/local/lib/libfile.so
    for header in file file_analyzer file_contents file_draft file_folder file_options file_path file_place file_status_codes file_stream; do
@@ -694,6 +694,7 @@ refused: nobody has chosen them.
 | `file_write_safely()` | writes a file with a function of yours, and gives it its name only when all of it is written. The other functions are its single steps |
 | `file_draft_start()` | starts a file that is written to `<path>.unfinished`. `FILE_IN_USE` says that another draft has the path |
 | `file_draft_stream()` | returns the stream to write to, which the draft closes |
+| `file_draft_has_lock()` | says whether the draft has the lock. On a drive without locks, another draft of the path isn't refused |
 | `file_draft_finish()` | gives the file its name when every write went well. Otherwise the unfinished file is deleted, and it stays when only the name can't be given |
 | `file_draft_finish_open()` | the same, and gives the stream, at the end of the file and with its lock, to go on writing |
 | `file_draft_abandon()` | gives up the draft and deletes its file |

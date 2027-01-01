@@ -353,6 +353,12 @@ FILE* file_draft_stream(struct file_draft *draft) {
 }
 
 /** {@inheritdoc} */
+bool file_draft_has_lock(const struct file_draft *draft) {
+  // A descriptor that has the lock gets it again, and nothing changes.
+  return draft != NULL && file_internal_descriptor_lock(draft->descriptor, NULL) == FILE_OK;
+}
+
+/** {@inheritdoc} */
 enum file_status file_draft_abandon(struct file_draft **draft, int *system_error_out) {
   file_internal_give_error(0, system_error_out);
   if (draft == NULL || *draft == NULL) {
@@ -401,7 +407,7 @@ enum file_status file_write_safely(const char *path, file_writer_function writer
   FILE *stream = file_draft_stream(draft);
   enum file_status writer_status = writer(stream, context);
   if (writer_status != FILE_OK) {
-    (void)file_draft_abandon(&draft, NULL); // The failure is known already.
+    discard_draft(&draft);
     return file_internal_refuse(FILE_CALLBACK_FAILED, 0, system_error_out);
   }
   return file_draft_finish(&draft, sync, system_error_out);
