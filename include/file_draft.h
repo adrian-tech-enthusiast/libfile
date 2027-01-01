@@ -94,8 +94,9 @@ enum file_status file_write_safely(const char *path, file_writer_function writer
  *
  * - One draft for a path at a time. The draft has the lock of the unfinished file, of the kind
  *   that file_update_locked() takes, and a second one is refused, in this program or in another.
- *   On a drive that has no locks, nobody is refused, and two programs spoil each other's file.
- *   file_draft_has_lock() says so.
+ *   On a drive that has no locks, such as some network drives, this call gives a draft all the
+ *   same: nobody is refused, and two programs spoil each other's file. A program that has to be the
+ *   only one asks file_draft_has_lock() straight after this call.
  * - What a killed program has left is emptied, and used again. But a file at the unfinished name
  *   that has a second name, as link() gives one, is refused and stays as it is: under its other
  *   name, somebody can still need it.
