@@ -48,10 +48,10 @@
  *   Receives the number of the reason, or 0. It may be NULL.
  *
  * @return enum file_status
- *   FILE_OK for the text. FILE_MISSING when nothing stands at the path, FILE_TOO_LARGE for a file
- *   that is longer than max_length, FILE_WRONG_FORM for a file with a zero byte, FILE_READ_FAILED
- *   when the file can't be opened or read, FILE_NO_MEMORY, and FILE_BAD_ARGUMENT for a path or a
- *   place that is NULL and for a limit of 0.
+ *   FILE_OK for the text. FILE_MISSING when nothing stands at the path, FILE_WRONG_KIND for a
+ *   folder, FILE_TOO_LARGE for a file that is longer than max_length, FILE_WRONG_FORM for a file
+ *   with a zero byte, FILE_READ_FAILED when the file can't be opened or read, FILE_NO_MEMORY, and
+ *   FILE_BAD_ARGUMENT for a path or a place that is NULL and for a limit of 0.
  */
 enum file_status file_get_contents(const char *path, size_t max_length, char **text_out, int *system_error_out);
 

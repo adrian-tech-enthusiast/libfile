@@ -47,6 +47,8 @@ const char* file_status_text(enum file_status status) {
       return "Another stream or another program has the lock of the file.";
     case FILE_NO_LOCKS:
       return "The drive gives no locks.";
+    case FILE_REPLACED:
+      return "Another file took the path while this one was opened.";
     default:
       return "This number is no status of libfile.";
   }

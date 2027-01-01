@@ -29,11 +29,13 @@ with paths and folders.
 - **A new line is a line of its own:** `file_extend()` opens a text file to add lines at its end.
   When the last line has no line break, because a program was stopped or an editor left it out, it
   gets one first. With `fopen(path, "a")`, `34` behind `12` makes `1234`.
-- **Two programs don't spoil one file:** `file_lock()` locks an open file, and says at once when
-  another program has it. The lock ends with the program, also when it is killed.
-- **A lock that still names its file:** `file_compare_place()` says whether a path still leads to
-  the file a lock holds, after another program may have replaced the file. "It leads to another
-  file" and "nobody knows" are two answers.
+- **Two programs don't spoil one file:** `file_update_locked()` opens a file with its lock, and says
+  at once when another program has it. It also makes sure that the path still leads to the file that
+  it has locked, so nobody writes into a file that has lost its name. The lock ends with the
+  program, also when it is killed.
+- **A file that is open for a long time:** `file_compare_place()` says whether a path still leads to
+  the file of a stream, after another program may have replaced it. "It leads to another file" and
+  "nobody knows" are two answers.
 - **A full disk isn't missed:** `file_close()` fails when something that you wrote didn't arrive,
   also when it was an earlier write that nobody looked at.
 - **A name only when it is complete:** `file_draft_start()` starts a draft, which writes to
@@ -327,10 +329,10 @@ Line 2 has 6 bytes: Berta
 Line 3 has 6 bytes: Carla
 ```
 
-### Example 5: lock a file, and check that the path still leads to it
+### Example 5: change a file that another program may have
 
-It opens `locked.txt`, locks it, and asks whether the path still leads to the file
-that is locked, before writing into it:
+It opens `locked.txt` with its lock, changes the first letter, and closes it. While it is open, a
+second program that asks for the lock is refused:
 
 ```c
 #include <stdio.h>
@@ -355,37 +357,27 @@ int main(void) {
     return EXIT_FAILURE;
   }
   FILE *stream = NULL;
-  status = file_update(path, &stream, &system_error);
+  status = file_update_locked(path, &stream, &system_error);
   if (status != FILE_OK) {
     print_reason(status, system_error, path);
     return EXIT_FAILURE;
   }
-  status = file_lock(stream, &system_error);
-  if (status != FILE_OK) {
-    print_reason(status, system_error, path);
-    (void)file_close(stream, NULL); // Nothing was written.
-    return EXIT_FAILURE;
-  }
-  if (file_compare_place(stream, path, NULL) != FILE_SAME_PLACE) {
-    printf("Nobody can say that the path still leads to the file.\n");
-    (void)file_close(stream, NULL); // Nothing was written.
-    return EXIT_FAILURE;
-  }
-  printf("The path still leads to the file.\n");
+  (void)fputc('T', stream); // file_close() says whether it went well.
   status = file_close(stream, &system_error);
   if (status != FILE_OK) {
     print_reason(status, system_error, path);
     return EXIT_FAILURE;
   }
+  printf("The file begins with a capital letter.\n");
   return EXIT_SUCCESS;
 }
 ```
 
-It prints `The path still leads to the file.`
+It prints `The file begins with a capital letter.`, or for example
+`It didn't work: Resource temporarily unavailable: locked.txt.` while another program has the lock.
 
-`FILE_OTHER_PLACE` says that the path leads to another file by now. After `FILE_PLACE_UNKNOWN`,
-there is no file any more, or the system can't answer, and the number of the last parameter says
-why. In both cases, don't write.
+`FILE_IN_USE` is the status for that. After `FILE_REPLACED`, another program has just put a new file
+at the path, and a second call opens that one. `FILE_NO_LOCKS` comes from a drive that has no locks.
 
 ### Example 6: write a file under another name, until it is complete
 
@@ -629,8 +621,8 @@ refused: nobody has chosen them.
 | `file_create()` | opens a new file to write, and refuses one that is there already |
 | `file_overwrite()` | opens a file to write, and a file that is there loses its contents |
 | `file_update()` | opens a file that is there, to read it and to change a part of it |
+| `file_update_locked()` | the same as the only one that has the lock of the file, without waiting for it. `FILE_IN_USE` says that another stream or program has it |
 | `file_extend()` | opens a text file to add lines at its end, or creates it. A last line without a line break gets one first |
-| `file_lock()` | locks the file for this stream until it is closed, without waiting. `FILE_IN_USE` says that another stream or program has it, and `FILE_NO_LOCKS` that the drive has no locks |
 | `file_cut()` | shortens the file to a number of bytes, and goes to the new end |
 | `file_read_line()` | gives the next line with its length, or says that none is left. A line that is longer than you allow has an answer of its own |
 | `file_read_rest()` | gives everything from the stream's place to the end, with a limit |
@@ -658,7 +650,7 @@ The two finishes and `file_draft_abandon()` end the draft in any case, and set y
 | Function | What it does |
 |---|---|
 | `file_exists()` | says whether something has the path, also a folder or a link that leads to nothing |
-| `file_compare_place()` | says whether a path still leads to the file of an open stream. Ask after `file_lock()`, before writing |
+| `file_compare_place()` | says whether a path still leads to the file of an open stream |
 | `file_delete()` | deletes a file, and never a folder |
 
 ### Folders
@@ -700,8 +692,8 @@ Each file of `src/` is one part, and each one calls only those above it. The fir
 | `folder.c` | creates a folder, and those above it, and says whether something has a path |
 | `folder_names.c` | goes through the names in a folder, and finds one of them |
 | `folder_sync.c` | opens the folder that a file is in, and waits until the names in it are on the disk |
-| `stream.c` | does what a program needs with an open file: locks it, compares it with a path, shortens it, closes it |
-| `open.c` | opens a file in one of five ways |
+| `stream.c` | does what a program needs with an open file: compares it with a path, shortens it, closes it |
+| `open.c` | opens a file in one of six ways |
 | `read_line.c` | reads the next line |
 | `read_rest.c` | reads all that is left of a stream |
 | `draft.c` | starts a draft, and makes the file complete or gives it up |

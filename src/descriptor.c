@@ -94,6 +94,19 @@ enum file_place_status file_internal_descriptor_place(int descriptor, const char
 }
 
 /** {@inheritdoc} */
+enum file_status file_internal_descriptor_confirm(int descriptor, const char *path, int *system_error_out) {
+  int system_error = 0;
+  enum file_place_status place = file_internal_descriptor_place(descriptor, path, &system_error);
+  if (place == FILE_PLACE_UNKNOWN) {
+    return file_internal_refuse_as_system(FILE_WRITE_FAILED, system_error, system_error_out);
+  }
+
+  // The system has refused nothing, so there is no number for another file.
+  file_internal_give_error(0, system_error_out);
+  return (place == FILE_SAME_PLACE) ? FILE_OK : FILE_REPLACED;
+}
+
+/** {@inheritdoc} */
 void file_internal_descriptor_close(int descriptor) {
   (void)close(descriptor); // Nothing was left to write, so nothing can be lost.
 }

@@ -65,7 +65,7 @@ enum file_find_status file_exists(const char *path, int *system_error_out);
  * of one file both count.
  *
  * @param FILE *stream
- *   The stream, such as one of file_update().
+ *   The stream, such as one of file_update_locked().
  * @param const char *path
  *   The path to ask about.
  * @param int *system_error_out

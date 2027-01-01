@@ -252,6 +252,7 @@ struct sentence_case {
  */
 static const struct sentence_case sentence_cases[] = {
   {FILE_IN_USE, "a.txt", 100, "Another stream or another program has the lock of the file: a.txt"},
+  {FILE_REPLACED, "runs/state.txt", 100, "Another file took the path while this one was opened: runs/state.txt"},
   {FILE_NO_LOCKS, NULL, 100, "The drive gives no locks"},
   {FILE_NO_LOCKS, "ab", 29, "The drive gives no locks: ab"},
   {FILE_NO_LOCKS, "ab", 28, "The drive gives no locks: a"},

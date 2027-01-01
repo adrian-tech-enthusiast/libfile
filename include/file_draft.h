@@ -43,7 +43,7 @@ struct file_draft;
  * file_draft_finish_open() or file_draft_abandon().
  *
  * - One draft for a path at a time. The draft has the lock of the unfinished file, of the kind
- *   that file_lock() takes, and a second one is refused, in this program or in another.
+ *   that file_update_locked() takes, and a second one is refused, in this program or in another.
  *   On a drive that has no locks, nobody is refused, and two programs spoil each other's file.
  * - What a killed program has left is emptied, and used again. But a file at the unfinished name
  *   that has a second name, as link() gives one, is refused and stays as it is: under its other
@@ -67,7 +67,7 @@ struct file_draft;
  * - A program that this one starts doesn't get the unfinished file and its lock. A child of fork()
  *   shares them: when this program is killed, the path is free after the child has ended too.
  *
- * It needs a POSIX system, and flock(), as file_lock() does.
+ * It needs a POSIX system, and flock(), as file_update_locked() does.
  *
  * @param const char *path
  *   The path that the file gets when it is complete. Its folder has to be there.
@@ -151,7 +151,7 @@ enum file_status file_draft_finish(struct file_draft **draft, enum file_sync syn
  *
  * The lock is on the file, and not on its path. So another draft for the same path isn't refused
  * any more, and would replace the file. Whoever replaces it asks for its lock before, with
- * file_lock().
+ * file_update_locked().
  *
  * file_draft_finish() closes the stream before the file gets its name, because some drives only
  * say then that a write has failed. Here, file_close() says it, when the file has its name

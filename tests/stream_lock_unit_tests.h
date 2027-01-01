@@ -15,14 +15,14 @@
 
 /**
  * @file stream_lock_unit_tests.h
- * @brief The tests of file_lock().
+ * @brief The tests of file_update_locked().
  */
 
 #ifndef STREAM_LOCK_UNIT_TESTS_H
 #define STREAM_LOCK_UNIT_TESTS_H
 
 /**
- * Run the tests of file_lock().
+ * Run the tests of file_update_locked().
  *
  * @return int
  *   EXIT_SUCCESS if all tests pass, otherwise EXIT_FAILURE.
