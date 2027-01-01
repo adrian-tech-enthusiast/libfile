@@ -146,14 +146,16 @@ static void print_written_file(void) {
   }
   bool is_at = (file_compare_place(stream, ANALYZER_FILE, NULL) == FILE_SAME_PLACE);
   int cut_status = (file_cut(stream, 0, NULL) != FILE_OK);
-  printf("at its path %d, cut %d\n", is_at, cut_status);
+  bool is_file = (file_find_stream_kind(stream, NULL) == FILE_KIND_FILE);
+  printf("a file %d, at its path %d, cut %d\n", is_file, is_at, cut_status);
   print_line("a stream to write", stream, 2);
   print_line("a stream that failed before", stream, 2);
   clearerr(stream);
   print_rest("a stream to write", stream, 2);
   print_rest("a stream that failed before", stream, 2);
   is_at = (file_compare_place(stream, ANALYZER_FILE, NULL) == FILE_SAME_PLACE);
-  printf("after a failure: at its path %d\n", is_at);
+  is_file = (file_find_stream_kind(stream, NULL) == FILE_KIND_FILE);
+  printf("after a failure: a file %d, at its path %d\n", is_file, is_at);
   (void)file_close(stream, NULL);
 }
 

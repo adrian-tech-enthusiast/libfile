@@ -10,12 +10,12 @@ the rest, no memory: 0 byte, "nothing"
 after the last byte: the end, 0 byte, nothing
 the rest, after the last byte: 0 byte, ""
 close 0
-at its path 1, cut 0
+a file 1, at its path 1, cut 0
 a stream to write: a failure, 0 byte, nothing
 a stream that failed before: a failure, 0 byte, nothing
 the rest, a stream to write: 0 byte, "nothing"
 the rest, a stream that failed before: 0 byte, "nothing"
-after a failure: at its path 0
+after a failure: a file 0, at its path 0
 drafts: finish 0, abandon 0, nothing left to delete 1
 open drafts: written 0, after a failure 1
 without a stream: a failure, 0 byte, nothing

@@ -56,6 +56,9 @@ with paths and folders.
   end is a failure, and never looks like a small one.
 - **"No" and "nobody knows" are two answers:** `file_exists()` says that nothing has a path only
   when the system says so. A folder that your program may not search is a failure.
+- **What a path leads to:** `file_find_kind()` tells a file from a folder and from something else,
+  such as a pipe. `file_find_stream_kind()` says the same of a file that is open. So a program that
+  reads a file twice can refuse a pipe, which has nothing left the second time.
 - **Every failure has a name:** a call returns a status, such as `FILE_MISSING`, `FILE_IN_USE` or
   `FILE_TOO_LARGE`, so your program can act on it. It also hands over the system's own number, so
   nothing depends on `errno`. `file_error_text()` makes a text of both, at any time later, and the
@@ -650,6 +653,8 @@ The two finishes and `file_draft_abandon()` end the draft in any case, and set y
 | Function | What it does |
 |---|---|
 | `file_exists()` | says whether something has the path, also a folder or a link that leads to nothing |
+| `file_find_kind()` | says whether a path leads to a file, a folder, something else or nothing |
+| `file_find_stream_kind()` | says the same of what an open stream reads from |
 | `file_compare_place()` | says whether a path still leads to the file of an open stream |
 | `file_delete()` | deletes a file, and never a folder |
 
@@ -678,14 +683,14 @@ status:
 ## How it is built
 
 Each file of `src/` is one part, and each one calls only those above it. The first one,
-`descriptor.c`, `file_kind.c` and `folder_sync.c` are only for the library itself:
+`descriptor.c` and `folder_sync.c` are only for the library itself:
 
 | File | What it does |
 |---|---|
 | `answer.c` | hands an answer to the caller: the status, the number of the reason, and the bytes that were read. It also says which status a number of the system has |
 | `status_codes.c` | has a sentence for each status |
 | `descriptor.c` | works with an open file by the number that the system has for it: locks it, and says whether a path still leads to it |
-| `file_kind.c` | looks at what a path or a descriptor leads to, and refuses what is no file |
+| `file_kind.c` | says what kind of thing a path or an open file is, and refuses what is no file |
 | `unfinished_file.c` | has the file that a draft writes to, beside the earlier one: its name, how it is opened so that no other draft has it, its permissions, its own name at the end, and its deletion. A program calls only `file_delete_draft()` of it |
 | `error_text.c` | makes a text of a status, a number and a path |
 | `paths.c` | works on the text of a path |
