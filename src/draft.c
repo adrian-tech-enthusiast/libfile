@@ -353,6 +353,12 @@ FILE* file_draft_stream(struct file_draft *draft) {
 }
 
 /** {@inheritdoc} */
+bool file_draft_has_lock(const struct file_draft *draft) {
+  // A descriptor that has the lock gets it again, and nothing changes.
+  return draft != NULL && file_internal_descriptor_lock(draft->descriptor, NULL) == FILE_OK;
+}
+
+/** {@inheritdoc} */
 enum file_status file_draft_abandon(struct file_draft **draft, int *system_error_out) {
   file_internal_give_error(0, system_error_out);
   if (draft == NULL || *draft == NULL) {

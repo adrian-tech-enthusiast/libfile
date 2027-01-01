@@ -48,6 +48,7 @@
 #define START "file_draft_start()"
 #define FINISH "file_draft_finish()"
 #define ABANDON "file_draft_abandon()"
+#define HAS_LOCK "file_draft_has_lock()"
 #define DELETE "file_delete_draft()"
 
 /**
@@ -1918,6 +1919,36 @@ static size_t check_numbers(void) {
 }
 
 /**
+ * Ask drafts whether they have the lock: one that has it, which still has it afterwards, and two
+ * whose drive gives none or whose system refuses it later.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+static size_t check_question_for_the_lock(void) {
+  struct file_draft *draft = start_with_text("the text\n");
+  bool has_lock = file_draft_has_lock(draft);
+  bool is_right = has_lock && is_start_refused(DRAFT_FILE, FILE_IN_USE, EWOULDBLOCK);
+  size_t failure_count = unit_test_report(HAS_LOCK, "a draft with the lock has it also after the question", is_right);
+  fail_call(CALL_FLOCK, 1, EIO);
+  has_lock = file_draft_has_lock(draft);
+  failure_count += unit_test_report(HAS_LOCK, "the system refuses the lock", !has_lock);
+  int status = (file_draft_finish(&draft, FILE_NOT_SYNCED, NULL) != FILE_OK);
+
+  // The first lock is that of the start, and the second one that of the question.
+  fail_call(CALL_FLOCK, 1, ENOLCK);
+  draft = start_with_text("another text\n");
+  fail_call(CALL_FLOCK, 1, ENOLCK);
+  has_lock = file_draft_has_lock(draft);
+  failure_count += unit_test_report(HAS_LOCK, "a drive without locks gives a draft without one", draft != NULL && !has_lock);
+  status += (file_draft_abandon(&draft, NULL) != FILE_OK);
+  is_right = status == 0 && file_holds(DRAFT_FILE, "the text\n");
+  failure_count += unit_test_report(ABANDON, "a draft without a lock leaves the earlier file as it was", is_right);
+  has_lock = file_draft_has_lock(NULL);
+  return failure_count + unit_test_report(HAS_LOCK, "without a draft", !has_lock);
+}
+
+/**
  * A check of this group. It gives the number of its failures.
  */
 typedef size_t (*check_function)(void);
@@ -1937,6 +1968,7 @@ static const check_function checks[] = {
   check_file_that_never_stays,
   check_lock_until_the_name,
   check_no_locks,
+  check_question_for_the_lock,
   check_early_failures,
   check_late_drafts,
   check_late_link,

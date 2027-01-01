@@ -694,6 +694,7 @@ refused: nobody has chosen them.
 | `file_write_safely()` | writes a file with a function of yours, and gives it its name only when all of it is written. The other functions are its single steps |
 | `file_draft_start()` | starts a file that is written to `<path>.unfinished`. `FILE_IN_USE` says that another draft has the path |
 | `file_draft_stream()` | returns the stream to write to, which the draft closes |
+| `file_draft_has_lock()` | says whether the draft has the lock. On a drive without locks, another draft of the path isn't refused |
 | `file_draft_finish()` | gives the file its name when every write went well. Otherwise the unfinished file is deleted, and it stays when only the name can't be given |
 | `file_draft_finish_open()` | the same, and gives the stream, at the end of the file and with its lock, to go on writing |
 | `file_draft_abandon()` | gives up the draft and deletes its file |
