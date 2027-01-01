@@ -204,11 +204,13 @@ static enum file_status lock_at_path(int descriptor, const char *unfinished, int
   if (status != FILE_OK && status != FILE_NO_LOCKS) {
     return status;
   }
-  enum file_place place = file_internal_descriptor_place(descriptor, unfinished, system_error_out);
-  if (place == FILE_PLACE_UNKNOWN) {
-    return FILE_WRITE_FAILED;
+  int system_error = 0;
+  enum file_place_status place = file_internal_descriptor_place(descriptor, unfinished, &system_error);
+  if (place == FILE_PLACE_UNKNOWN && system_error != ENOENT) {
+    return file_internal_refuse(FILE_WRITE_FAILED, system_error, system_error_out);
   }
-  return (place == FILE_AT_PATH) ? FILE_OK : FILE_ALREADY_THERE;
+  file_internal_give_error(0, system_error_out);
+  return (place == FILE_SAME_PLACE) ? FILE_OK : FILE_ALREADY_THERE;
 }
 
 /**
@@ -315,13 +317,14 @@ enum file_status file_internal_unfinished_prepare(int descriptor, const struct e
 
 /** {@inheritdoc} */
 enum file_status file_internal_unfinished_delete(int descriptor, const char *unfinished, int *system_error_out) {
-  enum file_place place = file_internal_descriptor_place(descriptor, unfinished, system_error_out);
-  if (place == FILE_PLACE_UNKNOWN) {
-    return FILE_WRITE_FAILED;
+  int system_error = 0;
+  enum file_place_status place = file_internal_descriptor_place(descriptor, unfinished, &system_error);
+  if (place == FILE_PLACE_UNKNOWN && system_error != ENOENT) {
+    return file_internal_refuse(FILE_WRITE_FAILED, system_error, system_error_out);
   }
 
   // What is there now belongs to another draft, and has to stay.
-  if (place == FILE_AT_PATH && unlink(unfinished) != 0) {
+  if (place == FILE_SAME_PLACE && unlink(unfinished) != 0) {
     return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
   }
   return FILE_OK;
@@ -329,8 +332,8 @@ enum file_status file_internal_unfinished_delete(int descriptor, const char *unf
 
 /** {@inheritdoc} */
 void file_internal_unfinished_discard(int descriptor, const char *unfinished) {
-  enum file_place place = file_internal_descriptor_place(descriptor, unfinished, NULL);
-  if (place == FILE_AT_PATH) {
+  enum file_place_status place = file_internal_descriptor_place(descriptor, unfinished, NULL);
+  if (place == FILE_SAME_PLACE) {
     (void)unlink(unfinished); // The caller has a failure to tell already.
   }
 }
@@ -338,11 +341,11 @@ void file_internal_unfinished_discard(int descriptor, const char *unfinished) {
 /** {@inheritdoc} */
 enum file_status file_internal_unfinished_rename(int descriptor, const char *unfinished, const char *path, int *system_error_out) {
   // Somebody can have deleted the file, and another draft can have its place now.
-  enum file_place place = file_internal_descriptor_place(descriptor, unfinished, system_error_out);
+  enum file_place_status place = file_internal_descriptor_place(descriptor, unfinished, system_error_out);
   if (place == FILE_PLACE_UNKNOWN) {
     return FILE_WRITE_FAILED;
   }
-  if (place == FILE_NOT_AT_PATH) {
+  if (place == FILE_OTHER_PLACE) {
     return file_internal_refuse(FILE_WRITE_FAILED, ENOENT, system_error_out);
   }
   if (rename(unfinished, path) != 0) {

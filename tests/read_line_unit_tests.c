@@ -149,7 +149,7 @@ static bool is_next_line(FILE *stream, const char *expected, size_t expected_len
  * @param size_t max_length
  *   The limit.
  * @param enum file_line_status expected_status
- *   FILE_END or FILE_LINE_FAILED.
+ *   FILE_END, FILE_LINE_TOO_LONG or FILE_LINE_FAILED.
  * @param int expected_error
  *   The number that the call has to give.
  *
@@ -313,7 +313,7 @@ static bool is_line_too_long(const char *text, size_t max_length) {
   if (stream == NULL) {
     return false;
   }
-  bool is_refused = gives_no_line(stream, max_length, FILE_LINE_FAILED, EMSGSIZE);
+  bool is_refused = gives_no_line(stream, max_length, FILE_LINE_TOO_LONG, EMSGSIZE);
   (void)file_close(stream, NULL);
   return is_refused;
 }

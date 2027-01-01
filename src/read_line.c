@@ -148,7 +148,7 @@ enum file_line_status file_read_line(FILE *stream, size_t max_length, char **lin
   enum file_status status = read_locked_bytes(stream, max_length, buffer, system_error_out);
   status = file_internal_hand_over(status, &buffer, line_out, length_out, system_error_out);
   if (status != FILE_OK) {
-    return FILE_LINE_FAILED;
+    return (status == FILE_TOO_LARGE) ? FILE_LINE_TOO_LONG : FILE_LINE_FAILED;
   }
   if (*length_out == 0) {
     allocator_free(*line_out);

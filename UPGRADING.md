@@ -30,8 +30,8 @@ last parameter may be `NULL`. The compiler finds each of these places:
 | `stream = file_open(path)`, and the same for `file_create()`, `file_overwrite()`, `file_update()` and `file_extend()` | `status = file_open(path, &stream, &system_error)` |
 | `file_put_contents()`, `file_replace_contents()`, `file_lock()`, `file_cut()`, `file_close()`, `file_delete()`, `file_create_folder()`, `file_delete_draft()`, which returned 0 or 1 | the same with `&system_error` at the end, and a status. `FILE_OK` is 0 |
 | `file_read_line(stream, max_length, &line, &length)` | `file_read_line(stream, max_length, &line, &length, &system_error)` |
-| `FILE_FAILURE` | `FILE_LINE_FAILED` |
-| `file_is_at(stream, path)`, 1 or 0 | `file_is_at(stream, path, &system_error)`, a `bool` |
+| `FILE_FAILURE` | `FILE_LINE_TOO_LONG` for a line above the limit, and `FILE_LINE_FAILED` for everything else |
+| `file_is_at(stream, path)`, 1 or 0 | `file_compare_place(stream, path, &system_error)`: `FILE_SAME_PLACE`, `FILE_OTHER_PLACE` or `FILE_PLACE_UNKNOWN` |
 | `draft = file_draft_start(path)` | `status = file_draft_start(path, &draft, &system_error)` |
 | `file_draft_finish(draft, sync)`, `file_draft_abandon(draft)` | `file_draft_finish(&draft, sync, &system_error)`, `file_draft_abandon(&draft, &system_error)`, which set your pointer to `NULL` |
 | `stream = file_draft_finish_open(draft, sync)` | `status = file_draft_finish_open(&draft, sync, &stream, &system_error)` |
@@ -49,6 +49,7 @@ Where a program read `errno`, the status has the answer:
 | `errno == EWOULDBLOCK` after `file_lock()` or `file_draft_start()` | `FILE_IN_USE` |
 | `errno == ENOLCK` | `FILE_NO_LOCKS` |
 | `errno == EFBIG` after `file_read_text()` or `file_read_rest()` | `FILE_TOO_LARGE` |
+| `errno == EMSGSIZE` after `file_read_line()` | `FILE_LINE_TOO_LONG` |
 | `errno == EILSEQ` | `FILE_WRONG_FORM` |
 | `errno == ENOMEM` | `FILE_NO_MEMORY` |
 
@@ -57,8 +58,10 @@ text for the same failure.
 
 The compiler finds nothing here:
 
-- **A yes or no is a `bool`:** `file_is_at()` and `file_has_extension()`. Compile the program again:
-  one that was compiled with the old header reads the answer wrongly.
+- **`file_has_extension()` gives a `bool`.** Compile the program again: one that was compiled with
+  the old header reads the answer wrongly.
+- **`FILE_LINE_FAILED` isn't every failure:** a loop that ends with "anything but a line and the
+  end" has to ask for `FILE_LINE_TOO_LONG` too.
 - **A folder is `FILE_WRONG_KIND`,** with `EISDIR`, in every call that opens or reads a file.
 - **`file_draft_abandon()` without a draft is `FILE_OK`.** Version 3 refused it. So a program can
   call it at its end in any case, also after a finish.
@@ -72,8 +75,8 @@ The header files are ten with the one for gcc's analyzer, and `filehelper.h` doe
 the others beside it.
 
 Short lines take a little longer to read, about 25 billionths of a second a line, and lines of 200
-bytes and more take less time than before. A whole file of 10 megabytes takes 1.5 thousandths of a
-second more.
+bytes and more take less time than before. A whole file of 10 megabytes takes about 2 thousandths of
+a second more.
 
 ## From version 2 to version 3
 

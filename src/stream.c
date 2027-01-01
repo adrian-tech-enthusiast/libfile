@@ -31,6 +31,7 @@
 #include <stdio.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "../include/file_place.h"
 #include "../include/file_status_codes.h"
 #include "../include/file_stream.h"
 #include "answer.h"
@@ -94,14 +95,13 @@ enum file_status file_lock(FILE *stream, int *system_error_out) {
 }
 
 /** {@inheritdoc} */
-bool file_is_at(FILE *stream, const char *path, int *system_error_out) {
+enum file_place_status file_compare_place(FILE *stream, const char *path, int *system_error_out) {
   if (stream == NULL || path == NULL) {
     file_internal_give_error(EINVAL, system_error_out);
-    return false;
+    return FILE_PLACE_UNKNOWN;
   }
   int descriptor = fileno(stream);
-  enum file_place place = file_internal_descriptor_place(descriptor, path, system_error_out);
-  return place == FILE_AT_PATH;
+  return file_internal_descriptor_place(descriptor, path, system_error_out);
 }
 
 /** {@inheritdoc} */

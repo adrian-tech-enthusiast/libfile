@@ -19,8 +19,8 @@ with paths and folders.
   end, also with a limit. So a program that has locked its file reads this one, and not another one
   that has taken its path meanwhile.
 - **Large files line by line:** `file_read_line()` gives the next line with its length, and says
-  whether it was a line, the end or an error. You set how long a line may be, so a damaged file
-  can't take all the memory.
+  whether it was a line, the end, a line that is too long, or an error. You set how long a line may
+  be, so a damaged file can't take all the memory.
 - **Nothing is overwritten by accident:** `file_create()` refuses a file that is there, and
   `file_overwrite()` is the one that empties it.
 - **A new line is a line of its own:** `file_extend()` opens a text file to add lines at its end.
@@ -28,8 +28,9 @@ with paths and folders.
   gets one first. With `fopen(path, "a")`, `34` behind `12` makes `1234`.
 - **Two programs don't spoil one file:** `file_lock()` locks an open file, and says at once when
   another program has it. The lock ends with the program, also when it is killed.
-- **A lock that still names its file:** `file_is_at()` says whether a path still leads to the
-  file a lock holds, after another program may have replaced the file.
+- **A lock that still names its file:** `file_compare_place()` says whether a path still leads to
+  the file a lock holds, after another program may have replaced the file. "It leads to another
+  file" and "nobody knows" are two answers.
 - **A full disk isn't missed:** `file_close()` fails when something that you wrote didn't arrive,
   also when it was an earlier write that nobody looked at.
 - **A name only when it is complete:** `file_draft_start()` starts a draft, which writes to
@@ -358,7 +359,7 @@ int main(void) {
     (void)file_close(stream, NULL); // Nothing was written.
     return EXIT_FAILURE;
   }
-  if (!file_is_at(stream, path, NULL)) {
+  if (file_compare_place(stream, path, NULL) != FILE_SAME_PLACE) {
     printf("Nobody can say that the path still leads to the file.\n");
     (void)file_close(stream, NULL); // Nothing was written.
     return EXIT_FAILURE;
@@ -375,9 +376,9 @@ int main(void) {
 
 It prints `The path still leads to the file.`
 
-A `false` of `file_is_at()` has two meanings: the path leads to another file, and the number of its
-last parameter is 0; or there is no file, or the system can't answer, and the number says why. In
-both cases, don't write.
+`FILE_OTHER_PLACE` says that the path leads to another file by now. After `FILE_PLACE_UNKNOWN`,
+there is no file any more, or the system can't answer, and the number of the last parameter says
+why. In both cases, don't write.
 
 ### Example 6: write a file under another name, until it is complete
 
@@ -594,7 +595,7 @@ Every call that asks the system has the same form:
 | Function | What it does |
 |---|---|
 | `enum file_status`, `file_status_text()` | how a call ended, and a sentence for it |
-| `enum file_line_status`, `enum file_find_status`, `enum file_visit_status` | the answers of the calls that have two good ones, such as a line and the end of the file |
+| `enum file_line_status`, `enum file_find_status`, `enum file_place_status`, `enum file_visit_status` | the answers of the calls that have two good ones, such as a line and the end of the file |
 | `file_error_text()` | writes why a call failed, such as `No such file or directory: settings/main.ini`, from its status, its number and the path |
 
 ### A whole file
@@ -624,9 +625,8 @@ waits until a new file is on the disk.
 | `file_update()` | opens a file that is there, to read it and to change a part of it |
 | `file_extend()` | opens a text file to add lines at its end, or creates it. A last line without a line break gets one first |
 | `file_lock()` | locks the file for this stream until it is closed, without waiting. `FILE_IN_USE` says that another stream or program has it, and `FILE_NO_LOCKS` that the drive has no locks |
-| `file_is_at()` | tells whether the path still leads to the stream's file. Ask after `file_lock()`, before writing |
 | `file_cut()` | shortens the file to a number of bytes, and goes to the new end |
-| `file_read_line()` | gives the next line with its length, or says that it was the last one |
+| `file_read_line()` | gives the next line with its length, or says that none is left. A line that is longer than you allow has an answer of its own |
 | `file_read_rest()` | gives everything from the stream's place to the end, with a limit |
 | `file_close()` | closes the file, and fails when a read or a write has failed before |
 
@@ -652,6 +652,7 @@ The two finishes and `file_draft_abandon()` end the draft in any case, and set y
 | Function | What it does |
 |---|---|
 | `file_exists()` | says whether something has the path, also a folder or a link that leads to nothing |
+| `file_compare_place()` | says whether a path still leads to the file of an open stream. Ask after `file_lock()`, before writing |
 | `file_delete()` | deletes a file, and never a folder |
 
 ### Folders

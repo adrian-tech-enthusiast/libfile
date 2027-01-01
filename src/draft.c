@@ -366,10 +366,6 @@ enum file_status file_draft_abandon(struct file_draft **draft, int *system_error
   }
   enum file_status status = file_internal_unfinished_delete((*draft)->descriptor, (*draft)->unfinished, system_error_out);
   release_draft(draft);
-  if (status == FILE_OK) {
-    // A file that somebody else has deleted has left its number.
-    file_internal_give_error(0, system_error_out);
-  }
   return status;
 }
 

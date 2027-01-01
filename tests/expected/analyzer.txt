@@ -1,6 +1,6 @@
 create 0, create again 1, overwrite 0, update 0, extend 0
 without a path or a place: at its path 0, each call refused 1
-no room: a failure, 0 byte, nothing
+no room: too long, 0 byte, nothing
 no memory: a failure, 0 byte, nothing
 the next byte: a line, 1 byte, R
 a byte that was not changed: a line, 1 byte, i

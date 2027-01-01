@@ -24,6 +24,7 @@
 #ifndef FILE_PLACE_H
 #define FILE_PLACE_H
 
+#include <stdio.h>
 #include "file_status_codes.h"
 
 /**
@@ -50,6 +51,34 @@
  *   stands in the place of a folder above.
  */
 enum file_find_status file_exists(const char *path, int *system_error_out);
+
+#ifndef FILEHELPER_FOR_ANALYZER // For gcc's analyzer, it stands in filehelper_analyzer.h.
+
+/**
+ * Find out whether a path still leads to the file behind an open stream.
+ *
+ * A stream stays with its file when another program deletes that file and creates a new one at the
+ * same path. A program that keeps a file open for a long time asks here before it writes something
+ * that must be found under the path.
+ *
+ * A link counts as the file that it leads to, as for the functions that open a file, and two names
+ * of one file both count.
+ *
+ * @param FILE *stream
+ *   The stream, such as one of file_update().
+ * @param const char *path
+ *   The path to ask about.
+ * @param int *system_error_out
+ *   Receives the number of the reason when nobody knows, and 0 otherwise. It may be NULL.
+ *
+ * @return enum file_place_status
+ *   FILE_SAME_PLACE when the path leads to the file of the stream, and FILE_OTHER_PLACE when it
+ *   leads to another one. FILE_PLACE_UNKNOWN when nothing stands at the path, when the system
+ *   can't answer, or when a pointer is NULL.
+ */
+enum file_place_status file_compare_place(FILE *stream, const char *path, int *system_error_out);
+
+#endif // FILEHELPER_FOR_ANALYZER
 
 /**
  * Delete a file. A folder is refused, also an empty one.
