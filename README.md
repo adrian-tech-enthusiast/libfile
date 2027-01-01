@@ -87,7 +87,7 @@ that uses libfile doesn't need them:
 
 | Library | Version | What it does here |
 |---|---|---|
-| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.1.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.1.0) or later | liballocator is built with it |
+| [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.2.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.2.0) or later | liballocator is built with it |
 | [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.0.1](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.0.1) or later | cuts the start of a long path where a character begins |
 
 Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest) and
@@ -97,13 +97,13 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libfile/releases). After the two libraries
-above, these commands install version 4.2.0:
+above, these commands install version 4.2.1:
 
 1. Download the library and its headers. `file_analyzer.h` is only for gcc's static analyzer,
    see [below](#gccs-static-analyzer):
 
    ```bash
-   VERSION=v4.2.0
+   VERSION=v4.2.1
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libfile/releases/download/$VERSION/libfile.so.4 -o /usr/local/lib/libfile.so.4
    sudo ln -sf libfile.so.4 /usr/local/lib/libfile.so
    for header in file file_analyzer file_contents file_draft file_folder file_options file_path file_place file_status_codes file_stream; do
