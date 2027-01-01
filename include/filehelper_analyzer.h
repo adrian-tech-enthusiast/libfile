@@ -540,7 +540,7 @@ static inline enum file_status file_draft_finish(struct file_draft **draft, enum
  *   Receives the number of the reason, or 0. It may be NULL.
  *
  * @return enum file_status
- *   FILE_OK for a stream.
+ *   FILE_OK for a stream, and FILE_NAME_NOT_SYNCED for one too.
  */
 static inline enum file_status file_draft_finish_open(struct file_draft **draft, enum file_sync sync, FILE **stream_out, int *system_error_out) {
   if (stream_out != NULL) {
@@ -554,6 +554,12 @@ static inline enum file_status file_draft_finish_open(struct file_draft **draft,
   *stream_out = (*draft)->stream;
   allocator_free(*draft);
   *draft = NULL;
+
+  // The stream is open after this failure too. A write that fails now stands for the folder, which
+  // nobody asks for here.
+  if (sync == FILE_SYNCED && fflush(*stream_out) != 0) {
+    return file_analyzer_give_answer(FILE_NAME_NOT_SYNCED, EIO, system_error_out);
+  }
   return file_analyzer_give_answer(FILE_OK, 0, system_error_out);
 }
 

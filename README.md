@@ -660,6 +660,10 @@ refused: nobody has chosen them.
 
 The two finishes and `file_draft_abandon()` end the draft in any case, and set your pointer to NULL.
 
+With `FILE_SYNCED`, one failure comes after the file has its name: `FILE_NAME_NOT_SYNCED` says that
+the folder can't be written to the disk. The new file is complete and in its place, and
+`file_draft_finish_open()` gives its stream. But a power cut can still bring back the earlier file.
+
 ### What has a path
 
 [`include/file_place.h`](include/file_place.h)

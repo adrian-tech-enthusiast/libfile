@@ -49,7 +49,7 @@ int file_internal_folder_open(char *path);
  *
  * @return enum file_status
  *   FILE_OK when they are, and when the file system can't wait for a folder. Otherwise
- *   FILE_WRITE_FAILED.
+ *   FILE_NAME_NOT_SYNCED.
  */
 enum file_status file_internal_folder_sync(int descriptor, int *system_error_out);
 

@@ -105,9 +105,9 @@ enum file_status file_read(const char *path, size_t max_length, char **bytes_out
  *   FILE_IN_USE while another draft has this path, FILE_WRONG_KIND for a folder, a pipe or a
  *   device, FILE_WRITE_FAILED for what the system refused, such as a full disk, FILE_NO_MEMORY, and
  *   FILE_BAD_ARGUMENT for a pointer that is NULL and for a value that is no enum file_sync. When
- *   only the name could not be given, the unfinished file stays, for file_delete_draft(). There is
- *   one failure after which the new text is in its place: with FILE_SYNCED, when the file has its
- *   name, and the folder can't be synced.
+ *   only the name could not be given, the unfinished file stays, for file_delete_draft(). After
+ *   FILE_NAME_NOT_SYNCED, which only FILE_SYNCED can give, the new text is in its place, and its
+ *   folder isn't on the disk.
  */
 enum file_status file_put_contents(const char *path, const char *text, enum file_sync sync, int *system_error_out);
 

@@ -306,8 +306,8 @@ static enum file_status close_stream(struct file_draft *draft, int *system_error
  *   Receives the number of the reason when it fails. It may be NULL.
  *
  * @return enum file_status
- *   FILE_OK on success. After a failure, the file is still the unfinished one. But when only the
- *   folder can't be synced, it has its name.
+ *   FILE_OK on success, and FILE_NAME_NOT_SYNCED when the file has its name, and the folder can't
+ *   be synced. After every other failure, the file is still the unfinished one.
  */
 static enum file_status give_name(const struct file_draft *draft, enum file_sync sync, int *system_error_out) {
   if (sync == FILE_NOT_SYNCED) {
@@ -400,7 +400,7 @@ enum file_status file_draft_finish(struct file_draft **draft, enum file_sync syn
   }
 
   // The second end: the file is complete, and can't get its name. It stays, so nothing is lost.
-  // And the third one: it has its name, which is on the disk too when that was asked for.
+  // And the third one: it has its name. FILE_NAME_NOT_SYNCED says that the name isn't on the disk.
   status = give_name(*draft, sync, system_error_out);
   release_draft(draft);
   return status;
@@ -485,10 +485,10 @@ enum file_status file_draft_finish_open(struct file_draft **draft, enum file_syn
     return status;
   }
   status = give_name(*draft, sync, system_error_out);
-  if (status != FILE_OK) {
-    release_draft(draft);
+  if (status == FILE_OK || status == FILE_NAME_NOT_SYNCED) {
+    *stream_out = take_stream(draft);
     return status;
   }
-  *stream_out = take_stream(draft);
-  return FILE_OK;
+  release_draft(draft);
+  return status;
 }

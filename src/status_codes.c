@@ -51,6 +51,8 @@ const char* file_status_text(enum file_status status) {
       return "The drive gives no locks.";
     case FILE_REPLACED:
       return "Another file took the path while this one was opened.";
+    case FILE_NAME_NOT_SYNCED:
+      return "The new file has its name, and its folder could not be written to the disk.";
     default:
       return "This number is no status of libfile.";
   }

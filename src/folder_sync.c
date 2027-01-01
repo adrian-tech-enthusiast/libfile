@@ -67,5 +67,5 @@ enum file_status file_internal_folder_sync(int descriptor, int *system_error_out
   if (fsync(descriptor) == 0 || errno == EINVAL) {
     return FILE_OK;
   }
-  return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
+  return file_internal_refuse(FILE_NAME_NOT_SYNCED, errno, system_error_out);
 }

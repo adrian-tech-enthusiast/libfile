@@ -198,6 +198,34 @@ static int check_no_locks(void) {
 }
 
 /**
+ * Give a file its name in a folder that can't be written to the disk. The name stands, so the
+ * program has to be able to go on.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_name_not_synced(void) {
+  struct file_draft *draft = start_with_line();
+  FILE *stream = NULL;
+  int system_error = NO_ANSWER;
+  fail_call(CALL_FSYNC, 2, EIO);
+  enum file_status status = file_draft_finish_open(&draft, FILE_SYNCED, &stream, &system_error);
+  bool is_right = draft == NULL && is_right_answer(status, FILE_NAME_NOT_SYNCED, system_error, EIO);
+  int failure_count = unit_test_report(FINISH_OPEN, is_right, "a folder that can't be synced has a status of its own");
+  bool is_named = file_holds(PARTS_FILE, FIRST_LINE) && unit_test_file_exists(PARTS_UNFINISHED) == 0;
+  failure_count += unit_test_report(FINISH_OPEN, is_named, "the file has its name then");
+  if (stream == NULL) {
+    return failure_count + unit_test_report(FINISH_OPEN, false, "the stream is open then");
+  }
+  int lock_error = find_lock_error();
+  failure_count += unit_test_report(FINISH_OPEN, lock_error == EWOULDBLOCK, "the stream has its lock then");
+  (void)fputs(SECOND_LINE, stream);
+  enum file_status close_status = file_close(stream, NULL);
+  is_right = close_status == FILE_OK && file_holds(PARTS_FILE, FIRST_LINE SECOND_LINE);
+  return failure_count + unit_test_report(FINISH_OPEN, is_right, "the program can write the next line then");
+}
+
+/**
  * Finish a draft that has to fail.
  *
  * @param struct file_draft **draft
@@ -325,6 +353,7 @@ int run_draft_finish_open_unit_tests(void) {
   failure_count += check_going_back();
   failure_count += check_started_program();
   failure_count += check_no_locks();
+  failure_count += check_name_not_synced();
   failure_count += check_failing_calls();
   failure_count += check_refusals();
   int remove_status = remove(PARTS_FILE);

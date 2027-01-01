@@ -120,6 +120,13 @@ enum file_status {
    * nothing.
    */
   FILE_REPLACED = 13,
+
+  /**
+   * A new file is complete and has its name, and only its folder could not be written to the
+   * disk. An earlier file is gone, and a power cut can still bring it back. The number is the
+   * system's.
+   */
+  FILE_NAME_NOT_SYNCED = 14,
 };
 
 /**

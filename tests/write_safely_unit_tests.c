@@ -198,8 +198,13 @@ static int check_failing_disk(void) {
   fail_call(CALL_FSYNC, 1, EIO);
   is_right = has_failed_with(&plan, FILE_SYNCED, FILE_WRITE_FAILED, EIO);
   failure_count += unit_test_report(WRITE_SAFELY, is_right, "when the file can't be synced");
+  fail_call(CALL_FSYNC, 2, EIO);
+  int system_error = NO_ANSWER;
+  enum file_status status = file_write_safely(SAFE_FILE, write_as_planned, FILE_SYNCED, &plan, &system_error);
+  is_right = is_right_answer(status, FILE_NAME_NOT_SYNCED, system_error, EIO) && is_finished_with(NEW_TEXT);
+  failure_count += unit_test_report(WRITE_SAFELY, is_right, "when the folder can't be synced, the file has its name");
   fail_call(CALL_FSYNC, 1, EIO);
-  enum file_status status = file_write_safely(SAFE_FILE, write_as_planned, FILE_NOT_SYNCED, &plan, NULL);
+  status = file_write_safely(SAFE_FILE, write_as_planned, FILE_NOT_SYNCED, &plan, NULL);
   bool is_left = is_failure_left(CALL_FSYNC);
   fail_call(CALL_FSYNC, 0, 0);
   failure_count += unit_test_report(WRITE_SAFELY, status == FILE_OK && is_left, "with FILE_NOT_SYNCED, nobody waits for the disk");
