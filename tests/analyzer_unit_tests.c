@@ -139,11 +139,17 @@ static int check_refused_streams(void) {
   int failure_count = unit_test_report(HEADER, is_right, "without a place for the stream, no file is opened");
   char *line = NULL;
   size_t length = 0;
-  enum file_line_status line_status = file_read_line(NULL, 1, &line, &length, &system_error);
+  enum file_line_status line_status = file_read_line(NULL, 2, &line, &length, &system_error);
   is_right = line_status == FILE_LINE_FAILED && system_error == EINVAL;
   failure_count += unit_test_report(HEADER, is_right, "a line without a stream says so with the number");
 
   FILE *stream = open_with(file_overwrite, ANALYZER_FILE);
+  line_status = file_read_line(stream, 0, &line, &length, &system_error);
+  is_right = line_status == FILE_LINE_FAILED && system_error == EINVAL;
+  failure_count += unit_test_report(HEADER, is_right, "a limit of 0 is refused for a line");
+  status = file_read_rest(stream, 0, &line, &length, &system_error);
+  is_right = is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
+  failure_count += unit_test_report(HEADER, is_right, "a limit of 0 is refused for the rest");
   fail_call(CALL_FSEEK, 1, EIO);
   status = file_cut(stream, 0, &system_error);
   is_right = is_right_answer(status, FILE_WRITE_FAILED, system_error, EIO);

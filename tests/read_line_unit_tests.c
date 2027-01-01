@@ -212,8 +212,8 @@ static bool gives_lines(const char *bytes, size_t length) {
     is_right = is_next_line(stream, &bytes[position], line_length);
     position += line_length;
   }
-  bool is_at_end = gives_no_line(stream, SIZE_MAX, FILE_END, 0);
-  is_at_end = gives_no_line(stream, 0, FILE_END, 0) && is_at_end;
+  bool is_at_end = gives_no_line(stream, FILE_NO_LIMIT, FILE_END, 0);
+  is_at_end = gives_no_line(stream, 1, FILE_END, 0) && is_at_end;
   enum file_status close_status = file_close(stream, NULL);
   return is_right && is_at_end && close_status == FILE_OK;
 }
@@ -332,8 +332,13 @@ static int check_limit(void) {
   text[LONGEST_LINE] = '\0';
   is_refused = is_line_too_long(text, LONGEST_LINE - 1);
   failure_count += unit_test_report(READ_LINE, is_refused, "a last line that is one byte too long");
-  is_refused = is_line_too_long("x", 0);
-  return failure_count + unit_test_report(READ_LINE, is_refused, "no byte is allowed");
+  is_refused = is_line_too_long("xy", 1);
+  failure_count += unit_test_report(READ_LINE, is_refused, "only one byte is allowed");
+  FILE *stream = unit_test_open_text("one\n", 4);
+  is_refused = gives_no_line(stream, 0, FILE_LINE_FAILED, EINVAL);
+  bool is_right = is_refused && is_next_line(stream, "one\n", 4);
+  (void)file_close(stream, NULL);
+  return failure_count + unit_test_report(READ_LINE, is_right, "a limit of 0 is refused, and nothing is read");
 }
 
 /**
@@ -343,7 +348,7 @@ static int check_limit(void) {
  *   The number of failures.
  */
 static int check_missing_pointers(void) {
-  bool is_refused = gives_no_line(NULL, SIZE_MAX, FILE_LINE_FAILED, EINVAL);
+  bool is_refused = gives_no_line(NULL, FILE_NO_LIMIT, FILE_LINE_FAILED, EINVAL);
   int failure_count = unit_test_report(READ_LINE, is_refused, "without a stream");
   FILE *stream = unit_test_open_text("line\n", 5);
   if (stream == NULL) {
@@ -351,13 +356,13 @@ static int check_missing_pointers(void) {
   }
   size_t length = UNTOUCHED_LENGTH;
   int system_error = NO_ANSWER;
-  enum file_line_status status = file_read_line(stream, SIZE_MAX, NULL, &length, &system_error);
+  enum file_line_status status = file_read_line(stream, FILE_NO_LIMIT, NULL, &length, &system_error);
   is_refused = status == FILE_LINE_FAILED && system_error == EINVAL && length == 0;
   failure_count += unit_test_report(READ_LINE, is_refused, "without a place for the line");
   char earlier_line[] = "";
   char *line = earlier_line;
   system_error = NO_ANSWER;
-  status = file_read_line(stream, SIZE_MAX, &line, NULL, &system_error);
+  status = file_read_line(stream, FILE_NO_LIMIT, &line, NULL, &system_error);
   is_refused = status == FILE_LINE_FAILED && system_error == EINVAL && line == NULL;
   failure_count += unit_test_report(READ_LINE, is_refused, "without a place for the length");
   bool is_right = is_next_line(stream, "line\n", 5);
@@ -376,7 +381,7 @@ static int check_folder(void) {
   if (stream == NULL) {
     return unit_test_report("file_open()", 0, "a folder can be opened");
   }
-  bool is_refused = gives_no_line(stream, SIZE_MAX, FILE_LINE_FAILED, EISDIR);
+  bool is_refused = gives_no_line(stream, FILE_NO_LIMIT, FILE_LINE_FAILED, EISDIR);
   (void)file_close(stream, NULL);
   return unit_test_report(READ_LINE, is_refused, "a folder can't be read");
 }
@@ -395,14 +400,14 @@ static int check_failure_in_a_line(void) {
   }
   bool is_right = is_next_line(stream, "one\n", 4);
   int failure_count = unit_test_report(READ_LINE, is_right, "the line before a failure");
-  is_right = gives_no_line(stream, SIZE_MAX, FILE_LINE_FAILED, EAGAIN);
+  is_right = gives_no_line(stream, FILE_NO_LIMIT, FILE_LINE_FAILED, EAGAIN);
   failure_count += unit_test_report(READ_LINE, is_right, "a read that fails in a line gives no half line");
   ssize_t written_length = write(writing_end, "three\n", 6);
   (void)close(writing_end);
-  is_right = gives_no_line(stream, SIZE_MAX, FILE_LINE_FAILED, EIO);
+  is_right = gives_no_line(stream, FILE_NO_LIMIT, FILE_LINE_FAILED, EIO);
   failure_count += unit_test_report(READ_LINE, written_length == 6 && is_right, "the second half of a line isn't given as a line");
   clearerr(stream);
-  is_right = is_next_line(stream, "three\n", 6) && gives_no_line(stream, SIZE_MAX, FILE_END, 0);
+  is_right = is_next_line(stream, "three\n", 6) && gives_no_line(stream, FILE_NO_LIMIT, FILE_END, 0);
   failure_count += unit_test_report(READ_LINE, is_right, "after clearerr(), it goes on up to the end");
   enum file_status status = file_close(stream, NULL);
   return failure_count + unit_test_report("file_close()", status == FILE_OK, "after clearerr(), the failure is forgotten");
@@ -439,7 +444,7 @@ static bool is_ended_by_signal(FILE *stream) {
     return false;
   }
   int timer_status = timer_settime(timer, 0, &times, NULL);
-  bool is_ended = timer_status == 0 && gives_no_line(stream, SIZE_MAX, FILE_LINE_FAILED, EINTR);
+  bool is_ended = timer_status == 0 && gives_no_line(stream, FILE_NO_LIMIT, FILE_LINE_FAILED, EINTR);
   timer_status += timer_delete(timer);
   timer_status += sigaction(SIGALRM, &earlier_action, NULL);
   return timer_status == 0 && is_ended;
@@ -463,7 +468,7 @@ static int check_signal(void) {
   is_right = is_ended_by_signal(stream);
   failure_count += unit_test_report(READ_LINE, is_right, "a signal ends the read, and gives no half line");
   (void)close(ends[1]);
-  is_right = gives_no_line(stream, SIZE_MAX, FILE_LINE_FAILED, EIO);
+  is_right = gives_no_line(stream, FILE_NO_LIMIT, FILE_LINE_FAILED, EIO);
   (void)file_close(stream, NULL);
   return failure_count + unit_test_report(READ_LINE, is_right, "after the signal, the stream gives no line any more");
 }
@@ -523,10 +528,10 @@ static int check_missing_number(void) {
   }
   char *line = NULL;
   size_t length = 0;
-  enum file_line_status status = file_read_line(stream, SIZE_MAX, &line, &length, NULL);
+  enum file_line_status status = file_read_line(stream, FILE_NO_LIMIT, &line, &length, NULL);
   allocator_free(line);
   int failure_count = unit_test_report(READ_LINE, status == FILE_LINE && length == 4, "a line comes without a place for the number");
-  status = file_read_line(NULL, SIZE_MAX, &line, &length, NULL);
+  status = file_read_line(NULL, FILE_NO_LIMIT, &line, &length, NULL);
   (void)file_close(stream, NULL);
   return failure_count + unit_test_report(READ_LINE, status == FILE_LINE_FAILED, "a refusal comes without a place for the number");
 }

@@ -349,7 +349,7 @@ static inline enum file_line_status file_analyzer_end_lines(FILE *stream, int ch
 static inline enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out, int *system_error_out) {
   // 0 is the number for a line and for the end.
   (void)file_analyzer_give_answer(FILE_OK, 0, system_error_out);
-  if (!file_analyzer_clear_bytes(line_out, length_out)) {
+  if (!file_analyzer_clear_bytes(line_out, length_out) || max_length == 0) {
     return file_analyzer_refuse_line(EINVAL, system_error_out);
   }
 
@@ -360,7 +360,9 @@ static inline enum file_line_status file_read_line(FILE *stream, size_t max_leng
     return file_analyzer_refuse_line((stream == NULL) ? EINVAL : ENOMEM, system_error_out);
   }
   int character = fgetc(stream);
-  if (character == EOF || max_length == 0) {
+
+  // The one byte stands for a line with its line break, so a limit of 1 is too small for it.
+  if (character == EOF || max_length == 1) {
     allocator_free(line);
     return file_analyzer_end_lines(stream, character, system_error_out);
   }
@@ -391,7 +393,7 @@ static inline enum file_line_status file_read_line(FILE *stream, size_t max_leng
  *   FILE_OK for the contents.
  */
 static inline enum file_status file_read_rest(FILE *stream, size_t max_length, char **bytes_out, size_t *length_out, int *system_error_out) {
-  if (!file_analyzer_clear_bytes(bytes_out, length_out)) {
+  if (!file_analyzer_clear_bytes(bytes_out, length_out) || max_length == 0) {
     return file_analyzer_give_answer(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
 
@@ -404,9 +406,12 @@ static inline enum file_status file_read_rest(FILE *stream, size_t max_length, c
     return file_analyzer_give_answer(FILE_NO_MEMORY, ENOMEM, system_error_out);
   }
   size_t length = fread(contents, sizeof(char), 1, stream);
-  if (ferror(stream) != 0 || length > max_length) {
+
+  // The one byte stands for more than one, so a limit of 1 is too small for it.
+  if (ferror(stream) != 0 || length == max_length) {
     allocator_free(contents);
-    return file_analyzer_give_answer(FILE_READ_FAILED, EIO, system_error_out);
+    enum file_status status = (length == 0) ? FILE_READ_FAILED : FILE_TOO_LARGE;
+    return file_analyzer_give_answer(status, (length == 0) ? EIO : EFBIG, system_error_out);
   }
   contents[length] = '\0';
   *bytes_out = contents;

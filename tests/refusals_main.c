@@ -110,7 +110,7 @@ static bool is_refused(enum file_status status, char *text) {
 static bool read_missing_file(int *system_error_out) {
   char *contents = NULL;
   size_t length = 0;
-  enum file_status status = file_read(MISSING_FILE, &contents, &length, system_error_out);
+  enum file_status status = file_read(MISSING_FILE, FILE_NO_LIMIT, &contents, &length, system_error_out);
   return is_refused(status, contents);
 }
 
@@ -126,7 +126,7 @@ static bool read_missing_file(int *system_error_out) {
 static bool read_folder(int *system_error_out) {
   char *contents = NULL;
   size_t length = 0;
-  enum file_status status = file_read(".", &contents, &length, system_error_out);
+  enum file_status status = file_read(".", FILE_NO_LIMIT, &contents, &length, system_error_out);
   return is_refused(status, contents);
 }
 
@@ -142,7 +142,7 @@ static bool read_folder(int *system_error_out) {
 static bool read_without_path(int *system_error_out) {
   char *contents = NULL;
   size_t length = 0;
-  enum file_status status = file_read(NULL, &contents, &length, system_error_out);
+  enum file_status status = file_read(NULL, FILE_NO_LIMIT, &contents, &length, system_error_out);
   return is_refused(status, contents);
 }
 
@@ -157,7 +157,7 @@ static bool read_without_path(int *system_error_out) {
  */
 static bool read_without_length(int *system_error_out) {
   char *contents = NULL;
-  enum file_status status = file_read(PRESENT_FILE, &contents, NULL, system_error_out);
+  enum file_status status = file_read(PRESENT_FILE, FILE_NO_LIMIT, &contents, NULL, system_error_out);
   return is_refused(status, contents);
 }
 
@@ -172,7 +172,7 @@ static bool read_without_length(int *system_error_out) {
  */
 static bool get_without_path(int *system_error_out) {
   char *text = NULL;
-  enum file_status status = file_get_contents(NULL, &text, system_error_out);
+  enum file_status status = file_get_contents(NULL, FILE_NO_LIMIT, &text, system_error_out);
   return is_refused(status, text);
 }
 
@@ -185,9 +185,24 @@ static bool get_without_path(int *system_error_out) {
  * @return bool
  *   True when it was refused.
  */
-static bool read_too_long_text(int *system_error_out) {
+static bool get_too_long_text(int *system_error_out) {
   char *text = NULL;
-  enum file_status status = file_read_text(PRESENT_FILE, 1, &text, system_error_out);
+  enum file_status status = file_get_contents(PRESENT_FILE, 1, &text, system_error_out);
+  return is_refused(status, text);
+}
+
+/**
+ * Read a text with a limit of 0.
+ *
+ * @param int *system_error_out
+ *   Receives the number of the reason.
+ *
+ * @return bool
+ *   True when it was refused.
+ */
+static bool get_with_no_room(int *system_error_out) {
+  char *text = NULL;
+  enum file_status status = file_get_contents(PRESENT_FILE, 0, &text, system_error_out);
   return is_refused(status, text);
 }
 
@@ -201,7 +216,7 @@ static bool read_too_long_text(int *system_error_out) {
  *   True when it was refused.
  */
 static bool put_without_path(int *system_error_out) {
-  return file_put_contents(NULL, "text", system_error_out) != FILE_OK;
+  return file_put_contents(NULL, "text", FILE_NOT_SYNCED, system_error_out) != FILE_OK;
 }
 
 /**
@@ -214,20 +229,7 @@ static bool put_without_path(int *system_error_out) {
  *   True when it was refused.
  */
 static bool put_without_text(int *system_error_out) {
-  return file_put_contents(MISSING_FILE, NULL, system_error_out) != FILE_OK;
-}
-
-/**
- * Replace a file without a text.
- *
- * @param int *system_error_out
- *   Receives the number of the reason.
- *
- * @return bool
- *   True when it was refused.
- */
-static bool replace_without_text(int *system_error_out) {
-  return file_replace_contents("build/refusals_replace.txt", NULL, FILE_SYNCED, system_error_out) != FILE_OK;
+  return file_put_contents(MISSING_FILE, NULL, FILE_NOT_SYNCED, system_error_out) != FILE_OK;
 }
 
 /**
@@ -240,11 +242,11 @@ static bool replace_without_text(int *system_error_out) {
  *   True when it was refused.
  */
 static bool put_into_missing_folder(int *system_error_out) {
-  return file_put_contents("./tests/missing-folder/file.txt", "text", system_error_out) != FILE_OK;
+  return file_put_contents("./tests/missing-folder/file.txt", "text", FILE_NOT_SYNCED, system_error_out) != FILE_OK;
 }
 
 /**
- * Write a short text to a full device. Only closing the file shows it.
+ * Write a text to a device, which can't get a new file in its place.
  *
  * @param int *system_error_out
  *   Receives the number of the reason.
@@ -252,23 +254,8 @@ static bool put_into_missing_folder(int *system_error_out) {
  * @return bool
  *   True when it was refused.
  */
-static bool put_short_text_on_full_device(int *system_error_out) {
-  return file_put_contents(FULL_DEVICE, "text", system_error_out) != FILE_OK;
-}
-
-/**
- * Write a long text to a full device. Writing it shows it already.
- *
- * @param int *system_error_out
- *   Receives the number of the reason.
- *
- * @return bool
- *   True when it was refused.
- */
-static bool put_long_text_on_full_device(int *system_error_out) {
-  static char text[LARGE_LENGTH + 1];
-  memset(text, 'x', LARGE_LENGTH);
-  return file_put_contents(FULL_DEVICE, text, system_error_out) != FILE_OK;
+static bool put_on_device(int *system_error_out) {
+  return file_put_contents(FULL_DEVICE, "text", FILE_NOT_SYNCED, system_error_out) != FILE_OK;
 }
 
 /**
@@ -796,7 +783,7 @@ static bool close_full_device(int *system_error_out) {
 static bool read_present_file(int *system_error_out) {
   char *contents = NULL;
   size_t length = 0;
-  enum file_status status = file_read(PRESENT_FILE, &contents, &length, system_error_out);
+  enum file_status status = file_read(PRESENT_FILE, FILE_NO_LIMIT, &contents, &length, system_error_out);
   return is_refused(status, contents);
 }
 
@@ -812,7 +799,7 @@ static bool read_present_file(int *system_error_out) {
 static bool read_long_file(int *system_error_out) {
   char *contents = NULL;
   size_t length = 0;
-  enum file_status status = file_read(LONG_FILE, &contents, &length, system_error_out);
+  enum file_status status = file_read(LONG_FILE, FILE_NO_LIMIT, &contents, &length, system_error_out);
   return is_refused(status, contents);
 }
 
@@ -992,11 +979,11 @@ static const struct refused_call calls[] = {
   {"file_read() without a path", read_without_path, EINVAL, 0},
   {"file_read() without a place for the length", read_without_length, EINVAL, 0},
   {"file_get_contents() without a path", get_without_path, EINVAL, 0},
-  {"file_read_text() of a text that is too long", read_too_long_text, EFBIG, 0},
+  {"file_get_contents() of a text that is too long", get_too_long_text, EFBIG, 0},
   {"file_put_contents() without a path", put_without_path, EINVAL, 0},
   {"file_put_contents() without a text", put_without_text, EINVAL, 0},
   {"file_put_contents() into a missing folder", put_into_missing_folder, ENOENT, 0},
-  {"file_replace_contents() without a text", replace_without_text, EINVAL, 0},
+  {"file_get_contents() with a limit of 0", get_with_no_room, EINVAL, 0},
   {"file_join_path() without a folder", join_without_folder, 0, 0},
   {"file_join_path() without a name", join_without_name, 0, 0},
   {"file_resolve_path() without the first file", resolve_without_base_file, 0, 0},
@@ -1011,8 +998,7 @@ static const struct refused_call calls[] = {
   {"file_find_name() without a place for the name", find_without_place, EINVAL, 0},
   {"file_exists() below a file", ask_below_file, ENOTDIR, 0},
   {"file_exists() without a path", ask_without_path, EINVAL, 0},
-  {"file_put_contents() of a short text on a full device", put_short_text_on_full_device, ENOSPC, 0},
-  {"file_put_contents() of a long text on a full device", put_long_text_on_full_device, ENOSPC, 0},
+  {"file_put_contents() of a device", put_on_device, EINVAL, 0},
   {"file_open() of a missing file", open_missing_file, ENOENT, 0},
   {"file_open() without a path", open_without_path, EINVAL, 0},
   {"file_create() of a file that is there", create_present_file, EEXIST, 0},
@@ -1063,8 +1049,8 @@ static int prepare(struct allocator_counter *counter) {
   }
   static char text[LARGE_LENGTH + 1];
   memset(text, 'x', LARGE_LENGTH);
-  int status = (file_put_contents(LONG_FILE, text, NULL) != FILE_OK);
-  status += (file_put_contents(PRESENT_FILE, "a text", NULL) != FILE_OK);
+  int status = (file_put_contents(LONG_FILE, text, FILE_NOT_SYNCED, NULL) != FILE_OK);
+  status += (file_put_contents(PRESENT_FILE, "a text", FILE_NOT_SYNCED, NULL) != FILE_OK);
   return (status == 0) ? 0 : 1;
 }
 

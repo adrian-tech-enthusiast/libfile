@@ -204,7 +204,7 @@ static int check_failed_read(void) {
   size_t length = 0;
   char *contents = NULL;
   int system_error = 0;
-  enum file_status status = file_read(path, &contents, &length, &system_error);
+  enum file_status status = file_read(path, FILE_NO_LIMIT, &contents, &length, &system_error);
   char text[TEXT_SIZE] = UNTOUCHED;
   file_error_text(status, system_error, path, text, sizeof(text));
 

@@ -18,7 +18,7 @@
  * @brief Write a file that gets its name only when it is complete, so that an earlier file stays
  *   as it was when something fails.
  *
- * For a text that is there as a whole, file_replace_contents() does the whole round in one call.
+ * For a text that is there as a whole, file_put_contents() does the whole round in one call.
  */
 
 #ifndef FILE_DRAFT_H

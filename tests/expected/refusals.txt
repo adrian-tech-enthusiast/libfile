@@ -3,11 +3,11 @@ file_read() of a folder: refused 1, with the right reason 1
 file_read() without a path: refused 1, with the right reason 1
 file_read() without a place for the length: refused 1, with the right reason 1
 file_get_contents() without a path: refused 1, with the right reason 1
-file_read_text() of a text that is too long: refused 1, with the right reason 1
+file_get_contents() of a text that is too long: refused 1, with the right reason 1
 file_put_contents() without a path: refused 1, with the right reason 1
 file_put_contents() without a text: refused 1, with the right reason 1
 file_put_contents() into a missing folder: refused 1, with the right reason 1
-file_replace_contents() without a text: refused 1, with the right reason 1
+file_get_contents() with a limit of 0: refused 1, with the right reason 1
 file_join_path() without a folder: refused 1, with the right reason 1
 file_join_path() without a name: refused 1, with the right reason 1
 file_resolve_path() without the first file: refused 1, with the right reason 1
@@ -22,8 +22,7 @@ file_find_name() in a missing folder: refused 1, with the right reason 1
 file_find_name() without a place for the name: refused 1, with the right reason 1
 file_exists() below a file: refused 1, with the right reason 1
 file_exists() without a path: refused 1, with the right reason 1
-file_put_contents() of a short text on a full device: refused 1, with the right reason 1
-file_put_contents() of a long text on a full device: refused 1, with the right reason 1
+file_put_contents() of a device: refused 1, with the right reason 1
 file_open() of a missing file: refused 1, with the right reason 1
 file_open() without a path: refused 1, with the right reason 1
 file_create() of a file that is there: refused 1, with the right reason 1

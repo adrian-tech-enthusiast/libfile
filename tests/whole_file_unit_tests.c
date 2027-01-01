@@ -121,7 +121,7 @@ static bool is_read(size_t length) {
   size_t read_length = UNTOUCHED_LENGTH;
   int system_error = NO_ANSWER;
   char *contents = NULL;
-  enum file_status status = file_read(WHOLE_FILE, &contents, &read_length, &system_error);
+  enum file_status status = file_read(WHOLE_FILE, FILE_NO_LIMIT, &contents, &read_length, &system_error);
   bool is_right = is_right_answer(status, FILE_OK, system_error, 0);
   bool is_same = is_right && read_length == length && memcmp(contents, bytes, length + 1) == 0;
   allocator_free(contents);
@@ -144,11 +144,11 @@ static bool is_put_and_got(size_t length) {
     return false;
   }
   int system_error = NO_ANSWER;
-  enum file_status status = file_put_contents(WHOLE_FILE, text, &system_error);
+  enum file_status status = file_put_contents(WHOLE_FILE, text, FILE_NOT_SYNCED, &system_error);
   bool is_put = status == FILE_OK && system_error == 0 && unit_test_file_holds(WHOLE_FILE, text, length) == 1;
   system_error = NO_ANSWER;
   char *contents = NULL;
-  status = file_get_contents(WHOLE_FILE, &contents, &system_error);
+  status = file_get_contents(WHOLE_FILE, FILE_NO_LIMIT, &contents, &system_error);
   bool is_got = status == FILE_OK && system_error == 0 && strcmp(contents, text) == 0;
   allocator_free(contents);
   allocator_free(text);
@@ -185,7 +185,7 @@ static int check_known_file(void) {
   int prepare_status = file_prepare(WHOLE_FILE, "test file content");
   int failure_count = unit_test_report("the known file", prepare_status == 0, "it is there");
   char *text = NULL;
-  (void)file_get_contents(WHOLE_FILE, &text, NULL); // The comparison shows whether it went well.
+  (void)file_get_contents(WHOLE_FILE, FILE_NO_LIMIT, &text, NULL); // The comparison shows whether it went well.
   failure_count += unit_test_text("file_get_contents(): the text of a known file", text, "test file content");
   allocator_free(text);
   return failure_count;
@@ -203,7 +203,7 @@ static int check_zero_byte(void) {
   int prepare_status = unit_test_write_file(WHOLE_FILE, bytes, sizeof(bytes));
   int system_error = NO_ANSWER;
   char *text = NULL;
-  enum file_status status = file_get_contents(WHOLE_FILE, &text, &system_error);
+  enum file_status status = file_get_contents(WHOLE_FILE, FILE_NO_LIMIT, &text, &system_error);
   bool is_refused = text == NULL && is_right_answer(status, FILE_WRONG_FORM, system_error, EILSEQ);
   allocator_free(text);
   return unit_test_report(GET, prepare_status == 0 && is_refused, "it refuses a file with a zero byte");
@@ -214,15 +214,6 @@ static int check_zero_byte(void) {
  */
 static const struct refused_path unreadable_paths[] = {
   {"a file that isn't there", MISSING_FILE, FILE_MISSING, ENOENT},
-  {"a folder", WHOLE_FOLDER, FILE_WRONG_KIND, EISDIR},
-  {"without a path", NULL, FILE_BAD_ARGUMENT, EINVAL},
-};
-
-/**
- * The paths that can't be written.
- */
-static const struct refused_path unwritable_paths[] = {
-  {"in a folder that isn't there", WHOLE_FOLDER "/missing/file.txt", FILE_MISSING, ENOENT},
   {"a folder", WHOLE_FOLDER, FILE_WRONG_KIND, EISDIR},
   {"without a path", NULL, FILE_BAD_ARGUMENT, EINVAL},
 };
@@ -240,34 +231,10 @@ static int check_unreadable_paths(void) {
     size_t length = UNTOUCHED_LENGTH;
     int system_error = NO_ANSWER;
     char *contents = NULL;
-    enum file_status status = file_read(test->path, &contents, &length, &system_error);
+    enum file_status status = file_read(test->path, FILE_NO_LIMIT, &contents, &length, &system_error);
     bool is_refused = contents == NULL && is_right_answer(status, test->status, system_error, test->system_error);
     allocator_free(contents);
     failure_count += unit_test_report(READ, is_refused && length == 0, test->name);
-    system_error = NO_ANSWER;
-    contents = NULL;
-    status = file_get_contents(test->path, &contents, &system_error);
-    is_refused = contents == NULL && is_right_answer(status, test->status, system_error, test->system_error);
-    allocator_free(contents);
-    failure_count += unit_test_report(GET, is_refused, test->name);
-  }
-  return failure_count;
-}
-
-/**
- * Write what can't be written.
- *
- * @return int
- *   The number of failures.
- */
-static int check_unwritable_paths(void) {
-  int failure_count = 0;
-  for (size_t i = 0; i < sizeof(unwritable_paths) / sizeof(unwritable_paths[0]); i++) {
-    const struct refused_path *test = &unwritable_paths[i];
-    int system_error = NO_ANSWER;
-    enum file_status status = file_put_contents(test->path, "text", &system_error);
-    bool is_refused = is_right_answer(status, test->status, system_error, test->system_error);
-    failure_count += unit_test_report(PUT, is_refused, test->name);
   }
   return failure_count;
 }
@@ -282,73 +249,75 @@ static int check_missing_arguments(void) {
   int prepare_status = file_prepare(WHOLE_FILE, "it must stay");
   int system_error = NO_ANSWER;
   char *contents = NULL;
-  enum file_status status = file_read(WHOLE_FILE, &contents, NULL, &system_error);
+  enum file_status status = file_read(WHOLE_FILE, FILE_NO_LIMIT, &contents, NULL, &system_error);
   bool is_refused = contents == NULL && is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
   allocator_free(contents);
   int failure_count = unit_test_report(READ, prepare_status == 0 && is_refused, "without a place for the length");
   system_error = NO_ANSWER;
   contents = NULL;
-  status = file_read(MISSING_FILE, &contents, NULL, &system_error);
+  status = file_read(MISSING_FILE, FILE_NO_LIMIT, &contents, NULL, &system_error);
   is_refused = contents == NULL && is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
   allocator_free(contents);
   failure_count += unit_test_report(READ, is_refused, "without a place for the length, no file is looked for");
   system_error = NO_ANSWER;
-  status = file_put_contents(WHOLE_FILE, NULL, &system_error);
+  status = file_put_contents(WHOLE_FILE, NULL, FILE_NOT_SYNCED, &system_error);
   is_refused = is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
   bool is_unchanged = file_holds(WHOLE_FILE, "it must stay");
   failure_count += unit_test_report(PUT, is_refused && is_unchanged, "without a text, a file stays as it is");
   system_error = NO_ANSWER;
-  status = file_put_contents(MISSING_FILE, NULL, &system_error);
+  status = file_put_contents(MISSING_FILE, NULL, FILE_NOT_SYNCED, &system_error);
   is_refused = is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
   bool is_created = (unit_test_file_exists(MISSING_FILE) == 1);
   return failure_count + unit_test_report(PUT, is_refused && !is_created, "without a text, no file is created");
 }
 
 /**
- * Write to a disk that is full.
+ * Read bytes with a limit: one that is just enough, one that is too small, and 0.
  *
  * @return int
  *   The number of failures.
  */
-static int check_full_disk(void) {
-  if (unit_test_file_exists(FULL_DEVICE) != 1) {
-    return unit_test_report(PUT, 1, "a check is skipped, because there is no " FULL_DEVICE);
-  }
+static int check_limit(void) {
+  int prepare_status = file_prepare(WHOLE_FILE, "text");
+  size_t length = UNTOUCHED_LENGTH;
+  char *contents = NULL;
+  enum file_status status = file_read(WHOLE_FILE, 4, &contents, &length, NULL);
+  bool is_right = prepare_status == 0 && status == FILE_OK && length == 4;
+  allocator_free(contents);
+  int failure_count = unit_test_report(READ, is_right, "4 bytes, with a limit of 4");
   int system_error = NO_ANSWER;
-  enum file_status status = file_put_contents(FULL_DEVICE, "text", &system_error);
-  bool is_refused = is_right_answer(status, FILE_WRITE_FAILED, system_error, ENOSPC);
-  int failure_count = unit_test_report(PUT, is_refused, "a full disk, which shows when the file is closed");
-  static char large_text[LARGE_LENGTH + 1];
-  memset(large_text, 'x', LARGE_LENGTH);
+  status = file_read(WHOLE_FILE, 3, &contents, &length, &system_error);
+  bool is_refused = contents == NULL && length == 0 && is_right_answer(status, FILE_TOO_LARGE, system_error, EFBIG);
+  allocator_free(contents);
+  failure_count += unit_test_report(READ, is_refused, "4 bytes are refused, with a limit of 3");
   system_error = NO_ANSWER;
-  status = file_put_contents(FULL_DEVICE, large_text, &system_error);
-  is_refused = is_right_answer(status, FILE_WRITE_FAILED, system_error, ENOSPC);
-  return failure_count + unit_test_report(PUT, is_refused, "a full disk, which shows while the text is written");
+  length = UNTOUCHED_LENGTH;
+  status = file_read(MISSING_FILE, 0, &contents, &length, &system_error);
+  is_refused = contents == NULL && length == 0 && is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
+  allocator_free(contents);
+  return failure_count + unit_test_report(READ, is_refused, "with a limit of 0, no file is looked for");
 }
 
 /**
- * Let the closing fail: it counts for a file that was written, and not for one that was read.
+ * Let the closing fail: it says nothing about what was read.
  *
  * @return int
  *   The number of failures.
  */
 static int check_failing_close(void) {
-  fail_call(CALL_FCLOSE, 1, EIO);
-  int system_error = NO_ANSWER;
-  enum file_status status = file_put_contents(WHOLE_FILE, "text", &system_error);
-  bool is_refused = is_right_answer(status, FILE_WRITE_FAILED, system_error, EIO);
-  int failure_count = unit_test_report(PUT, is_refused, "when the file can't be closed");
+  int prepare_status = file_prepare(WHOLE_FILE, "text");
   fail_call(CALL_FCLOSE, 1, EIO);
   size_t length = 0;
   char *contents = NULL;
-  status = file_read(WHOLE_FILE, &contents, &length, NULL);
-  failure_count += unit_test_report(READ, status == FILE_OK && length == 4, "the closing says nothing about what was read");
+  enum file_status status = file_read(WHOLE_FILE, FILE_NO_LIMIT, &contents, &length, NULL);
+  bool is_right = prepare_status == 0 && status == FILE_OK && length == 4;
+  int failure_count = unit_test_report(READ, is_right, "the closing says nothing about what was read");
   allocator_free(contents);
   fail_call(CALL_FCLOSE, 1, EIO);
-  system_error = NO_ANSWER;
+  int system_error = NO_ANSWER;
   contents = NULL;
-  status = file_read(WHOLE_FOLDER, &contents, &length, &system_error);
-  is_refused = contents == NULL && is_right_answer(status, FILE_WRONG_KIND, system_error, EISDIR);
+  status = file_read(WHOLE_FOLDER, FILE_NO_LIMIT, &contents, &length, &system_error);
+  bool is_refused = contents == NULL && is_right_answer(status, FILE_WRONG_KIND, system_error, EISDIR);
   allocator_free(contents);
   return failure_count + unit_test_report(READ, is_refused, "the reason of the reading stays when the closing fails too");
 }
@@ -412,9 +381,8 @@ int run_whole_file_unit_tests(void) {
   failure_count += check_known_file();
   failure_count += check_zero_byte();
   failure_count += check_unreadable_paths();
-  failure_count += check_unwritable_paths();
   failure_count += check_missing_arguments();
-  failure_count += check_full_disk();
+  failure_count += check_limit();
   failure_count += check_failing_close();
   failure_count += check_delete();
   failure_count += check_delete_in_closed_folder();

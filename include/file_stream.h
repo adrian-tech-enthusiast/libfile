@@ -26,6 +26,7 @@
 
 #include <stddef.h>
 #include <stdio.h>
+#include "file_options.h"
 #include "file_status_codes.h"
 
 #ifndef FILEHELPER_FOR_ANALYZER // For gcc's analyzer, they stand in filehelper_analyzer.h.
@@ -70,7 +71,7 @@ enum file_status file_create(const char *path, FILE **stream_out, int *system_er
  * is created.
  *
  * It writes in place: a full disk or a stop in the middle destroys what was there. For a file that
- * must not get lost, there are file_replace_contents() and file_draft_start().
+ * must not get lost, there are file_put_contents() and file_draft_start().
  *
  * A pipe can be opened too, and the call waits until a program reads it.
  *
@@ -218,7 +219,7 @@ enum file_status file_cut(FILE *stream, size_t length, int *system_error_out);
  *   was set to wide characters gives no byte, so it reads like an empty file, and nothing says so.
  * @param size_t max_length
  *   The largest number of bytes that a line may have, with its line break. It keeps a damaged file
- *   from taking all the memory. SIZE_MAX takes every line.
+ *   from taking all the memory. FILE_NO_LIMIT takes every line, and 0 is refused.
  * @param char **line_out
  *   Receives the line with a closing zero byte, which the caller frees with allocator_free(). It
  *   receives NULL when the answer isn't FILE_LINE.
@@ -230,8 +231,8 @@ enum file_status file_cut(FILE *stream, size_t length, int *system_error_out);
  *
  * @return enum file_line_status
  *   FILE_LINE for a line, and FILE_END when there is none left. FILE_LINE_TOO_LONG when the line is
- *   longer than max_length. FILE_LINE_FAILED when a pointer is NULL, the stream can't be read, or
- *   the memory is missing.
+ *   longer than max_length. FILE_LINE_FAILED when a pointer is NULL, the limit is 0, the stream
+ *   can't be read, or the memory is missing.
  *   The number is EIO when an earlier read or write on the stream had failed, because the reason
  *   is gone.
  */
@@ -257,8 +258,8 @@ enum file_line_status file_read_line(FILE *stream, size_t max_length, char **lin
  *   for file_read_line().
  * @param size_t max_length
  *   The largest number of bytes that may be left. When there are more, the call stops at most one
- *   block of the stream behind the limit. SIZE_MAX takes everything, and all the memory for a
- *   stream without an end.
+ *   block of the stream behind the limit. FILE_NO_LIMIT takes everything, and all the memory for a
+ *   stream without an end. 0 is refused.
  * @param char **bytes_out
  *   Receives the contents, which the caller frees with allocator_free(). It receives NULL when the
  *   answer isn't FILE_OK.
@@ -272,7 +273,7 @@ enum file_line_status file_read_line(FILE *stream, size_t max_length, char **lin
  *   FILE_OK for the contents. FILE_TOO_LARGE when more than max_length bytes are left,
  *   FILE_WRONG_KIND for a folder, FILE_READ_FAILED when the stream can't be read, with EIO when an
  *   earlier read or write on it had failed, because the reason is gone, FILE_NO_MEMORY, and
- *   FILE_BAD_ARGUMENT for a pointer that is NULL.
+ *   FILE_BAD_ARGUMENT for a pointer that is NULL and for a limit of 0.
  */
 enum file_status file_read_rest(FILE *stream, size_t max_length, char **bytes_out, size_t *length_out, int *system_error_out);
 
