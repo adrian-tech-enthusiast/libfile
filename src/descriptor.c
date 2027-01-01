@@ -15,7 +15,8 @@
 
 /**
  * @file descriptor.c
- * @brief Lock, unlock, compare and close an open file by the number that the system has for it.
+ * @brief Lock, unlock, compare, sync and close an open file by the number that the system has for
+ *   it.
  */
 
 #ifdef __linux__
@@ -30,12 +31,14 @@
 #include <errno.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdio.h>
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include "../include/file_status_codes.h"
 #include "answer.h"
 #include "descriptor.h"
+#include "file_kind.h"
 
 /**
  * Tell whether an error of flock() means that the file system has no locks.
@@ -107,12 +110,60 @@ enum file_status file_internal_descriptor_confirm(int descriptor, const char *pa
 }
 
 /** {@inheritdoc} */
+enum file_status file_internal_descriptor_lock_at_path(int descriptor, const char *path, int *system_error_out) {
+  struct stat information;
+  enum file_status status = file_internal_look_at_descriptor(descriptor, &information, system_error_out);
+  if (status != FILE_OK) {
+    return status;
+  }
+  status = file_internal_descriptor_lock(descriptor, system_error_out);
+  if (status != FILE_OK) {
+    return status;
+  }
+  return file_internal_descriptor_confirm(descriptor, path, system_error_out);
+}
+
+/** {@inheritdoc} */
+enum file_status file_internal_descriptor_find_end(int descriptor, off_t *size_out, char *last_byte_out, int *system_error_out) {
+  *last_byte_out = '\n';
+  off_t size = lseek(descriptor, 0, SEEK_END);
+  *size_out = size;
+  if (size == 0) {
+    return FILE_OK;
+  }
+
+  // When another program has just emptied the file, nothing is read, and the line break stays.
+  if (size == -1 || pread(descriptor, last_byte_out, 1, size - 1) == -1) {
+    return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
+  }
+  return FILE_OK;
+}
+
+/** {@inheritdoc} */
+bool file_internal_is_known_sync(enum file_sync sync) {
+  return sync == FILE_NOT_SYNCED || sync == FILE_SYNCED;
+}
+
+/** {@inheritdoc} */
+enum file_status file_internal_descriptor_sync(int descriptor, enum file_sync sync, int *system_error_out) {
+  if (sync == FILE_SYNCED && fsync(descriptor) != 0) {
+    return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
+  }
+  return FILE_OK;
+}
+
+/** {@inheritdoc} */
+void file_internal_descriptor_unlock(int descriptor) {
+  (void)flock(descriptor, LOCK_UN); // Without a lock, there is nothing to undo.
+}
+
+/** {@inheritdoc} */
 void file_internal_descriptor_close(int descriptor) {
   (void)close(descriptor); // Nothing was left to write, so nothing can be lost.
 }
 
 /** {@inheritdoc} */
 void file_internal_descriptor_unlock_and_close(int descriptor) {
-  (void)flock(descriptor, LOCK_UN); // Without a lock, there is nothing to undo.
+  file_internal_descriptor_unlock(descriptor);
   file_internal_descriptor_close(descriptor);
 }

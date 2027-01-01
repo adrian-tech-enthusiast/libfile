@@ -15,7 +15,7 @@
 
 /**
  * @file open.c
- * @brief Open a file in one of five ways: to read it, to write it, or to go on writing.
+ * @brief Open a file in one of six ways: to read it, to write it, or to go on writing.
  */
 
 /**
@@ -68,33 +68,6 @@ static enum file_status open_stream(const char *path, const char *mode, enum fil
 }
 
 /**
- * Go to the end of a file, and read its last byte.
- *
- * @param int descriptor
- *   The descriptor of the file.
- * @param char *last_byte_out
- *   Receives the byte. An empty file gives a line break: no line is there that needs one.
- * @param int *system_error_out
- *   Receives the number of the reason when it fails. It may be NULL.
- *
- * @return enum file_status
- *   FILE_OK for a byte, otherwise FILE_WRITE_FAILED: the file is opened to write it.
- */
-static enum file_status read_last_byte(int descriptor, char *last_byte_out, int *system_error_out) {
-  *last_byte_out = '\n';
-  off_t size = lseek(descriptor, 0, SEEK_END);
-  if (size == 0) {
-    return FILE_OK;
-  }
-
-  // When another program has just emptied the file, nothing is read, and the line break stays.
-  if (size == -1 || pread(descriptor, last_byte_out, 1, size - 1) == -1) {
-    return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
-  }
-  return FILE_OK;
-}
-
-/**
  * Go to the end of a file, and give its last line a line break when it has none.
  *
  * @param int descriptor
@@ -113,8 +86,9 @@ static enum file_status complete_last_line(int descriptor, int *system_error_out
   if (status != FILE_OK) {
     return status;
   }
+  off_t size = 0;
   char last_byte = '\n';
-  status = read_last_byte(descriptor, &last_byte, system_error_out);
+  status = file_internal_descriptor_find_end(descriptor, &size, &last_byte, system_error_out);
   if (status != FILE_OK || last_byte == '\n') {
     return status;
   }
@@ -122,32 +96,6 @@ static enum file_status complete_last_line(int descriptor, int *system_error_out
     return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
   }
   return FILE_OK;
-}
-
-/**
- * Lock a file that was just opened, when it is one that can have a lock and still has its path.
- *
- * @param int descriptor
- *   The descriptor of the file.
- * @param const char *path
- *   The path with which it was opened.
- * @param int *system_error_out
- *   Receives the number of the reason when it fails. It may be NULL.
- *
- * @return enum file_status
- *   FILE_OK when the descriptor has the lock of the file at the path.
- */
-static enum file_status lock_opened_file(int descriptor, const char *path, int *system_error_out) {
-  struct stat information;
-  enum file_status status = file_internal_look_at_descriptor(descriptor, &information, system_error_out);
-  if (status != FILE_OK) {
-    return status;
-  }
-  status = file_internal_descriptor_lock(descriptor, system_error_out);
-  if (status != FILE_OK) {
-    return status;
-  }
-  return file_internal_descriptor_confirm(descriptor, path, system_error_out);
 }
 
 /**
@@ -197,7 +145,7 @@ enum file_status file_update_locked(const char *path, FILE **stream_out, int *sy
     return status;
   }
   int descriptor = fileno(*stream_out);
-  status = lock_opened_file(descriptor, path, system_error_out);
+  status = file_internal_descriptor_lock_at_path(descriptor, path, system_error_out);
   return close_after_failure(status, stream_out);
 }
 

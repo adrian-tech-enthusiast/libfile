@@ -24,6 +24,7 @@
 #include <allocator_counter.h>
 #include <allocator_counter_groups.h>
 #include <test.h>
+#include "add_line_unit_tests.h"
 #include "allocation_unit_tests.h"
 #include "analyzer_unit_tests.h"
 #include "draft_finish_open_unit_tests.h"
@@ -86,6 +87,7 @@ int main(void) {
     {"drafts that stay open", run_draft_finish_open_unit_tests, "build"},
     {"drafts that are synced", run_draft_sync_unit_tests, "build"},
     {"whole files that are written", run_put_contents_unit_tests, "build"},
+    {"lines that are added", run_add_line_unit_tests, "build"},
     {"files that a function writes", run_write_safely_unit_tests, "build"},
     {"the header for the analyzer", run_analyzer_unit_tests, "build"},
     {"missing memory", run_allocation_unit_tests, "build"},

@@ -15,7 +15,7 @@
 
 /**
  * @file file_contents.h
- * @brief Read a whole file in one call, and write one.
+ * @brief Read a whole file in one call, write one, and add a line to one.
  */
 
 #ifndef FILE_CONTENTS_H
@@ -110,5 +110,48 @@ enum file_status file_read(const char *path, size_t max_length, char **bytes_out
  *   folder isn't on the disk.
  */
 enum file_status file_put_contents(const char *path, const char *text, enum file_sync sync, int *system_error_out);
+
+/**
+ * Add one line to the end of a text file, as the only program that adds to it, or create the file.
+ *
+ * It opens the file, takes its lock, writes the line with a line break behind it, and closes the
+ * file, so the lock ends with the call. A last line without a line break gets one first, so that
+ * the new line isn't glued to it.
+ *
+ * After a failure, the file is as it was before, byte for byte: what was written of the line is cut
+ * off again. Otherwise a full disk could leave 285 of 2850, and the next line would end it, so that
+ * it is a whole line with a wrong number. A file that the call has created stays, and is empty. A
+ * part of the line can only be there when the system refuses to shorten the file too, or when a
+ * network drive tells of the failure at the closing.
+ *
+ * A power cut in the middle can leave a part of the line, and the next call ends it as a line of
+ * its own. So a reader that has to know whether the last line is whole looks before another line
+ * is added.
+ *
+ * The lock only keeps away those who ask for it, as this function and file_update_locked() do. What
+ * another program adds without it during a call that fails can be cut off too.
+ *
+ * @param const char *path
+ *   The path of the file. Its folder has to be there.
+ * @param const char *line
+ *   The line, without a line break: one with a "\n" in it is refused, because it would be two. An
+ *   empty text gives an empty line.
+ * @param enum file_sync sync
+ *   Whether to wait until the line is on the disk. In a file that was empty or not there, the call
+ *   waits for the name of the file too.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
+ *
+ * @return enum file_status
+ *   FILE_OK when the line is in the file. FILE_IN_USE when another stream or program has the lock,
+ *   or deletes or replaces the file right now: a second call a moment later can work. FILE_NO_LOCKS
+ *   when the drive gives none. FILE_MISSING when the folder isn't there, FILE_WRONG_KIND for a
+ *   folder, a pipe or a device, FILE_WRITE_FAILED for what the system refuses, such as ENOSPC for a
+ *   full disk and EACCES for a file that may be written and not read, FILE_NO_MEMORY, and
+ *   FILE_BAD_ARGUMENT for a pointer that is NULL, for a line with a line break, and for a value
+ *   that is no enum file_sync. After FILE_NAME_NOT_SYNCED, which only FILE_SYNCED can give, the
+ *   line is in the file, and the name of the file isn't on the disk.
+ */
+enum file_status file_add_line(const char *path, const char *line, enum file_sync sync, int *system_error_out);
 
 #endif // FILE_CONTENTS_H

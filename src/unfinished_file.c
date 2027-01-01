@@ -49,12 +49,6 @@
 #define UNFINISHED_SUFFIX ".unfinished"
 
 /**
- * What a new file asks for, as with fopen(): everybody may read and write it. The program's
- * umask takes away what it doesn't allow.
- */
-#define NEW_FILE_PERMISSIONS (S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH | S_IWOTH)
-
-/**
  * How often a draft opens its file again, because another draft has just finished with it, or
  * has just created it. More than one time in a row is rare already.
  */

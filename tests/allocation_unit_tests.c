@@ -303,6 +303,26 @@ static enum allocator_job_result put_file(void *context) {
 }
 
 /**
+ * Add a line to a file, and look at the file: without memory, it is as it was.
+ *
+ * @param void *context
+ *   NULL.
+ *
+ * @return enum allocator_job_result
+ *   How the job ended.
+ */
+static enum allocator_job_result add_line(void *context) {
+  (void)context;
+  if (file_prepare(JOB_FILE, "") != 0) {
+    return ALLOCATOR_JOB_WRONG;
+  }
+  enum file_status status = file_add_line(JOB_FILE, "the line", FILE_SYNCED, NULL);
+  const char *expected = (status == FILE_OK) ? "the line\n" : "";
+  bool is_right = file_holds(JOB_FILE, expected);
+  return is_right ? job_result(status, true) : ALLOCATOR_JOB_WRONG;
+}
+
+/**
  * The jobs. The first block of a line has 128 bytes, and that of a whole file 4096. A buffer of
  * libstr asks once for itself, and once for each block of its text.
  */
@@ -313,6 +333,7 @@ static const struct memory_case memory_cases[] = {
   {"file_read_line(), one byte more", read_line, 129, 3},
   {"file_read_line(), a line for which the block grows three times", read_line, 1000, 5},
   {"file_put_contents()", put_file, 0, 4},
+  {"file_add_line()", add_line, 0, 3},
   {"file_resolve_path()", resolve_path, 0, 2},
   {"file_join_path()", join_path, 0, 2},
   {"file_join_three()", join_three, 0, 4},
