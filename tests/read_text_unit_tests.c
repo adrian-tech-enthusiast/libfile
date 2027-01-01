@@ -25,6 +25,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -87,8 +88,10 @@ static const size_t lengths[] = {0, 1, 300, 4095, 4096, 4097, 8191, 8192, 8193, 
  *   0 when the text comes back, otherwise 1.
  */
 static int check_accepted(const char *text, size_t limit) {
-  char *contents = file_read_text(TEXT_FILE, limit);
-  int is_same = contents != NULL && strcmp(contents, text) == 0;
+  int system_error = NO_ANSWER;
+  char *contents = NULL;
+  enum file_status status = file_read_text(TEXT_FILE, limit, &contents, &system_error);
+  bool is_same = status == FILE_OK && system_error == 0 && strcmp(contents, text) == 0;
   allocator_free(contents);
   char name[NAME_SIZE];
   size_t length = strlen(text);
@@ -103,18 +106,21 @@ static int check_accepted(const char *text, size_t limit) {
  *   The path.
  * @param size_t limit
  *   The limit.
- * @param int error
- *   What errno has to be.
+ * @param enum file_status expected_status
+ *   The status that the call has to give.
+ * @param int expected_error
+ *   The number that it has to give.
  * @param const char *name
  *   The name of the check.
  *
  * @return int
  *   0 when it is refused, otherwise 1.
  */
-static int check_refused(const char *path, size_t limit, int error, const char *name) {
-  errno = 0;
-  char *contents = file_read_text(path, limit);
-  int is_refused = has_failed_with(contents == NULL, error);
+static int check_refused(const char *path, size_t limit, enum file_status expected_status, int expected_error, const char *name) {
+  int system_error = NO_ANSWER;
+  char *contents = NULL;
+  enum file_status status = file_read_text(path, limit, &contents, &system_error);
+  bool is_refused = contents == NULL && is_right_answer(status, expected_status, system_error, expected_error);
   allocator_free(contents);
   return unit_test_report(READ_TEXT, is_refused, name);
 }
@@ -141,7 +147,7 @@ static int check_limits(void) {
     failure_count += check_accepted(text, SIZE_MAX);
     if (length > 0) {
       (void)snprintf(name, sizeof(name), "a text of %zu bytes is refused, with a limit of %zu", length, length - 1);
-      failure_count += check_refused(TEXT_FILE, length - 1, EFBIG, name);
+      failure_count += check_refused(TEXT_FILE, length - 1, FILE_TOO_LARGE, EFBIG, name);
     }
   }
   return failure_count;
@@ -157,11 +163,11 @@ static int check_zero_bytes(void) {
   static const char bytes[] = {'a', 'b', '\0', 'c', 'd'};
   int prepare_status = unit_test_write_file(TEXT_FILE, bytes, sizeof(bytes));
   int failure_count = unit_test_report(READ_TEXT, prepare_status == 0, "the file with a zero byte is there");
-  failure_count += check_refused(TEXT_FILE, sizeof(bytes), EILSEQ, "a file with a zero byte is refused");
-  failure_count += check_refused(TEXT_FILE, sizeof(bytes) - 1, EFBIG, "a file with a zero byte that is too long is too long");
-  failure_count += check_refused(ENDLESS_DEVICE, 0, EFBIG, "a device without an end, with a limit of 0");
-  failure_count += check_refused(ENDLESS_DEVICE, 1, EFBIG, "a device without an end, with a limit of 1");
-  failure_count += check_refused(ENDLESS_DEVICE, 1000000, EFBIG, "a device without an end, with a limit of 1000000");
+  failure_count += check_refused(TEXT_FILE, sizeof(bytes), FILE_WRONG_FORM, EILSEQ, "a file with a zero byte is refused");
+  failure_count += check_refused(TEXT_FILE, sizeof(bytes) - 1, FILE_TOO_LARGE, EFBIG, "a file with a zero byte that is too long is too long");
+  failure_count += check_refused(ENDLESS_DEVICE, 0, FILE_TOO_LARGE, EFBIG, "a device without an end, with a limit of 0");
+  failure_count += check_refused(ENDLESS_DEVICE, 1, FILE_TOO_LARGE, EFBIG, "a device without an end, with a limit of 1");
+  failure_count += check_refused(ENDLESS_DEVICE, 1000000, FILE_TOO_LARGE, EFBIG, "a device without an end, with a limit of 1000000");
   return failure_count;
 }
 
@@ -172,9 +178,13 @@ static int check_zero_bytes(void) {
  *   The number of failures.
  */
 static int check_unreadable_paths(void) {
-  int failure_count = check_refused(MISSING_FILE, 100, ENOENT, "a file that isn't there");
-  failure_count += check_refused(TEXT_FOLDER, 100, EISDIR, "a folder");
-  return failure_count + check_refused(NULL, 100, EINVAL, "without a path");
+  int failure_count = check_refused(MISSING_FILE, 100, FILE_MISSING, ENOENT, "a file that isn't there");
+  failure_count += check_refused(TEXT_FOLDER, 100, FILE_WRONG_KIND, EISDIR, "a folder");
+  failure_count += check_refused(NULL, 100, FILE_BAD_ARGUMENT, EINVAL, "without a path");
+  int system_error = NO_ANSWER;
+  enum file_status status = file_read_text(MISSING_FILE, 100, NULL, &system_error);
+  bool is_right = is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
+  return failure_count + unit_test_report(READ_TEXT, is_right, "without a place for the text");
 }
 
 /**
@@ -221,7 +231,7 @@ static int check_unread_bytes(void) {
   char path[NAME_SIZE];
   int descriptor = fileno(pipe_end);
   (void)snprintf(path, sizeof(path), "/dev/fd/%d", descriptor);
-  int failure_count = check_refused(path, 10, EFBIG, "a long text in a pipe, with a limit of 10");
+  int failure_count = check_refused(path, 10, FILE_TOO_LARGE, EFBIG, "a long text in a pipe, with a limit of 10");
   size_t left_length = fread(text, sizeof(char), sizeof(text), pipe_end);
   int close_status = fclose(pipe_end);
   size_t read_length = sizeof(text) - left_length;
@@ -231,7 +241,7 @@ static int check_unread_bytes(void) {
 
 /** {@inheritdoc} */
 int run_read_text_unit_tests(void) {
-  if (file_create_folder(TEXT_FOLDER) != 0) {
+  if (file_create_folder(TEXT_FOLDER, NULL) != FILE_OK) {
     (void)unit_test_report(READ_TEXT, 0, "the folder of its tests is there");
     return EXIT_FAILURE;
   }

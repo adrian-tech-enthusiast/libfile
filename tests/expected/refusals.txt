@@ -22,7 +22,6 @@ file_find_name() in a missing folder: refused 1, with the right reason 1
 file_find_name() without a place for the name: refused 1, with the right reason 1
 file_exists() below a file: refused 1, with the right reason 1
 file_exists() without a path: refused 1, with the right reason 1
-file_error_text() without a place for the text: refused 1, with the right reason 1
 file_put_contents() of a short text on a full device: refused 1, with the right reason 1
 file_put_contents() of a long text on a full device: refused 1, with the right reason 1
 file_open() of a missing file: refused 1, with the right reason 1
@@ -53,5 +52,4 @@ file_draft_start() twice for one path: refused 1, with the right reason 1
 file_draft_finish() after a call that failed: refused 1, with the right reason 1
 file_draft_finish() without a draft: refused 1, with the right reason 1
 file_draft_finish_open() without a draft: refused 1, with the right reason 1
-file_draft_abandon() without a draft: refused 1, with the right reason 1
 file_delete_draft() of a file that isn't there: refused 1, with the right reason 1

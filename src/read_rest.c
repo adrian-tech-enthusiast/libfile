@@ -20,11 +20,13 @@
 
 #include <errno.h>
 #include <limits.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <allocator.h>
-#include "../include/filehelper.h"
-#include "buffer.h"
+#include <str_buffer.h>
+#include "../include/file_status_codes.h"
+#include "../include/file_stream.h"
+#include "answer.h"
 
 /**
  * What the library assumes about the machine. A compiler that has it otherwise
@@ -33,35 +35,10 @@
 _Static_assert(CHAR_BIT == 8, "libfile needs bytes of 8 bits: a file's length is counted in char");
 
 /**
- * The room for the first bytes of a file: one page of memory on most machines.
+ * The most bytes that are read in one step: one page of memory on most machines. A larger piece
+ * saves little, and a thread may have a small stack.
  */
-#define FIRST_FILE_CAPACITY 4096
-
-/**
- * Read as many bytes as a buffer has room for, and at most one more than the limit: that one
- * says that there are too many.
- *
- * @param FILE *stream
- *   The stream.
- * @param size_t max_length
- *   The limit for all bytes together.
- * @param struct file_buffer *contents
- *   The buffer, which isn't full, and has no more bytes than the limit.
- *
- * @return int
- *   1 when all of them were there, so more bytes may follow. 0 at the end of the file, and
- *   after a failure.
- */
-static int fill_contents(FILE *stream, size_t max_length, struct file_buffer *contents) {
-  size_t room = contents->capacity - contents->length;
-  size_t bytes_to_limit = max_length - contents->length;
-  if (bytes_to_limit < room) {
-    room = bytes_to_limit + 1;
-  }
-  size_t byte_count = fread(&contents->bytes[contents->length], sizeof(char), room, stream);
-  contents->length += byte_count;
-  return byte_count == room;
-}
+#define PIECE_SIZE 4096
 
 /**
  * Read a stream up to its end.
@@ -73,50 +50,52 @@ static int fill_contents(FILE *stream, size_t max_length, struct file_buffer *co
  *   The stream.
  * @param size_t max_length
  *   The most bytes that may be left.
- * @param struct file_buffer *contents
- *   The buffer. Afterwards it has room for one more byte at least.
+ * @param struct st_buffer *contents
+ *   An empty buffer, which receives the bytes.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it fails. It may be NULL.
  *
- * @return int
- *   0 on success. 1 when a read failed, such as that of a folder, when too many bytes are
- *   left, or when the memory is missing, with the reason in errno.
+ * @return enum file_status
+ *   FILE_OK on success, also when the buffer had no memory for a piece. FILE_TOO_LARGE when too
+ *   many bytes are left. What a failed read gives is that of file_read_rest().
  */
-static int read_to_end(FILE *stream, size_t max_length, struct file_buffer *contents) {
-  // A read that gives fewer bytes than there was room for was the last one.
-  int may_have_more = fill_contents(stream, max_length, contents);
-  while (may_have_more != 0) {
-    if (contents->length > max_length) {
-      errno = EFBIG;
-      return 1;
+static enum file_status read_to_end(FILE *stream, size_t max_length, struct st_buffer *contents, int *system_error_out) {
+  size_t length = 0;
+  bool may_have_more = true;
+  while (may_have_more) {
+    // One byte more than the limit says that there are too many.
+    char piece[PIECE_SIZE];
+    size_t bytes_to_limit = max_length - length;
+    size_t room = (bytes_to_limit < PIECE_SIZE) ? (bytes_to_limit + 1) : PIECE_SIZE;
+    size_t piece_length = fread(piece, sizeof(char), room, stream);
+    if (ferror(stream) != 0) {
+      return file_internal_refuse_as_system(FILE_READ_FAILED, errno, system_error_out);
     }
-    if (file_internal_buffer_make_room(contents) != 0) {
-      return 1;
+    if (piece_length > bytes_to_limit) {
+      return file_internal_refuse(FILE_TOO_LARGE, EFBIG, system_error_out);
     }
-    may_have_more = fill_contents(stream, max_length, contents);
+    st_buffer_append_characters(contents, piece, piece_length);
+    length += piece_length;
+
+    // A read that gives fewer bytes than there was room for was the last one. A buffer without
+    // memory stops here too. Its text is missing at the end, and that says so.
+    may_have_more = piece_length == room && st_buffer_length(contents) == length;
   }
-  return (ferror(stream) == 0) ? 0 : 1;
+  return FILE_OK;
 }
 
 /** {@inheritdoc} */
-char* file_read_rest(FILE *stream, size_t max_length, size_t *length_out) {
-  if (stream == NULL || length_out == NULL) {
-    errno = EINVAL;
-    return NULL;
+enum file_status file_read_rest(FILE *stream, size_t max_length, char **bytes_out, size_t *length_out, int *system_error_out) {
+  if (!file_internal_clear_bytes(bytes_out, length_out) || stream == NULL) {
+    return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
 
   // After an earlier failure, some bytes can be missing here. Its reason is gone.
   if (ferror(stream) != 0) {
-    errno = EIO;
-    return NULL;
+    return file_internal_refuse(FILE_READ_FAILED, EIO, system_error_out);
   }
-  struct file_buffer contents;
-  if (file_internal_buffer_start(&contents, FIRST_FILE_CAPACITY) != 0) {
-    return NULL;
-  }
-  if (read_to_end(stream, max_length, &contents) != 0) {
-    allocator_free(contents.bytes);
-    return NULL;
-  }
-  contents.bytes[contents.length] = '\0';
-  *length_out = contents.length;
-  return contents.bytes;
+  file_internal_give_error(0, system_error_out);
+  struct st_buffer *buffer = st_buffer_create(PIECE_SIZE);
+  enum file_status status = read_to_end(stream, max_length, buffer, system_error_out);
+  return file_internal_hand_over(status, &buffer, bytes_out, length_out, system_error_out);
 }

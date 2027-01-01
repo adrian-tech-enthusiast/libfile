@@ -25,33 +25,37 @@
 #define FILE_KIND_H
 
 #include <sys/stat.h>
+#include "../include/file_status_codes.h"
 
 /**
  * Look at the file that a path leads to.
  *
  * @param const char *path
  *   The path. A link counts as what it leads to.
- * @param struct stat *information
+ * @param struct stat *information_out
  *   Receives what the system says about it, also when it is no file.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it is refused. It may be NULL.
  *
- * @return int
- *   0 for a file. 1 with the reason in errno: ENOENT when nothing is there, EISDIR for a folder,
- *   EINVAL for a pipe or a device, or what the system said.
+ * @return enum file_status
+ *   FILE_OK for a file. FILE_MISSING when nothing is there, FILE_WRONG_KIND for a folder, a pipe or
+ *   a device, and FILE_WRITE_FAILED when the system can't say it.
  */
-int file_internal_look_at_path(const char *path, struct stat *information);
+enum file_status file_internal_look_at_path(const char *path, struct stat *information_out, int *system_error_out);
 
 /**
  * Look at the file behind a descriptor.
  *
  * @param int descriptor
  *   The descriptor.
- * @param struct stat *information
+ * @param struct stat *information_out
  *   Receives what the system says about it, also when it is no file.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it is refused. It may be NULL.
  *
- * @return int
- *   0 for a file. 1 with the reason in errno: EISDIR for a folder, EINVAL for a pipe or a
- *   device, or what the system said.
+ * @return enum file_status
+ *   As for file_internal_look_at_path().
  */
-int file_internal_look_at_descriptor(int descriptor, struct stat *information);
+enum file_status file_internal_look_at_descriptor(int descriptor, struct stat *information_out, int *system_error_out);
 
 #endif // FILE_KIND_H

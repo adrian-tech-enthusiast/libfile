@@ -21,6 +21,8 @@
 #ifndef DESCRIPTOR_H
 #define DESCRIPTOR_H
 
+#include "../include/file_status_codes.h"
+
 /**
  * What stands for "no descriptor", also in the answers of the system.
  */
@@ -37,12 +39,12 @@ enum file_place {
   FILE_AT_PATH,
 
   /**
-   * It leads to another file, and errno is as it was; or to none, with ENOENT in errno.
+   * It leads to another file, or to none.
    */
   FILE_NOT_AT_PATH,
 
   /**
-   * The system can't answer, for the reason in errno.
+   * The system can't answer.
    */
   FILE_PLACE_UNKNOWN,
 };
@@ -52,12 +54,14 @@ enum file_place {
  *
  * @param int descriptor
  *   The descriptor. NO_DESCRIPTOR is refused by the system.
+ * @param int *system_error_out
+ *   Receives the number of the reason when it is refused. It may be NULL.
  *
- * @return int
- *   0 when it has the lock. 1 with the reason in errno: EWOULDBLOCK when another one has it,
- *   ENOLCK when the file system has no locks.
+ * @return enum file_status
+ *   FILE_OK when it has the lock. FILE_IN_USE when another one has it, FILE_NO_LOCKS when the file
+ *   system has no locks, and FILE_WRITE_FAILED for every other reason.
  */
-int file_internal_descriptor_lock(int descriptor);
+enum file_status file_internal_descriptor_lock(int descriptor, int *system_error_out);
 
 /**
  * Find out whether a path leads to the file behind a descriptor.
@@ -66,22 +70,25 @@ int file_internal_descriptor_lock(int descriptor);
  *   The descriptor. NO_DESCRIPTOR is refused by the system.
  * @param const char *path
  *   The path.
+ * @param int *system_error_out
+ *   Receives the number of the reason for FILE_PLACE_UNKNOWN, ENOENT when nothing is at the path,
+ *   and 0 otherwise. It may be NULL.
  *
  * @return enum file_place
  *   The answer.
  */
-enum file_place file_internal_descriptor_place(int descriptor, const char *path);
+enum file_place file_internal_descriptor_place(int descriptor, const char *path, int *system_error_out);
 
 /**
- * Close a descriptor that has nothing left to write, and leave errno as it was.
+ * Close a descriptor that has nothing left to write.
  *
  * @param int descriptor
  *   The descriptor of an open file.
  */
-void file_internal_descriptor_close_quietly(int descriptor);
+void file_internal_descriptor_close(int descriptor);
 
 /**
- * Unlock a file, and close it. errno stays as it was.
+ * Unlock a file, and close it.
  *
  * A child of fork() shares the lock, and would keep it when the file was only closed.
  *

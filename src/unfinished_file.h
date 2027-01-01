@@ -16,12 +16,17 @@
 /**
  * @file unfinished_file.h
  * @brief The file that a draft writes to, beside the earlier one, until it is complete.
+ *
+ * Each system_error_out receives the number of the reason when the answer isn't FILE_OK, and may be
+ * NULL. After FILE_OK, it can hold the number of something that was no failure.
  */
 
 #ifndef UNFINISHED_FILE_H
 #define UNFINISHED_FILE_H
 
+#include <stdbool.h>
 #include <sys/types.h>
+#include "../include/file_status_codes.h"
 
 /**
  * What an earlier file with the same path hands on to the new one.
@@ -29,11 +34,11 @@
 struct earlier_file {
 
   /**
-   * 1 when there is one, otherwise 0.
+   * True when there is one.
    *
-   * @var int is_there.
+   * @var bool is_there.
    */
-  int is_there;
+  bool is_there;
 
   /**
    * Its permissions, or those of a new file without one.
@@ -48,26 +53,33 @@ struct earlier_file {
  *
  * @param const char *path
  *   The path.
+ * @param char **unfinished_out
+ *   Receives the unfinished name, which the caller frees, or NULL.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
  *
- * @return char*
- *   The unfinished name, which the caller frees. NULL with the reason in errno.
+ * @return enum file_status
+ *   FILE_OK for a name, FILE_BAD_ARGUMENT for NULL, FILE_MISSING for an empty path, or
+ *   FILE_NO_MEMORY.
  */
-char* file_internal_unfinished_path(const char *path);
+enum file_status file_internal_unfinished_path(const char *path, char **unfinished_out, int *system_error_out);
 
 /**
  * Look for a file that a draft will replace.
  *
  * @param const char *path
  *   The path.
- * @param struct earlier_file *earlier
+ * @param struct earlier_file *earlier_out
  *   Receives what is known about it.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
  *
- * @return int
- *   0 on success, also when there is none. 1 with the reason in errno when something else
- *   is there, or when the system can't answer: without the permissions of the earlier file,
+ * @return enum file_status
+ *   FILE_OK on success, also when there is none. FILE_WRONG_KIND when something else is there.
+ *   FILE_WRITE_FAILED when the system can't answer: without the permissions of the earlier file,
  *   the new one could be open to everybody.
  */
-int file_internal_find_earlier_file(const char *path, struct earlier_file *earlier);
+enum file_status file_internal_find_earlier_file(const char *path, struct earlier_file *earlier_out, int *system_error_out);
 
 /**
  * Open the unfinished file with a lock, so that no other draft has it, or create it. Its
@@ -77,13 +89,17 @@ int file_internal_find_earlier_file(const char *path, struct earlier_file *earli
  *   Its path.
  * @param mode_t permissions
  *   The permissions of the file when it is new.
+ * @param int *descriptor_out
+ *   Receives the descriptor, or NO_DESCRIPTOR.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
  *
- * @return int
- *   The descriptor, also when the file system has no locks. NO_DESCRIPTOR with the reason in
- *   errno: EWOULDBLOCK when another draft has the file. A file that this call has created is
- *   gone again then, and one that was there stays.
+ * @return enum file_status
+ *   FILE_OK when it is open, also when the file system has no locks. FILE_IN_USE when another draft
+ *   has the file. A file that this call has created is gone again after a failure, and one that was
+ *   there stays.
  */
-int file_internal_unfinished_open(const char *unfinished, mode_t permissions);
+enum file_status file_internal_unfinished_open(const char *unfinished, mode_t permissions, int *descriptor_out, int *system_error_out);
 
 /**
  * Empty the unfinished file, and give it the permissions of the earlier file.
@@ -92,11 +108,13 @@ int file_internal_unfinished_open(const char *unfinished, mode_t permissions);
  *   The descriptor of the unfinished file.
  * @param const struct earlier_file *earlier
  *   The earlier file.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
  *
- * @return int
- *   0 on success. 1 with the reason in errno.
+ * @return enum file_status
+ *   FILE_OK on success, otherwise FILE_WRITE_FAILED.
  */
-int file_internal_unfinished_prepare(int descriptor, const struct earlier_file *earlier);
+enum file_status file_internal_unfinished_prepare(int descriptor, const struct earlier_file *earlier, int *system_error_out);
 
 /**
  * Delete the unfinished file, but not one that another draft has put there since.
@@ -105,22 +123,24 @@ int file_internal_unfinished_prepare(int descriptor, const struct earlier_file *
  *   The descriptor of the unfinished file.
  * @param const char *unfinished
  *   Its path.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
  *
- * @return int
- *   0 when the file is gone, also when somebody else has deleted it. 1 with the reason in
- *   errno.
+ * @return enum file_status
+ *   FILE_OK when the file is gone, also when somebody else has deleted it. Otherwise
+ *   FILE_WRITE_FAILED.
  */
-int file_internal_unfinished_delete(int descriptor, const char *unfinished);
+enum file_status file_internal_unfinished_delete(int descriptor, const char *unfinished, int *system_error_out);
 
 /**
- * Delete the unfinished file after a failure, whose reason stays in errno.
+ * Delete the unfinished file after a failure, which is the one that counts.
  *
  * @param int descriptor
  *   The descriptor of the unfinished file.
  * @param const char *unfinished
  *   Its path.
  */
-void file_internal_unfinished_delete_quietly(int descriptor, const char *unfinished);
+void file_internal_unfinished_discard(int descriptor, const char *unfinished);
 
 /**
  * Give the unfinished file its own name, in place of the earlier file.
@@ -131,11 +151,12 @@ void file_internal_unfinished_delete_quietly(int descriptor, const char *unfinis
  *   Its path.
  * @param const char *path
  *   The path that it gets.
+ * @param int *system_error_out
+ *   Receives the number of the reason: ENOENT when somebody has deleted the file.
  *
- * @return int
- *   0 when the file has its name. 1 with the reason in errno: ENOENT when somebody has deleted
- *   the file.
+ * @return enum file_status
+ *   FILE_OK when the file has its name, otherwise FILE_WRITE_FAILED.
  */
-int file_internal_unfinished_rename(int descriptor, const char *unfinished, const char *path);
+enum file_status file_internal_unfinished_rename(int descriptor, const char *unfinished, const char *path, int *system_error_out);
 
 #endif // UNFINISHED_FILE_H

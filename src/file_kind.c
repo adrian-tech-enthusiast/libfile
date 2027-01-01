@@ -25,6 +25,8 @@
 
 #include <errno.h>
 #include <sys/stat.h>
+#include "../include/file_status_codes.h"
+#include "answer.h"
 #include "file_kind.h"
 
 /**
@@ -32,30 +34,32 @@
  *
  * @param mode_t mode
  *   What the system says about the kind of it.
+ * @param int *system_error_out
+ *   Receives EISDIR for a folder, and EINVAL for everything else that is no file.
  *
- * @return int
- *   0 for a file. 1 with the reason in errno: EISDIR for a folder, otherwise EINVAL.
+ * @return enum file_status
+ *   FILE_OK for a file, otherwise FILE_WRONG_KIND.
  */
-static int refuse_other_kinds(mode_t mode) {
+static enum file_status refuse_other_kinds(mode_t mode, int *system_error_out) {
   if (S_ISREG(mode)) {
-    return 0;
+    return FILE_OK;
   }
-  errno = S_ISDIR(mode) ? EISDIR : EINVAL;
-  return 1;
+  int system_error = S_ISDIR(mode) ? EISDIR : EINVAL;
+  return file_internal_refuse(FILE_WRONG_KIND, system_error, system_error_out);
 }
 
 /** {@inheritdoc} */
-int file_internal_look_at_path(const char *path, struct stat *information) {
-  if (stat(path, information) != 0) {
-    return 1;
+enum file_status file_internal_look_at_path(const char *path, struct stat *information_out, int *system_error_out) {
+  if (stat(path, information_out) != 0) {
+    return file_internal_refuse_as_system(FILE_WRITE_FAILED, errno, system_error_out);
   }
-  return refuse_other_kinds(information->st_mode);
+  return refuse_other_kinds(information_out->st_mode, system_error_out);
 }
 
 /** {@inheritdoc} */
-int file_internal_look_at_descriptor(int descriptor, struct stat *information) {
-  if (fstat(descriptor, information) != 0) {
-    return 1;
+enum file_status file_internal_look_at_descriptor(int descriptor, struct stat *information_out, int *system_error_out) {
+  if (fstat(descriptor, information_out) != 0) {
+    return file_internal_refuse_as_system(FILE_WRITE_FAILED, errno, system_error_out);
   }
-  return refuse_other_kinds(information->st_mode);
+  return refuse_other_kinds(information_out->st_mode, system_error_out);
 }

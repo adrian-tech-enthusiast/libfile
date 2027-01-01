@@ -21,6 +21,7 @@
  * each function alone then. In a file with their callers, it gives up before it has done that.
  */
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <allocator.h>
@@ -28,52 +29,48 @@
 #include "analyzer_parameters.h"
 
 /** {@inheritdoc} */
-int write_draft(struct file_draft *draft, const char *text) {
-  FILE *stream = file_draft_stream(draft);
+int write_draft(struct file_draft **draft, const char *text) {
+  FILE *stream = file_draft_stream(*draft);
   (void)fputs(text, stream); // The draft looks at every write before it gives the name.
-  return file_draft_finish(draft, FILE_SYNCED);
+  enum file_status status = file_draft_finish(draft, FILE_SYNCED, NULL);
+  return (status == FILE_OK) ? 0 : 1;
 }
 
 /** {@inheritdoc} */
-int finish_draft(struct file_draft *draft) {
-  FILE *stream = file_draft_stream(draft);
-  int has_failed = ferror(stream);
-  int finish_status = file_draft_finish(draft, FILE_SYNCED);
-  return (has_failed != 0) ? 1 : finish_status;
+int finish_draft(struct file_draft **draft) {
+  FILE *stream = file_draft_stream(*draft);
+  bool has_failed = (ferror(stream) != 0);
+  enum file_status status = file_draft_finish(draft, FILE_SYNCED, NULL);
+  return (status == FILE_OK && !has_failed) ? 0 : 1;
 }
 
 /** {@inheritdoc} */
 int write_through_draft(const char *path, const char *text) {
-  struct file_draft *draft = file_draft_start(path);
+  struct file_draft *draft = NULL;
+  (void)file_draft_start(path, &draft, NULL); // Without a draft, there is no stream.
   FILE *stream = file_draft_stream(draft);
   if (stream == NULL) {
     return 1;
   }
   (void)fputs(text, stream); // The draft looks at every write before it gives the name.
-  return file_draft_finish(draft, FILE_SYNCED);
+  enum file_status status = file_draft_finish(&draft, FILE_SYNCED, NULL);
+  return (status == FILE_OK) ? 0 : 1;
 }
 
 /** {@inheritdoc} */
-int has_failed_line(FILE *stream) {
+bool has_failed_line(FILE *stream) {
   char *line = NULL;
   size_t length = 0;
-  enum file_line_status status = file_read_line(stream, 1, &line, &length);
+  enum file_line_status status = file_read_line(stream, 1, &line, &length, NULL);
   allocator_free(line);
-  if (status != FILE_FAILURE) {
-    return 0;
-  }
-  int has_failed = ferror(stream);
-  return (has_failed != 0) ? 1 : 0;
+  return status == FILE_LINE_FAILED && ferror(stream) != 0;
 }
 
 /** {@inheritdoc} */
-int has_failed_rest(FILE *stream) {
+bool has_failed_rest(FILE *stream) {
+  char *rest = NULL;
   size_t length = 0;
-  char *rest = file_read_rest(stream, 1, &length);
-  if (rest != NULL) {
-    allocator_free(rest);
-    return 0;
-  }
-  int has_failed = ferror(stream);
-  return (has_failed != 0) ? 1 : 0;
+  enum file_status status = file_read_rest(stream, 1, &rest, &length, NULL);
+  allocator_free(rest);
+  return status != FILE_OK && ferror(stream) != 0;
 }

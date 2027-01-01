@@ -22,32 +22,33 @@
 #ifndef ANALYZER_PARAMETERS_H
 #define ANALYZER_PARAMETERS_H
 
+#include <stdbool.h>
 #include <stdio.h>
 #include "../include/filehelper_analyzer.h"
 
 /**
  * Write a text into a draft of the caller, who has asked whether it started, and finish it.
  *
- * @param struct file_draft *draft
- *   The draft. It is gone after the call.
+ * @param struct file_draft **draft
+ *   The address of the pointer to the draft. The draft is gone after the call.
  * @param const char *text
  *   The text.
  *
  * @return int
  *   0 when the text is in the file, otherwise 1.
  */
-int write_draft(struct file_draft *draft, const char *text);
+int write_draft(struct file_draft **draft, const char *text);
 
 /**
  * Finish a draft of the caller, who has asked whether it started, and ask its stream first.
  *
- * @param struct file_draft *draft
- *   The draft. It is gone after the call.
+ * @param struct file_draft **draft
+ *   The address of the pointer to the draft. The draft is gone after the call.
  *
  * @return int
  *   0 when no call had failed and the end succeeded, otherwise 1.
  */
-int finish_draft(struct file_draft *draft);
+int finish_draft(struct file_draft **draft);
 
 /**
  * Write a file through a draft, and ask only for its stream. The library refuses a draft that
@@ -69,10 +70,10 @@ int write_through_draft(const char *path, const char *text);
  * @param FILE *stream
  *   The stream.
  *
- * @return int
- *   1 when the stream has failed, otherwise 0.
+ * @return bool
+ *   True when the stream has failed.
  */
-int has_failed_line(FILE *stream);
+bool has_failed_line(FILE *stream);
 
 /**
  * Read the rest of a stream of the caller, and ask the stream after a failure.
@@ -80,9 +81,9 @@ int has_failed_line(FILE *stream);
  * @param FILE *stream
  *   The stream.
  *
- * @return int
- *   1 when the stream has failed, otherwise 0.
+ * @return bool
+ *   True when the stream has failed.
  */
-int has_failed_rest(FILE *stream);
+bool has_failed_rest(FILE *stream);
 
 #endif // ANALYZER_PARAMETERS_H

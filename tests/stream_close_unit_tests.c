@@ -19,6 +19,7 @@
  */
 
 #include <errno.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,20 +46,20 @@
  * @param const char *text
  *   The text that is written before.
  * @param int expected_error
- *   What errno has to be.
+ *   The number that the call has to give.
  *
- * @return int
- *   1 when the closing fails with this reason; otherwise 0.
+ * @return bool
+ *   True when the closing fails with this reason.
  */
-static int is_close_refused(const char *text, int expected_error) {
-  FILE *stream = file_overwrite(FULL_DEVICE);
+static bool is_close_refused(const char *text, int expected_error) {
+  FILE *stream = open_with(file_overwrite, FULL_DEVICE);
   if (stream == NULL) {
-    return 0;
+    return false;
   }
   (void)fputs(text, stream);
-  errno = 0;
-  int status = file_close(stream);
-  return has_failed_with(status == 1, expected_error);
+  int system_error = NO_ANSWER;
+  enum file_status status = file_close(stream, &system_error);
+  return is_right_answer(status, FILE_WRITE_FAILED, system_error, expected_error);
 }
 
 /**
@@ -72,7 +73,7 @@ static int check_close_on_full_disk(void) {
   if (unit_test_file_exists(FULL_DEVICE) != 1) {
     return unit_test_report(CLOSE, 1, "a check is skipped, because there is no " FULL_DEVICE);
   }
-  int is_refused = is_close_refused("text", ENOSPC);
+  bool is_refused = is_close_refused("text", ENOSPC);
   int failure_count = unit_test_report(CLOSE, is_refused, "on a full disk");
   static char large_text[LARGE_LENGTH + 1];
   memset(large_text, 'x', LARGE_LENGTH);
@@ -87,30 +88,58 @@ static int check_close_on_full_disk(void) {
  *   The number of failures.
  */
 static int check_close(void) {
-  errno = 0;
-  int status = file_close(NULL);
-  int is_refused = has_failed_with(status == 1, EINVAL);
+  int system_error = NO_ANSWER;
+  enum file_status status = file_close(NULL, &system_error);
+  bool is_refused = is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
   int failure_count = unit_test_report(CLOSE, is_refused, "without a stream");
 
   // The stream only writes. The closing itself goes well here.
-  FILE *stream = file_overwrite(NEW_FILE);
+  FILE *stream = open_with(file_overwrite, NEW_FILE);
   int byte = (stream != NULL) ? fgetc(stream) : 0;
-  errno = 0;
-  status = file_close(stream);
-  is_refused = has_failed_with(status == 1, EIO);
-  failure_count += unit_test_report(CLOSE, byte == EOF && is_refused != 0, "after a read that failed");
-  stream = file_open(NEW_FILE);
+  system_error = NO_ANSWER;
+  status = file_close(stream, &system_error);
+  is_refused = is_right_answer(status, FILE_WRITE_FAILED, system_error, EIO);
+  failure_count += unit_test_report(CLOSE, byte == EOF && is_refused, "after a read that failed");
+  stream = open_with(file_update, NEW_FILE);
   fail_call(CALL_FCLOSE, 1, EDQUOT);
-  errno = 0;
-  status = file_close(stream);
-  is_refused = has_failed_with(status == 1, EDQUOT);
-  (void)remove(NEW_FILE);
+  system_error = NO_ANSWER;
+  status = file_close(stream, &system_error);
+  is_refused = is_right_answer(status, FILE_WRITE_FAILED, system_error, EDQUOT);
   return failure_count + unit_test_report(CLOSE, is_refused, "when the system can't close it");
+}
+
+/**
+ * Close streams that only read: the file is as it was then, whatever happens.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_close_after_reading(void) {
+  FILE *stream = open_with(file_open, NEW_FILE);
+  fail_call(CALL_FCLOSE, 1, EIO);
+  int system_error = NO_ANSWER;
+  enum file_status status = file_close(stream, &system_error);
+  bool is_refused = is_right_answer(status, FILE_READ_FAILED, system_error, EIO);
+  int failure_count = unit_test_report(CLOSE, is_refused, "a stream that only reads, when the system can't close it");
+
+  // The first read of a folder fails.
+  stream = open_with(file_open, ".");
+  int byte = (stream != NULL) ? fgetc(stream) : 0;
+  system_error = NO_ANSWER;
+  status = file_close(stream, &system_error);
+  is_refused = is_right_answer(status, FILE_READ_FAILED, system_error, EIO);
+  failure_count += unit_test_report(CLOSE, byte == EOF && is_refused, "a stream that only reads, after a read that failed");
+  stream = open_with(file_open, NEW_FILE);
+  system_error = NO_ANSWER;
+  status = file_close(stream, &system_error);
+  (void)remove(NEW_FILE);
+  return failure_count + unit_test_report(CLOSE, status == FILE_OK && system_error == 0, "when all went well, the number is 0");
 }
 
 /** {@inheritdoc} */
 int run_stream_close_unit_tests(void) {
   int failure_count = check_close_on_full_disk();
   failure_count += check_close();
+  failure_count += check_close_after_reading();
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

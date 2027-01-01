@@ -27,14 +27,18 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <allocator.h>
-#include "../include/filehelper.h"
-#include "buffer.h"
+#include <str_buffer.h>
+#include "../include/file_draft.h"
+#include "../include/file_place.h"
+#include "../include/file_status_codes.h"
+#include "answer.h"
 #include "descriptor.h"
 #include "file_kind.h"
 #include "unfinished_file.h"
@@ -57,28 +61,6 @@
 #define OPEN_LIMIT 100
 
 /**
- * What came of one try to open the unfinished file with a lock.
- */
-enum open_status {
-
-  /**
-   * It is open, and the draft has it.
-   */
-  OPEN_DONE,
-
-  /**
-   * Another draft was faster, and the path leads to another file by now. So it is worth another
-   * try.
-   */
-  OPEN_AGAIN,
-
-  /**
-   * It can't be opened, for the reason in errno.
-   */
-  OPEN_FAILED,
-};
-
-/**
  * An unfinished file that is open, and may not have a lock yet.
  */
 struct opened_file {
@@ -91,11 +73,11 @@ struct opened_file {
   int descriptor;
 
   /**
-   * 1 when this call has created the file, and 0 when it was there before.
+   * True when this call has created the file, and false when it was there before.
    *
-   * @var int is_new.
+   * @var bool is_new.
    */
-  int is_new;
+  bool is_new;
 };
 
 /**
@@ -116,24 +98,25 @@ static mode_t permissions_of(const struct stat *information) {
  *
  * @param int descriptor
  *   The descriptor of what has the unfinished name.
+ * @param int *system_error_out
+ *   Receives the number of the reason: EMLINK for a second name.
  *
- * @return int
- *   0 for a file that the draft can take. 1 with the reason in errno.
+ * @return enum file_status
+ *   FILE_OK for a file that the draft can take.
  */
-static int refuse_needed_file(int descriptor) {
-  struct stat information;
-
+static enum file_status refuse_needed_file(int descriptor, int *system_error_out) {
   // A pipe that somebody reads opens at once.
-  if (file_internal_look_at_descriptor(descriptor, &information) != 0) {
-    return 1;
+  struct stat information;
+  enum file_status status = file_internal_look_at_descriptor(descriptor, &information, system_error_out);
+  if (status != FILE_OK) {
+    return status;
   }
 
   // Under its other name, the file can be one that somebody still needs.
   if (information.st_nlink > 1) {
-    errno = EMLINK;
-    return 1;
+    return file_internal_refuse(FILE_WRITE_FAILED, EMLINK, system_error_out);
   }
-  return 0;
+  return FILE_OK;
 }
 
 /**
@@ -141,25 +124,32 @@ static int refuse_needed_file(int descriptor) {
  *
  * @param const char *unfinished
  *   Its path.
+ * @param int *descriptor_out
+ *   Receives the descriptor, or NO_DESCRIPTOR.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
  *
- * @return int
- *   The descriptor. NO_DESCRIPTOR with the reason in errno: ENOENT when there is none. Something
- *   else than a file, and a file with a second name, are refused and stay as they were.
+ * @return enum file_status
+ *   FILE_OK for an open file, and FILE_MISSING when there is none. Something else than a file, and
+ *   a file with a second name, are refused and stay as they were.
  */
-static int open_left_file(const char *unfinished) {
+static enum file_status open_left_file(const char *unfinished, int *descriptor_out, int *system_error_out) {
   // Behind a link, there can be a file that somebody still needs. A program that this one
   // starts would keep the lock. And a pipe would wait for somebody who reads it.
-  int descriptor = open(unfinished, O_WRONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
-  if (descriptor == NO_DESCRIPTOR) {
+  *descriptor_out = open(unfinished, O_WRONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+  if (*descriptor_out == NO_DESCRIPTOR) {
     // "No such device or address" is what the system says for a pipe that nobody reads.
-    errno = (errno == ENXIO) ? EINVAL : errno;
-    return NO_DESCRIPTOR;
+    if (errno == ENXIO) {
+      return file_internal_refuse(FILE_WRONG_KIND, EINVAL, system_error_out);
+    }
+    return file_internal_refuse_as_system(FILE_WRITE_FAILED, errno, system_error_out);
   }
-  if (refuse_needed_file(descriptor) != 0) {
-    file_internal_descriptor_close_quietly(descriptor);
-    return NO_DESCRIPTOR;
+  enum file_status status = refuse_needed_file(*descriptor_out, system_error_out);
+  if (status != FILE_OK) {
+    file_internal_descriptor_close(*descriptor_out);
+    *descriptor_out = NO_DESCRIPTOR;
   }
-  return descriptor;
+  return status;
 }
 
 /**
@@ -169,22 +159,28 @@ static int open_left_file(const char *unfinished) {
  *   Its path.
  * @param mode_t permissions
  *   The permissions of the file when it is new.
- * @param struct opened_file *file
+ * @param struct opened_file *file_out
  *   Receives the file.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
  *
- * @return int
- *   0 on success. 1 with the reason in errno: EEXIST when another draft has created it in the
- *   meantime.
+ * @return enum file_status
+ *   FILE_OK for an open file. FILE_ALREADY_THERE when another draft has created it in the meantime.
  */
-static int open_or_create(const char *unfinished, mode_t permissions, struct opened_file *file) {
-  *file = (struct opened_file){.descriptor = NO_DESCRIPTOR, .is_new = 0};
-  file->descriptor = open_left_file(unfinished);
-  if (file->descriptor == NO_DESCRIPTOR && errno == ENOENT) {
-    // O_EXCL refuses a file that is there by now. So a new file is really that of this call.
-    file->descriptor = open(unfinished, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, permissions);
-    file->is_new = 1;
+static enum file_status open_or_create(const char *unfinished, mode_t permissions, struct opened_file *file_out, int *system_error_out) {
+  *file_out = (struct opened_file){.descriptor = NO_DESCRIPTOR, .is_new = false};
+  enum file_status status = open_left_file(unfinished, &file_out->descriptor, system_error_out);
+  if (status != FILE_MISSING) {
+    return status;
   }
-  return (file->descriptor == NO_DESCRIPTOR) ? 1 : 0;
+
+  // O_EXCL refuses a file that is there by now. So a new file is really that of this call.
+  file_out->descriptor = open(unfinished, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, permissions);
+  file_out->is_new = true;
+  if (file_out->descriptor == NO_DESCRIPTOR) {
+    return file_internal_refuse_as_system(FILE_WRITE_FAILED, errno, system_error_out);
+  }
+  return FILE_OK;
 }
 
 /**
@@ -196,19 +192,23 @@ static int open_or_create(const char *unfinished, mode_t permissions, struct ope
  *   The descriptor of the file.
  * @param const char *unfinished
  *   Its path.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
  *
- * @return enum open_status
- *   OPEN_DONE when the draft has the file, also when the file system has no locks.
+ * @return enum file_status
+ *   FILE_OK when the draft has the file, also when the file system has no locks. FILE_ALREADY_THERE
+ *   when the path leads to another file by now, or to none.
  */
-static enum open_status lock_at_path(int descriptor, const char *unfinished) {
-  if (file_internal_descriptor_lock(descriptor) != 0 && errno != ENOLCK) {
-    return OPEN_FAILED;
+static enum file_status lock_at_path(int descriptor, const char *unfinished, int *system_error_out) {
+  enum file_status status = file_internal_descriptor_lock(descriptor, system_error_out);
+  if (status != FILE_OK && status != FILE_NO_LOCKS) {
+    return status;
   }
-  enum file_place place = file_internal_descriptor_place(descriptor, unfinished);
+  enum file_place place = file_internal_descriptor_place(descriptor, unfinished, system_error_out);
   if (place == FILE_PLACE_UNKNOWN) {
-    return OPEN_FAILED;
+    return FILE_WRITE_FAILED;
   }
-  return (place == FILE_AT_PATH) ? OPEN_DONE : OPEN_AGAIN;
+  return (place == FILE_AT_PATH) ? FILE_OK : FILE_ALREADY_THERE;
 }
 
 /**
@@ -220,135 +220,145 @@ static enum open_status lock_at_path(int descriptor, const char *unfinished) {
  * @param mode_t permissions
  *   The permissions of the file when it is new.
  * @param int *descriptor_out
- *   Receives the descriptor for OPEN_DONE.
+ *   Receives the descriptor, for FILE_OK only.
+ * @param int *system_error_out
+ *   Receives the number of the reason.
  *
- * @return enum open_status
- *   What came of it. After a failure, a file that this call has created is gone again.
+ * @return enum file_status
+ *   What came of it. FILE_ALREADY_THERE says that another draft was faster, so it is worth another
+ *   try. After a failure, a file that this call has created is gone again.
  */
-static enum open_status try_to_open(const char *unfinished, mode_t permissions, int *descriptor_out) {
+static enum file_status try_to_open(const char *unfinished, mode_t permissions, int *descriptor_out, int *system_error_out) {
   struct opened_file file;
-  if (open_or_create(unfinished, permissions, &file) != 0) {
-    return (errno == EEXIST) ? OPEN_AGAIN : OPEN_FAILED;
+  enum file_status status = open_or_create(unfinished, permissions, &file, system_error_out);
+  if (status != FILE_OK) {
+    return status;
   }
-  enum open_status status = lock_at_path(file.descriptor, unfinished);
-  if (status == OPEN_DONE) {
+  status = lock_at_path(file.descriptor, unfinished, system_error_out);
+  if (status == FILE_OK) {
     *descriptor_out = file.descriptor;
-    return OPEN_DONE;
+    return FILE_OK;
   }
 
   // When another draft has the lock, it has found the new file, and writes to it.
-  if (status == OPEN_FAILED && file.is_new != 0 && errno != EWOULDBLOCK) {
-    file_internal_unfinished_delete_quietly(file.descriptor, unfinished);
+  bool has_other_draft = status == FILE_IN_USE || status == FILE_ALREADY_THERE;
+  if (file.is_new && !has_other_draft) {
+    file_internal_unfinished_discard(file.descriptor, unfinished);
   }
   file_internal_descriptor_unlock_and_close(file.descriptor);
   return status;
 }
 
 /** {@inheritdoc} */
-char* file_internal_unfinished_path(const char *path) {
+enum file_status file_internal_unfinished_path(const char *path, char **unfinished_out, int *system_error_out) {
+  *unfinished_out = NULL;
   if (path == NULL) {
-    errno = EINVAL;
-    return NULL;
+    return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
 
   // With the ending, the system would take an empty path for a file's name.
   if (path[0] == '\0') {
-    errno = ENOENT;
-    return NULL;
+    return file_internal_refuse(FILE_MISSING, ENOENT, system_error_out);
   }
   size_t path_length = strlen(path);
-  size_t suffix_size = sizeof(UNFINISHED_SUFFIX);
-  char *unfinished = file_internal_allocate_bytes(path_length + suffix_size);
-  if (unfinished == NULL) {
-    return NULL;
+  struct st_buffer *unfinished = st_buffer_create(path_length + sizeof(UNFINISHED_SUFFIX));
+  st_buffer_append(unfinished, path);
+  st_buffer_append(unfinished, UNFINISHED_SUFFIX);
+  *unfinished_out = st_buffer_finish(&unfinished);
+  if (*unfinished_out == NULL) {
+    return file_internal_refuse(FILE_NO_MEMORY, ENOMEM, system_error_out);
   }
-  memcpy(unfinished, path, path_length);
-  memcpy(&unfinished[path_length], UNFINISHED_SUFFIX, suffix_size);
-  return unfinished;
+  return FILE_OK;
 }
 
 /** {@inheritdoc} */
-int file_internal_find_earlier_file(const char *path, struct earlier_file *earlier) {
-  *earlier = (struct earlier_file){.is_there = 0, .permissions = NEW_FILE_PERMISSIONS};
+enum file_status file_internal_find_earlier_file(const char *path, struct earlier_file *earlier_out, int *system_error_out) {
+  *earlier_out = (struct earlier_file){.is_there = false, .permissions = NEW_FILE_PERMISSIONS};
   struct stat information;
-  if (file_internal_look_at_path(path, &information) != 0) {
-    return (errno == ENOENT) ? 0 : 1;
+  enum file_status status = file_internal_look_at_path(path, &information, system_error_out);
+  if (status == FILE_OK) {
+    earlier_out->is_there = true;
+    earlier_out->permissions = permissions_of(&information);
   }
-  earlier->is_there = 1;
-  earlier->permissions = permissions_of(&information);
-  return 0;
+  return (status == FILE_MISSING) ? FILE_OK : status;
 }
 
 /** {@inheritdoc} */
-int file_internal_unfinished_open(const char *unfinished, mode_t permissions) {
+enum file_status file_internal_unfinished_open(const char *unfinished, mode_t permissions, int *descriptor_out, int *system_error_out) {
+  *descriptor_out = NO_DESCRIPTOR;
   for (int i = 0; i < OPEN_LIMIT; i++) {
-    int descriptor = NO_DESCRIPTOR;
-    enum open_status status = try_to_open(unfinished, permissions, &descriptor);
-    if (status != OPEN_AGAIN) {
-      return descriptor;
+    enum file_status status = try_to_open(unfinished, permissions, descriptor_out, system_error_out);
+    if (status != FILE_ALREADY_THERE) {
+      return status;
     }
   }
-  errno = EWOULDBLOCK;
-  return NO_DESCRIPTOR;
+  return file_internal_refuse(FILE_IN_USE, EWOULDBLOCK, system_error_out);
 }
 
 /** {@inheritdoc} */
-int file_internal_unfinished_prepare(int descriptor, const struct earlier_file *earlier) {
+enum file_status file_internal_unfinished_prepare(int descriptor, const struct earlier_file *earlier, int *system_error_out) {
   struct stat information;
-  if (fstat(descriptor, &information) != 0) {
-    return 1;
-  }
-  if (ftruncate(descriptor, 0) != 0) {
-    return 1;
+  if (fstat(descriptor, &information) != 0 || ftruncate(descriptor, 0) != 0) {
+    return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
   }
 
   // Some file systems can't change them, so they are only changed when they differ.
   mode_t permissions = permissions_of(&information);
-  if (earlier->is_there == 0 || permissions == earlier->permissions) {
-    return 0;
+  if (!earlier->is_there || permissions == earlier->permissions) {
+    return FILE_OK;
   }
-  return (fchmod(descriptor, earlier->permissions) == 0) ? 0 : 1;
+  if (fchmod(descriptor, earlier->permissions) != 0) {
+    return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
+  }
+  return FILE_OK;
 }
 
 /** {@inheritdoc} */
-int file_internal_unfinished_delete(int descriptor, const char *unfinished) {
-  enum file_place place = file_internal_descriptor_place(descriptor, unfinished);
-  if (place == FILE_AT_PATH) {
-    return (unlink(unfinished) == 0) ? 0 : 1;
+enum file_status file_internal_unfinished_delete(int descriptor, const char *unfinished, int *system_error_out) {
+  enum file_place place = file_internal_descriptor_place(descriptor, unfinished, system_error_out);
+  if (place == FILE_PLACE_UNKNOWN) {
+    return FILE_WRITE_FAILED;
   }
 
   // What is there now belongs to another draft, and has to stay.
-  return (place == FILE_NOT_AT_PATH) ? 0 : 1;
+  if (place == FILE_AT_PATH && unlink(unfinished) != 0) {
+    return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
+  }
+  return FILE_OK;
 }
 
 /** {@inheritdoc} */
-void file_internal_unfinished_delete_quietly(int descriptor, const char *unfinished) {
-  int reason = errno;
-  (void)file_internal_unfinished_delete(descriptor, unfinished); // The first reason is the one that counts.
-  errno = reason;
+void file_internal_unfinished_discard(int descriptor, const char *unfinished) {
+  enum file_place place = file_internal_descriptor_place(descriptor, unfinished, NULL);
+  if (place == FILE_AT_PATH) {
+    (void)unlink(unfinished); // The caller has a failure to tell already.
+  }
 }
 
 /** {@inheritdoc} */
-int file_internal_unfinished_rename(int descriptor, const char *unfinished, const char *path) {
+enum file_status file_internal_unfinished_rename(int descriptor, const char *unfinished, const char *path, int *system_error_out) {
   // Somebody can have deleted the file, and another draft can have its place now.
-  enum file_place place = file_internal_descriptor_place(descriptor, unfinished);
-  if (place == FILE_NOT_AT_PATH) {
-    errno = ENOENT;
-    return 1;
-  }
+  enum file_place place = file_internal_descriptor_place(descriptor, unfinished, system_error_out);
   if (place == FILE_PLACE_UNKNOWN) {
-    return 1;
+    return FILE_WRITE_FAILED;
   }
-  return (rename(unfinished, path) == 0) ? 0 : 1;
+  if (place == FILE_NOT_AT_PATH) {
+    return file_internal_refuse(FILE_WRITE_FAILED, ENOENT, system_error_out);
+  }
+  if (rename(unfinished, path) != 0) {
+    return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
+  }
+  return FILE_OK;
 }
 
 /** {@inheritdoc} */
-int file_delete_draft(const char *path) {
-  char *unfinished = file_internal_unfinished_path(path);
-  if (unfinished == NULL) {
-    return 1;
+enum file_status file_delete_draft(const char *path, int *system_error_out) {
+  char *unfinished = NULL;
+  enum file_status status = file_internal_unfinished_path(path, &unfinished, system_error_out);
+  if (status != FILE_OK) {
+    return status;
   }
-  int status = unlink(unfinished);
+  status = file_delete(unfinished, system_error_out);
   allocator_free(unfinished);
-  return (status == 0) ? 0 : 1;
+  return status;
 }
