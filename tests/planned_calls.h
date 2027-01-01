@@ -24,6 +24,7 @@
 #ifndef PLANNED_CALLS_H
 #define PLANNED_CALLS_H
 
+#include <stdbool.h>
 #include <stddef.h>
 
 /**
@@ -140,10 +141,10 @@ void fail_call(enum system_call call, size_t number, int error);
  * @param enum system_call call
  *   The call.
  *
- * @return int
- *   1 when it is, and 0 when it has come or when none was planned.
+ * @return bool
+ *   True when it is, and false when it has come or when none was planned.
  */
-int is_failure_left(enum system_call call);
+bool is_failure_left(enum system_call call);
 
 /**
  * What a test does before a call, with what it gave for it.
@@ -169,10 +170,10 @@ void run_before_call(enum system_call call, step_function function, void *contex
  * @param enum system_call call
  *   The call.
  *
- * @return int
- *   1 when it has to fail, with the error in errno; otherwise 0.
+ * @return bool
+ *   True when it has to fail, with the error in errno.
  */
-int has_to_fail(enum system_call call);
+bool has_to_fail(enum system_call call);
 
 /**
  * Tell whether the last fsync() was for what a path leads to.
@@ -180,10 +181,10 @@ int has_to_fail(enum system_call call);
  * @param const char *path
  *   The path of a file or a folder.
  *
- * @return int
- *   1 when it was; otherwise 0.
+ * @return bool
+ *   True when it was.
  */
-int is_last_synced(const char *path);
+bool is_last_synced(const char *path);
 
 /**
  * Let the next answer of fstat() name another drive, as for a file with the same number

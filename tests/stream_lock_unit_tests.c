@@ -24,6 +24,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -50,16 +51,18 @@
  *
  * @param FILE *stream
  *   The stream.
+ * @param enum file_status expected_status
+ *   The status that the call has to give.
  * @param int expected_error
- *   What errno has to be.
+ *   The number that it has to give.
  *
- * @return int
- *   1 when it is refused with this reason; otherwise 0.
+ * @return bool
+ *   True when it is refused with this reason.
  */
-static int is_lock_refused(FILE *stream, int expected_error) {
-  errno = 0;
-  int status = file_lock(stream);
-  return has_failed_with(status == 1, expected_error);
+static bool is_lock_refused(FILE *stream, enum file_status expected_status, int expected_error) {
+  int system_error = NO_ANSWER;
+  enum file_status status = file_lock(stream, &system_error);
+  return is_right_answer(status, expected_status, system_error, expected_error);
 }
 
 /**
@@ -69,19 +72,19 @@ static int is_lock_refused(FILE *stream, int expected_error) {
  *   The number of failures.
  */
 static int check_two_streams(void) {
-  FILE *first = file_update(LOCKED_FILE);
-  FILE *second = file_open(LOCKED_FILE);
-  int status = file_lock(first);
-  int failure_count = unit_test_report(LOCK, status == 0, "a file that nobody has locked");
-  int is_refused = is_lock_refused(second, EWOULDBLOCK);
+  FILE *first = open_with(file_update, LOCKED_FILE);
+  FILE *second = open_with(file_open, LOCKED_FILE);
+  enum file_status status = file_lock(first, NULL);
+  int failure_count = unit_test_report(LOCK, status == FILE_OK, "a file that nobody has locked");
+  bool is_refused = is_lock_refused(second, FILE_IN_USE, EWOULDBLOCK);
   failure_count += unit_test_report(LOCK, is_refused, "a second stream of the same program is refused");
-  status = file_lock(first);
-  failure_count += unit_test_report(LOCK, status == 0, "the stream that has the lock gets it again");
-  int first_status = file_close(first);
-  status = file_lock(second);
-  failure_count += unit_test_report(LOCK, first_status == 0 && status == 0, "after file_close(), a stream that only reads gets the lock");
-  status = file_close(second);
-  return failure_count + unit_test_report("file_close()", status == 0, "a file that is locked");
+  status = file_lock(first, NULL);
+  failure_count += unit_test_report(LOCK, status == FILE_OK, "the stream that has the lock gets it again");
+  enum file_status first_status = file_close(first, NULL);
+  status = file_lock(second, NULL);
+  failure_count += unit_test_report(LOCK, first_status == FILE_OK && status == FILE_OK, "after file_close(), a stream that only reads gets the lock");
+  status = file_close(second, NULL);
+  return failure_count + unit_test_report("file_close()", status == FILE_OK, "a file that is locked");
 }
 
 /**
@@ -91,19 +94,19 @@ static int check_two_streams(void) {
  *   The number of failures.
  */
 static int check_kept_lock(void) {
-  FILE *first = file_update(LOCKED_FILE);
-  FILE *second = file_open(LOCKED_FILE);
-  FILE *third = file_open(LOCKED_FILE);
-  int lock_status = file_lock(first);
+  FILE *first = open_with(file_update, LOCKED_FILE);
+  FILE *second = open_with(file_open, LOCKED_FILE);
+  FILE *third = open_with(file_open, LOCKED_FILE);
+  int lock_status = (file_lock(first, NULL) != FILE_OK);
 
   // The lock of fcntl() would be gone after this.
-  int close_status = file_close(third);
-  int is_refused = is_lock_refused(second, EWOULDBLOCK);
-  int failure_count = unit_test_report(LOCK, lock_status + close_status == 0 && is_refused != 0, "closing another stream of the file leaves the lock");
-  int write_status = file_put_contents(LOCKED_FILE, "written without a lock");
-  failure_count += unit_test_report(LOCK, write_status == 0, "a program that doesn't ask can still write");
-  (void)file_close(first);
-  (void)file_close(second);
+  int close_status = (file_close(third, NULL) != FILE_OK);
+  bool is_refused = is_lock_refused(second, FILE_IN_USE, EWOULDBLOCK);
+  int failure_count = unit_test_report(LOCK, lock_status + close_status == 0 && is_refused, "closing another stream of the file leaves the lock");
+  enum file_status write_status = file_put_contents(LOCKED_FILE, "written without a lock", NULL);
+  failure_count += unit_test_report(LOCK, write_status == FILE_OK, "a program that doesn't ask can still write");
+  (void)file_close(first, NULL);
+  (void)file_close(second, NULL);
   return failure_count;
 }
 
@@ -114,13 +117,13 @@ static int check_kept_lock(void) {
  *   The number of failures.
  */
 static int check_new_file(void) {
-  FILE *old_stream = file_update(LOCKED_FILE);
-  int status = file_lock(old_stream);
-  status += file_delete(LOCKED_FILE);
-  FILE *new_stream = file_create(LOCKED_FILE);
-  status += file_lock(new_stream);
-  (void)file_close(old_stream);
-  (void)file_close(new_stream);
+  FILE *old_stream = open_with(file_update, LOCKED_FILE);
+  int status = (file_lock(old_stream, NULL) != FILE_OK);
+  status += (file_delete(LOCKED_FILE, NULL) != FILE_OK);
+  FILE *new_stream = open_with(file_create, LOCKED_FILE);
+  status += (file_lock(new_stream, NULL) != FILE_OK);
+  (void)file_close(old_stream, NULL);
+  (void)file_close(new_stream, NULL);
   return unit_test_report(LOCK, status == 0, "a new file with the same path isn't locked");
 }
 
@@ -136,8 +139,9 @@ static FILE *second_stream;
  *   0 when it has the lock; otherwise 1.
  */
 static int lock_in_second_program(void) {
-  second_stream = file_update(LOCKED_FILE);
-  return file_lock(second_stream);
+  second_stream = open_with(file_update, LOCKED_FILE);
+  enum file_status status = file_lock(second_stream, NULL);
+  return (status == FILE_OK) ? 0 : 1;
 }
 
 /**
@@ -159,13 +163,13 @@ static int keep_streams(void) {
 static int check_killed_program(void) {
   pid_t program = start_second_program(lock_in_second_program);
   int failure_count = unit_test_report(LOCK, program > 0, "another program gets the lock");
-  FILE *stream = file_update(LOCKED_FILE);
-  int is_refused = is_lock_refused(stream, EWOULDBLOCK);
+  FILE *stream = open_with(file_update, LOCKED_FILE);
+  bool is_refused = is_lock_refused(stream, FILE_IN_USE, EWOULDBLOCK);
   failure_count += unit_test_report(LOCK, is_refused, "a file that another program has locked is refused");
-  int is_killed = kill_second_program(program);
-  int status = file_lock(stream);
-  (void)file_close(stream);
-  return failure_count + unit_test_report(LOCK, is_killed != 0 && status == 0, "a program that is killed lets go of the lock");
+  bool is_killed = kill_second_program(program);
+  enum file_status status = file_lock(stream, NULL);
+  (void)file_close(stream, NULL);
+  return failure_count + unit_test_report(LOCK, is_killed && status == FILE_OK, "a program that is killed lets go of the lock");
 }
 
 /**
@@ -175,17 +179,17 @@ static int check_killed_program(void) {
  *   The number of failures.
  */
 static int check_shared_lock(void) {
-  FILE *stream = file_update(LOCKED_FILE);
-  int lock_status = file_lock(stream);
+  FILE *stream = open_with(file_update, LOCKED_FILE);
+  int lock_status = (file_lock(stream, NULL) != FILE_OK);
   pid_t program = start_second_program(keep_streams);
-  int close_status = file_close(stream);
-  stream = file_update(LOCKED_FILE);
-  int is_refused = is_lock_refused(stream, EWOULDBLOCK);
-  int failure_count = unit_test_report(LOCK, lock_status + close_status == 0 && program > 0 && is_refused != 0, "a child of fork() keeps the lock");
-  int is_killed = kill_second_program(program);
-  int status = file_lock(stream);
-  (void)file_close(stream);
-  return failure_count + unit_test_report(LOCK, is_killed != 0 && status == 0, "the lock ends with the last one that shares it");
+  int close_status = (file_close(stream, NULL) != FILE_OK);
+  stream = open_with(file_update, LOCKED_FILE);
+  bool is_refused = is_lock_refused(stream, FILE_IN_USE, EWOULDBLOCK);
+  int failure_count = unit_test_report(LOCK, lock_status + close_status == 0 && program > 0 && is_refused, "a child of fork() keeps the lock");
+  bool is_killed = kill_second_program(program);
+  enum file_status status = file_lock(stream, NULL);
+  (void)file_close(stream, NULL);
+  return failure_count + unit_test_report(LOCK, is_killed && status == FILE_OK, "the lock ends with the last one that shares it");
 }
 
 /**
@@ -195,12 +199,12 @@ static int check_shared_lock(void) {
  *   The number of failures.
  */
 static int check_no_file(void) {
-  int is_refused = is_lock_refused(NULL, EINVAL);
+  bool is_refused = is_lock_refused(NULL, FILE_BAD_ARGUMENT, EINVAL);
   int failure_count = unit_test_report(LOCK, is_refused, "without a stream");
   char text[] = "a text in the memory";
   FILE *stream = fmemopen(text, sizeof(text), "rb");
-  is_refused = stream != NULL && is_lock_refused(stream, EBADF);
-  (void)file_close(stream);
+  is_refused = stream != NULL && is_lock_refused(stream, FILE_WRITE_FAILED, EBADF);
+  (void)file_close(stream, NULL);
   return failure_count + unit_test_report(LOCK, is_refused, "a stream without a file");
 }
 
@@ -231,7 +235,14 @@ struct system_answer {
   int error;
 
   /**
-   * The error that file_lock() must give, or 0 when it must succeed.
+   * The status that file_lock() must give.
+   *
+   * @var enum file_status status.
+   */
+  enum file_status status;
+
+  /**
+   * The number that it must give, or 0 when it must succeed.
    *
    * @var int expected_error.
    */
@@ -242,14 +253,14 @@ struct system_answer {
  * The answers.
  */
 static const struct system_answer system_answers[] = {
-  {"a signal comes in between", 1, 0, 0},
-  {"many signals come in between", 100, 0, 0},
-  {"a signal comes, and the file is in use", 1, EWOULDBLOCK, EWOULDBLOCK},
-  {"the file system has no locks (ENOLCK)", 0, ENOLCK, ENOLCK},
-  {"the file system has no locks (ENOTSUP)", 0, ENOTSUP, ENOLCK},
-  {"the file system has no locks (EOPNOTSUPP)", 0, EOPNOTSUPP, ENOLCK},
-  {"a network drive wants a stream that can write", 0, EBADF, EBADF},
-  {"an error that means something else", 0, EIO, EIO},
+  {"a signal comes in between", 1, 0, FILE_OK, 0},
+  {"many signals come in between", 100, 0, FILE_OK, 0},
+  {"a signal comes, and the file is in use", 1, EWOULDBLOCK, FILE_IN_USE, EWOULDBLOCK},
+  {"the file system has no locks (ENOLCK)", 0, ENOLCK, FILE_NO_LOCKS, ENOLCK},
+  {"the file system has no locks (ENOTSUP)", 0, ENOTSUP, FILE_NO_LOCKS, ENOLCK},
+  {"the file system has no locks (EOPNOTSUPP)", 0, EOPNOTSUPP, FILE_NO_LOCKS, ENOLCK},
+  {"a network drive wants a stream that can write", 0, EBADF, FILE_WRITE_FAILED, EBADF},
+  {"an error that means something else", 0, EIO, FILE_WRITE_FAILED, EIO},
 };
 
 /**
@@ -291,8 +302,9 @@ static void plan_answer(void *context) {
 }
 
 /**
- * Lock the file while the system gives one of the answers, and try it with a second stream. A
- * lock that more than one stream can have would be given to that one too.
+ * Lock the file while the system gives one of the answers, and try it with a second stream, for
+ * which the system gives the same answer. A lock that more than one stream can have would be given
+ * to that one too.
  *
  * @param const struct system_answer *answer
  *   The answer.
@@ -302,20 +314,21 @@ static void plan_answer(void *context) {
  *   otherwise 1.
  */
 static int check_system_answer(const struct system_answer *answer) {
-  FILE *stream = file_update(LOCKED_FILE);
+  FILE *stream = open_with(file_update, LOCKED_FILE);
   struct lock_plan plan = {.answer = answer, .call_count = 0};
   run_before_call(CALL_FLOCK, plan_answer, &plan);
-  errno = 0;
-  int status = file_lock(stream);
-  int is_right = (answer->expected_error == 0) ? (status == 0) : has_failed_with(status == 1, answer->expected_error);
-  is_right = is_right != 0 && plan.call_count == answer->signal_count + 1;
-  FILE *other_stream = file_update(LOCKED_FILE);
+  int system_error = NO_ANSWER;
+  enum file_status status = file_lock(stream, &system_error);
+  bool is_right = is_right_answer(status, answer->status, system_error, answer->expected_error);
+  is_right = is_right && plan.call_count == answer->signal_count + 1;
+  FILE *other_stream = open_with(file_update, LOCKED_FILE);
   plan.call_count = 0;
-  int second_status = file_lock(other_stream);
+  enum file_status second_status = file_lock(other_stream, NULL);
+  enum file_status expected_status = (answer->error == 0) ? FILE_IN_USE : answer->status;
   run_before_call(CALL_FLOCK, NULL, NULL);
-  int close_status = file_close(other_stream);
-  close_status += file_close(stream);
-  return unit_test_report(LOCK, is_right != 0 && second_status == 1 && close_status == 0, answer->name);
+  int close_status = (file_close(other_stream, NULL) != FILE_OK);
+  close_status += (file_close(stream, NULL) != FILE_OK);
+  return unit_test_report(LOCK, is_right && second_status == expected_status && close_status == 0, answer->name);
 }
 
 /** {@inheritdoc} */

@@ -1,0 +1,72 @@
+/*
+  +----------------------------------------------------------------------+
+  | Copyright 2024-2026 Adrián Morelos                                   |
+  +----------------------------------------------------------------------+
+  | This source file is subject to the Apache License 2.0 that is        |
+  | bundled with this package in the file LICENSE, and is available      |
+  | through the World Wide Web at                                        |
+  | <https://www.apache.org/licenses/LICENSE-2.0>.                       |
+  |                                                                      |
+  | SPDX-License-Identifier: Apache-2.0                                  |
+  +----------------------------------------------------------------------+
+  | Author: Adrián Morelos <https://github.com/adrian-tech-enthusiast>   |
+  +----------------------------------------------------------------------+
+*/
+
+/**
+ * @file file_place.h
+ * @brief Ask what stands at a path, and delete a file.
+ *
+ * An answer is about the moment of the call. Another program can create or delete something right
+ * after it.
+ */
+
+#ifndef FILE_PLACE_H
+#define FILE_PLACE_H
+
+#include "file_status_codes.h"
+
+/**
+ * Find out whether something has a path: a file, a folder, a link, a pipe or anything else.
+ *
+ * The question is whether the path is free. So a symbolic link counts itself, also when it leads
+ * to nothing: file_create() and file_create_folder() can't create anything there.
+ *
+ * To create a file only when there is none, call file_create(), which does both in one step.
+ *
+ * The answer is none of yes and no, so compare it with the name of a value. In
+ * "if (file_exists(path, NULL))", the answer "nobody knows" would count as "it is there".
+ *
+ * @param const char *path
+ *   The path.
+ * @param int *system_error_out
+ *   Receives the number of the reason when nobody knows, and 0 otherwise. It may be NULL.
+ *
+ * @return enum file_find_status
+ *   FILE_NOT_FOUND only when the system says that nothing is there, also when a folder above is
+ *   missing. An empty path is not found too, although nothing can be created there. FILE_FOUND
+ *   when something is there. FILE_SEARCH_FAILED when the path is NULL, or the system can't say it,
+ *   such as EACCES for a folder above that the program may not search, and ENOTDIR when a file
+ *   stands in the place of a folder above.
+ */
+enum file_find_status file_exists(const char *path, int *system_error_out);
+
+/**
+ * Delete a file. A folder is refused, also an empty one.
+ *
+ * It needs a POSIX system: remove(), the function of C, deletes empty folders too.
+ *
+ * @param const char *path
+ *   The path of the file.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
+ *
+ * @return enum file_status
+ *   FILE_OK when the file is gone. FILE_MISSING when nothing stands at the path, FILE_WRONG_KIND
+ *   for a folder, FILE_WRITE_FAILED when the system refuses, and FILE_BAD_ARGUMENT for a path that
+ *   is NULL. Some systems don't say that it is a folder, and give EPERM: then the answer is
+ *   FILE_WRITE_FAILED.
+ */
+enum file_status file_delete(const char *path, int *system_error_out);
+
+#endif // FILE_PLACE_H

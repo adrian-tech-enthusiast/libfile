@@ -19,6 +19,7 @@
  */
 
 #include <errno.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -87,7 +88,7 @@ static char file_bytes[PLACE + LONGEST_REST];
  *   The stream, which the caller closes, or NULL.
  */
 static FILE* open_at(const char *path, long place) {
-  FILE *stream = file_open(path);
+  FILE *stream = open_with(file_open, path);
   if (stream != NULL && fseek(stream, place, SEEK_SET) != 0) {
     (void)fclose(stream); // The check fails anyway.
     return NULL;
@@ -109,16 +110,18 @@ static FILE* open_at(const char *path, long place) {
 static int check_taken(size_t rest_length, size_t limit) {
   FILE *stream = open_at(REST_FILE, PLACE);
   size_t length = UNTOUCHED_LENGTH;
-  char *rest = file_read_rest(stream, limit, &length);
-  int is_same = rest != NULL && length == rest_length;
-  if (is_same != 0) {
+  int system_error = NO_ANSWER;
+  char *rest = NULL;
+  enum file_status status = file_read_rest(stream, limit, &rest, &length, &system_error);
+  bool is_same = status == FILE_OK && system_error == 0 && length == rest_length;
+  if (is_same) {
     is_same = memcmp(rest, &file_bytes[PLACE], length) == 0 && rest[length] == '\0';
   }
   allocator_free(rest);
-  int close_status = file_close(stream);
+  enum file_status close_status = file_close(stream, NULL);
   char name[NAME_SIZE];
   (void)snprintf(name, sizeof(name), "%zu bytes are left, with a limit of %zu", rest_length, limit);
-  return unit_test_report(READ_REST, is_same != 0 && close_status == 0, name);
+  return unit_test_report(READ_REST, is_same && close_status == FILE_OK, name);
 }
 
 /**
@@ -128,22 +131,25 @@ static int check_taken(size_t rest_length, size_t limit) {
  *   The stream, or NULL.
  * @param size_t limit
  *   The limit.
- * @param int error
- *   What errno has to be.
+ * @param enum file_status expected_status
+ *   The status that the call has to give.
+ * @param int expected_error
+ *   The number that it has to give.
  * @param const char *name
  *   The name of the check.
  *
  * @return int
  *   0 when it is refused and the place for the length is as it was, otherwise 1.
  */
-static int check_refused(FILE *stream, size_t limit, int error, const char *name) {
+static int check_refused(FILE *stream, size_t limit, enum file_status expected_status, int expected_error, const char *name) {
   size_t length = UNTOUCHED_LENGTH;
-  errno = 0;
-  char *rest = file_read_rest(stream, limit, &length);
-  int is_refused = has_failed_with(rest == NULL, error);
+  int system_error = NO_ANSWER;
+  char *rest = NULL;
+  enum file_status status = file_read_rest(stream, limit, &rest, &length, &system_error);
+  bool is_refused = rest == NULL && is_right_answer(status, expected_status, system_error, expected_error);
   allocator_free(rest);
-  (void)file_close(stream); // Some of the streams have failed before, and one is NULL.
-  return unit_test_report(READ_REST, is_refused != 0 && length == UNTOUCHED_LENGTH, name);
+  (void)file_close(stream, NULL); // Some of the streams have failed before, and one is NULL.
+  return unit_test_report(READ_REST, is_refused && length == 0, name);
 }
 
 /**
@@ -169,7 +175,7 @@ static int check_limits(void) {
     if (length > 0) {
       FILE *stream = open_at(REST_FILE, PLACE);
       (void)snprintf(name, sizeof(name), "%zu bytes are left, and are refused with a limit of %zu", length, length - 1);
-      failure_count += check_refused(stream, length - 1, EFBIG, name);
+      failure_count += check_refused(stream, length - 1, FILE_TOO_LARGE, EFBIG, name);
     }
   }
   return failure_count;
@@ -182,10 +188,10 @@ static int check_limits(void) {
  *   The number of failures.
  */
 static int check_endless_device(void) {
-  FILE *stream = file_open(ENDLESS_DEVICE);
-  int failure_count = check_refused(stream, 0, EFBIG, "a device without an end, with a limit of 0");
-  stream = file_open(ENDLESS_DEVICE);
-  return failure_count + check_refused(stream, 1000000, EFBIG, "a device without an end, with a limit of 1000000");
+  FILE *stream = open_with(file_open, ENDLESS_DEVICE);
+  int failure_count = check_refused(stream, 0, FILE_TOO_LARGE, EFBIG, "a device without an end, with a limit of 0");
+  stream = open_with(file_open, ENDLESS_DEVICE);
+  return failure_count + check_refused(stream, 1000000, FILE_TOO_LARGE, EFBIG, "a device without an end, with a limit of 1000000");
 }
 
 /**
@@ -203,9 +209,10 @@ static int check_endless_device(void) {
  */
 static int check_text(FILE *stream, const char *expected, const char *name) {
   size_t length = UNTOUCHED_LENGTH;
-  char *rest = file_read_rest(stream, SIZE_MAX, &length);
+  char *rest = NULL;
+  enum file_status status = file_read_rest(stream, SIZE_MAX, &rest, &length, NULL);
   size_t expected_length = strlen(expected);
-  int is_same = rest != NULL && length == expected_length && strcmp(rest, expected) == 0;
+  bool is_same = status == FILE_OK && length == expected_length && strcmp(rest, expected) == 0;
   allocator_free(rest);
   return unit_test_report(READ_REST, is_same, name);
 }
@@ -219,28 +226,29 @@ static int check_text(FILE *stream, const char *expected, const char *name) {
 static int check_one_stream(void) {
   int prepare_status = file_prepare(REST_FILE, "one\ntwo\nthree");
   int failure_count = unit_test_report(READ_REST, prepare_status == 0, "a file with three lines is there");
-  FILE *stream = file_open(REST_FILE);
+  FILE *stream = open_with(file_open, REST_FILE);
   char *line = NULL;
   size_t length = 0;
-  enum file_line_status line_status = file_read_line(stream, 100, &line, &length);
+  enum file_line_status line_status = file_read_line(stream, 100, &line, &length, NULL);
   allocator_free(line);
   failure_count += unit_test_report(READ_REST, line_status == FILE_LINE, "a line is read first");
   failure_count += check_text(stream, "two\nthree", "then the two other lines are the rest");
-  line_status = file_read_line(stream, 100, &line, &length);
+  line_status = file_read_line(stream, 100, &line, &length, NULL);
   allocator_free(line);
   failure_count += unit_test_report(READ_REST, line_status == FILE_END, "no line follows the rest");
   failure_count += check_text(stream, "", "nothing is left the second time");
 
   // A refusal leaves the stream as it can be used after fseek().
   int seek_status = fseek(stream, 0, SEEK_SET);
-  char *rest = file_read_rest(stream, 5, &length);
-  failure_count += unit_test_report(READ_REST, seek_status == 0 && rest == NULL, "from the start, there is too much");
+  char *rest = NULL;
+  enum file_status status = file_read_rest(stream, 5, &rest, &length, NULL);
+  failure_count += unit_test_report(READ_REST, seek_status == 0 && status == FILE_TOO_LARGE, "from the start, there is too much");
   allocator_free(rest);
   seek_status = fseek(stream, 4, SEEK_SET);
   failure_count += unit_test_report(READ_REST, seek_status == 0, "back to the second line");
   failure_count += check_text(stream, "two\nthree", "after a refusal, the rest is read again");
-  int close_status = file_close(stream);
-  return failure_count + unit_test_report(READ_REST, close_status == 0, "the stream has seen no failure");
+  enum file_status close_status = file_close(stream, NULL);
+  return failure_count + unit_test_report(READ_REST, close_status == FILE_OK, "the stream has seen no failure");
 }
 
 /**
@@ -252,13 +260,13 @@ static int check_one_stream(void) {
 static int check_replaced_file(void) {
   int prepare_status = file_prepare(REST_FILE, "the file that is open");
   prepare_status += file_prepare(OTHER_FILE, "another file");
-  FILE *stream = file_open(REST_FILE);
+  FILE *stream = open_with(file_open, REST_FILE);
   int rename_status = rename(OTHER_FILE, REST_FILE);
-  int is_replaced = file_holds(REST_FILE, "another file");
-  int failure_count = unit_test_report(READ_REST, prepare_status == 0 && rename_status == 0 && is_replaced != 0, "another file has the path");
+  bool is_replaced = file_holds(REST_FILE, "another file");
+  int failure_count = unit_test_report(READ_REST, prepare_status == 0 && rename_status == 0 && is_replaced, "another file has the path");
   failure_count += check_text(stream, "the file that is open", "the rest is that of the open file");
-  int close_status = file_close(stream);
-  return failure_count + unit_test_report(READ_REST, close_status == 0, "the open file is closed");
+  enum file_status close_status = file_close(stream, NULL);
+  return failure_count + unit_test_report(READ_REST, close_status == FILE_OK, "the open file is closed");
 }
 
 /**
@@ -270,13 +278,14 @@ static int check_replaced_file(void) {
 static int check_unreadable_streams(void) {
   int prepare_status = file_prepare(REST_FILE, "a text");
   int failure_count = unit_test_report(READ_REST, prepare_status == 0, "a file with a text is there");
-  failure_count += check_refused(NULL, 100, EINVAL, "without a stream");
-  FILE *stream = file_open(REST_FOLDER);
-  failure_count += check_refused(stream, 100, EISDIR, "a folder");
-  stream = file_open(REST_FILE);
-  errno = 0;
-  char *rest = file_read_rest(stream, 100, NULL);
-  int is_refused = has_failed_with(rest == NULL, EINVAL);
+  failure_count += check_refused(NULL, 100, FILE_BAD_ARGUMENT, EINVAL, "without a stream");
+  FILE *stream = open_with(file_open, REST_FOLDER);
+  failure_count += check_refused(stream, 100, FILE_WRONG_KIND, EISDIR, "a folder");
+  stream = open_with(file_open, REST_FILE);
+  int system_error = NO_ANSWER;
+  char *rest = NULL;
+  enum file_status status = file_read_rest(stream, 100, &rest, NULL, &system_error);
+  bool is_refused = rest == NULL && is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
   failure_count += unit_test_report(READ_REST, is_refused, "without a place for the length");
   allocator_free(rest);
 
@@ -284,22 +293,23 @@ static int check_unreadable_streams(void) {
   int character = fputc('x', stream);
   int seek_status = fseek(stream, 0, SEEK_SET);
   size_t length = 0;
-  errno = 0;
-  rest = file_read_rest(stream, 100, &length);
-  is_refused = has_failed_with(rest == NULL, EIO);
-  failure_count += unit_test_report(READ_REST, character == EOF && seek_status == 0 && is_refused != 0, "a stream that has failed before");
+  system_error = NO_ANSWER;
+  rest = NULL;
+  status = file_read_rest(stream, 100, &rest, &length, &system_error);
+  is_refused = rest == NULL && is_right_answer(status, FILE_READ_FAILED, system_error, EIO);
+  failure_count += unit_test_report(READ_REST, character == EOF && seek_status == 0 && is_refused, "a stream that has failed before");
   allocator_free(rest);
   clearerr(stream);
   failure_count += check_text(stream, "a text", "the same stream after clearerr()");
-  int close_status = file_close(stream);
-  failure_count += unit_test_report(READ_REST, close_status == 0, "the stream that had failed is closed");
-  stream = file_overwrite(REST_FILE);
-  return failure_count + check_refused(stream, 100, EBADF, "a stream that only writes");
+  enum file_status close_status = file_close(stream, NULL);
+  failure_count += unit_test_report(READ_REST, close_status == FILE_OK, "the stream that had failed is closed");
+  stream = open_with(file_overwrite, REST_FILE);
+  return failure_count + check_refused(stream, 100, FILE_READ_FAILED, EBADF, "a stream that only writes");
 }
 
 /** {@inheritdoc} */
 int run_read_rest_unit_tests(void) {
-  if (file_create_folder(REST_FOLDER) != 0) {
+  if (file_create_folder(REST_FOLDER, NULL) != FILE_OK) {
     (void)unit_test_report(READ_REST, 0, "the folder of its tests is there");
     return EXIT_FAILURE;
   }

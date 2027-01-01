@@ -19,12 +19,16 @@
  *   filehelper_analyzer.h.
  */
 
+#include <errno.h>
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <test.h>
 #include "../include/filehelper_analyzer.h"
 #include "analyzer_parameters.h"
 #include "analyzer_unit_tests.h"
+#include "planned_calls.h"
 #include "test_files.h"
 
 /**
@@ -39,32 +43,44 @@
 #define MISSING_FOLDER_FILE "analyzer_unit_tests/file.txt"
 
 /**
+ * Start a draft of the tests' file, with the functions of the header.
+ *
+ * @return struct file_draft*
+ *   The draft, or NULL.
+ */
+static struct file_draft* start_analyzer_draft(void) {
+  struct file_draft *draft = NULL;
+  (void)file_draft_start(ANALYZER_FILE, &draft, NULL); // It gives NULL when it fails.
+  return draft;
+}
+
+/**
  * Hand drafts to the functions that finish them, one of them with a stream that has failed.
  *
  * @return int
  *   The number of failures.
  */
 static int check_drafts(void) {
-  struct file_draft *draft = file_draft_start(ANALYZER_FILE);
+  struct file_draft *draft = start_analyzer_draft();
   if (draft == NULL) {
     return unit_test_report(HEADER, 0, "a draft for a text");
   }
-  int write_status = write_draft(draft, "a text");
-  int is_right = (write_status == 0 && file_holds(ANALYZER_FILE, "a text"));
+  int write_status = write_draft(&draft, "a text");
+  bool is_right = write_status == 0 && file_holds(ANALYZER_FILE, "a text");
   int failure_count = unit_test_report(HEADER, is_right, "a function writes into the draft of its caller");
-  draft = file_draft_start(ANALYZER_FILE);
+  draft = start_analyzer_draft();
   if (draft == NULL) {
     return failure_count + unit_test_report(HEADER, 0, "a draft without a text");
   }
-  int finish_status = finish_draft(draft);
+  int finish_status = finish_draft(&draft);
   failure_count += unit_test_report(HEADER, finish_status == 0, "a function finishes the draft of its caller");
-  draft = file_draft_start(ANALYZER_FILE);
+  draft = start_analyzer_draft();
   if (draft == NULL) {
     return failure_count + unit_test_report(HEADER, 0, "a draft for a failure");
   }
   FILE *stream = file_draft_stream(draft);
   (void)fgetc(stream); // The stream only writes, so this call fails.
-  finish_status = finish_draft(draft);
+  finish_status = finish_draft(&draft);
   return failure_count + unit_test_report(HEADER, finish_status == 1, "it says that the draft's stream had failed");
 }
 
@@ -76,7 +92,7 @@ static int check_drafts(void) {
  */
 static int check_unasked_drafts(void) {
   int write_status = write_through_draft(ANALYZER_FILE, "another text");
-  int is_right = (write_status == 0 && file_holds(ANALYZER_FILE, "another text"));
+  bool is_right = write_status == 0 && file_holds(ANALYZER_FILE, "another text");
   int failure_count = unit_test_report(HEADER, is_right, "a function asks only for the stream of its draft");
   write_status = write_through_draft(MISSING_FOLDER_FILE, "never written");
   return failure_count + unit_test_report(HEADER, write_status == 1, "a missing draft has no stream");
@@ -90,24 +106,74 @@ static int check_unasked_drafts(void) {
  */
 static int check_streams(void) {
   int prepare_status = file_prepare(ANALYZER_FILE, "ab");
-  FILE *stream = file_open(ANALYZER_FILE);
-  int has_failed = (prepare_status != 0 || stream == NULL);
-  has_failed += has_failed_line(stream);
-  has_failed += has_failed_rest(stream);
-  has_failed += file_close(stream);
-  int failure_count = unit_test_report(HEADER, has_failed == 0, "a line and a rest of the caller's stream");
-  stream = file_overwrite(ANALYZER_FILE);
-  if (stream == NULL) {
+  FILE *stream = NULL;
+  enum file_status open_status = file_open(ANALYZER_FILE, &stream, NULL);
+  bool has_line_failed = has_failed_line(stream);
+  bool has_rest_failed = has_failed_rest(stream);
+  enum file_status close_status = file_close(stream, NULL);
+  bool is_opened = prepare_status == 0 && open_status == FILE_OK && close_status == FILE_OK;
+  int failure_count = unit_test_report(HEADER, is_opened && !has_line_failed && !has_rest_failed, "a line and a rest of the caller's stream");
+  if (file_overwrite(ANALYZER_FILE, &stream, NULL) != FILE_OK) {
     return failure_count + unit_test_report(HEADER, 0, "a stream to write");
   }
-  int is_failed_line = has_failed_line(stream);
+  bool is_failed_line = has_failed_line(stream);
   clearerr(stream);
-  int is_failed_rest = has_failed_rest(stream);
-  int is_failed_again = has_failed_line(stream);
-  (void)file_close(stream);
-  failure_count += unit_test_report(HEADER, is_failed_line != 0, "a line of a stream that only writes");
-  failure_count += unit_test_report(HEADER, is_failed_rest != 0, "a rest of a stream that only writes");
-  return failure_count + unit_test_report(HEADER, is_failed_again != 0, "a line of a stream that has failed already");
+  bool is_failed_rest = has_failed_rest(stream);
+  bool is_failed_again = has_failed_line(stream);
+  (void)file_close(stream, NULL);
+  failure_count += unit_test_report(HEADER, is_failed_line, "a line of a stream that only writes");
+  failure_count += unit_test_report(HEADER, is_failed_rest, "a rest of a stream that only writes");
+  return failure_count + unit_test_report(HEADER, is_failed_again, "a line of a stream that has failed already");
+}
+
+/**
+ * Call the functions for a stream without what they need, and let the system refuse two calls.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_refused_streams(void) {
+  int system_error = NO_ANSWER;
+  enum file_status status = file_open(ANALYZER_FILE, NULL, &system_error);
+  bool is_right = is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
+  int failure_count = unit_test_report(HEADER, is_right, "without a place for the stream, no file is opened");
+  char *line = NULL;
+  size_t length = 0;
+  enum file_line_status line_status = file_read_line(NULL, 1, &line, &length, &system_error);
+  is_right = line_status == FILE_LINE_FAILED && system_error == EINVAL;
+  failure_count += unit_test_report(HEADER, is_right, "a line without a stream says so with the number");
+
+  FILE *stream = open_with(file_overwrite, ANALYZER_FILE);
+  fail_call(CALL_FSEEK, 1, EIO);
+  status = file_cut(stream, 0, &system_error);
+  is_right = is_right_answer(status, FILE_WRITE_FAILED, system_error, EIO);
+  failure_count += unit_test_report(HEADER, is_right, "the system can't go to the end");
+  fail_call(CALL_FCLOSE, 1, ENOSPC);
+  status = file_close(stream, &system_error);
+  is_right = is_right_answer(status, FILE_WRITE_FAILED, system_error, ENOSPC);
+  return failure_count + unit_test_report(HEADER, is_right, "the system can't close the file");
+}
+
+/**
+ * Call the functions for a draft without what they need.
+ *
+ * @return int
+ *   The number of failures.
+ */
+static int check_refused_drafts(void) {
+  int system_error = NO_ANSWER;
+  enum file_status status = file_draft_start(ANALYZER_FILE, NULL, &system_error);
+  bool is_right = is_right_answer(status, FILE_BAD_ARGUMENT, system_error, EINVAL);
+  int failure_count = unit_test_report(HEADER, is_right, "without a place for the draft, none is started");
+  status = file_draft_finish(NULL, FILE_SYNCED, NULL);
+  enum file_status open_status = file_draft_finish_open(NULL, FILE_SYNCED, NULL, NULL);
+  enum file_status abandon_status = file_draft_abandon(NULL, NULL);
+  is_right = status == FILE_BAD_ARGUMENT && open_status != FILE_OK && abandon_status == FILE_OK;
+  failure_count += unit_test_report(HEADER, is_right, "without the address of a pointer, no draft ends");
+  struct file_draft *draft = start_analyzer_draft();
+  status = file_draft_finish_open(&draft, FILE_SYNCED, NULL, NULL);
+  is_right = status != FILE_OK && draft == NULL;
+  return failure_count + unit_test_report(HEADER, is_right, "without a place for its stream, the draft ends");
 }
 
 /** {@inheritdoc} */
@@ -115,6 +181,8 @@ int run_analyzer_unit_tests(void) {
   int failure_count = check_drafts();
   failure_count += check_unasked_drafts();
   failure_count += check_streams();
+  failure_count += check_refused_streams();
+  failure_count += check_refused_drafts();
   (void)remove(ANALYZER_FILE);
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

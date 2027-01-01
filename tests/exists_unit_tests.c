@@ -24,6 +24,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <errno.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -58,12 +59,6 @@
 #define PATH_SIZE 400
 
 /**
- * What errno holds before each call. An answer that is no failure leaves it there. No call of the
- * tests or of the library gives it, and spoiled_errno.c neither.
- */
-#define EARLIER_ERROR ECHILD
-
-/**
  * A path, and the answer.
  */
 struct exists_case {
@@ -85,34 +80,34 @@ struct exists_case {
   /**
    * The answer.
    *
-   * @var enum file_search_status status.
+   * @var enum file_find_status status.
    */
-  enum file_search_status status;
+  enum file_find_status status;
 
   /**
-   * What errno has to be.
+   * The number that it has to give: 0 for both answers, and the reason when it has none.
    *
-   * @var int error.
+   * @var int system_error.
    */
-  int error;
+  int system_error;
 };
 
 /**
  * The paths.
  */
 static const struct exists_case exists_cases[] = {
-  {"a file", TEST_FILE, FILE_FOUND, EARLIER_ERROR},
-  {"a hidden file", HIDDEN_FILE, FILE_FOUND, EARLIER_ERROR},
-  {"a folder", TEST_FOLDER, FILE_FOUND, EARLIER_ERROR},
-  {"a folder with a slash at the end", TEST_FOLDER "/", FILE_FOUND, EARLIER_ERROR},
-  {"a pipe", TEST_PIPE, FILE_FOUND, EARLIER_ERROR},
-  {"a link to a file", LINK_TO_FILE, FILE_FOUND, EARLIER_ERROR},
-  {"a link to nothing", LINK_TO_NOTHING, FILE_FOUND, EARLIER_ERROR},
-  {"a link to itself", LINK_TO_ITSELF, FILE_FOUND, EARLIER_ERROR},
-  {"nothing", TEST_FOLDER "/missing", FILE_NOT_FOUND, EARLIER_ERROR},
-  {"nothing, in a folder that is missing", TEST_FOLDER "/missing/file", FILE_NOT_FOUND, EARLIER_ERROR},
-  {"nothing, where a link to nothing should be a folder", LINK_TO_NOTHING "/file", FILE_NOT_FOUND, EARLIER_ERROR},
-  {"an empty path", "", FILE_NOT_FOUND, EARLIER_ERROR},
+  {"a file", TEST_FILE, FILE_FOUND, 0},
+  {"a hidden file", HIDDEN_FILE, FILE_FOUND, 0},
+  {"a folder", TEST_FOLDER, FILE_FOUND, 0},
+  {"a folder with a slash at the end", TEST_FOLDER "/", FILE_FOUND, 0},
+  {"a pipe", TEST_PIPE, FILE_FOUND, 0},
+  {"a link to a file", LINK_TO_FILE, FILE_FOUND, 0},
+  {"a link to nothing", LINK_TO_NOTHING, FILE_FOUND, 0},
+  {"a link to itself", LINK_TO_ITSELF, FILE_FOUND, 0},
+  {"nothing", TEST_FOLDER "/missing", FILE_NOT_FOUND, 0},
+  {"nothing, in a folder that is missing", TEST_FOLDER "/missing/file", FILE_NOT_FOUND, 0},
+  {"nothing, where a link to nothing should be a folder", LINK_TO_NOTHING "/file", FILE_NOT_FOUND, 0},
+  {"an empty path", "", FILE_NOT_FOUND, 0},
   {"a path that is NULL", NULL, FILE_SEARCH_FAILED, EINVAL},
   {"a file in the place of the folder", TEST_FILE "/below", FILE_SEARCH_FAILED, ENOTDIR},
   {"a file with a slash at the end", TEST_FILE "/", FILE_SEARCH_FAILED, ENOTDIR},
@@ -142,7 +137,7 @@ static void remove_created_paths(void) {
  *   0 on success, otherwise 1.
  */
 static int create_paths(void) {
-  int status = file_create_folder(CLOSED_FOLDER);
+  int status = (file_create_folder(CLOSED_FOLDER, NULL) != FILE_OK);
   status += file_prepare(CLOSED_FOLDER "/inside", "text");
   status += file_prepare(TEST_FILE, "text");
   status += file_prepare(HIDDEN_FILE, "text");
@@ -160,13 +155,12 @@ static int create_paths(void) {
  *   The path, and the answer.
  *
  * @return int
- *   0 when the answer and errno are right; otherwise 1.
+ *   0 when the answer and its number are right; otherwise 1.
  */
 static int check_path(const struct exists_case *test) {
-  errno = EARLIER_ERROR;
-  enum file_search_status status = file_exists(test->path);
-  int is_right = has_failed_with(status == test->status, test->error);
-  return unit_test_report(EXISTS, is_right, test->name);
+  int system_error = NO_ANSWER;
+  enum file_find_status status = file_exists(test->path, &system_error);
+  return unit_test_report(EXISTS, status == test->status && system_error == test->system_error, test->name);
 }
 
 /**
@@ -208,14 +202,17 @@ static int check_too_long_name(void) {
  *   The number of failures.
  */
 static int check_link_to_nothing(void) {
-  FILE *stream = file_create(LINK_TO_NOTHING);
-  int is_right = has_failed_with(stream == NULL, EEXIST);
+  FILE *stream = NULL;
+  int system_error = NO_ANSWER;
+  enum file_status status = file_create(LINK_TO_NOTHING, &stream, &system_error);
+  bool is_right = stream == NULL && is_right_answer(status, FILE_ALREADY_THERE, system_error, EEXIST);
   int failure_count = unit_test_report("file_create()", is_right, "it creates no file where a link to nothing is");
   if (stream != NULL) {
-    (void)file_close(stream);
+    (void)file_close(stream, NULL);
   }
-  int status = file_create_folder(LINK_TO_NOTHING);
-  is_right = has_failed_with(status == 1, EEXIST);
+  system_error = NO_ANSWER;
+  status = file_create_folder(LINK_TO_NOTHING, &system_error);
+  is_right = is_right_answer(status, FILE_ALREADY_THERE, system_error, EEXIST);
   return failure_count + unit_test_report("file_create_folder()", is_right, "it creates no folder where a link to nothing is");
 }
 
@@ -231,7 +228,7 @@ int run_exists_unit_tests(void) {
   failure_count += check_too_long_name();
   failure_count += check_link_to_nothing();
   remove_created_paths();
-  int is_left = unit_test_file_exists(TEST_FOLDER);
-  failure_count += unit_test_report("the paths to ask for", is_left == 0, "nothing is left of them");
+  bool is_left = (unit_test_file_exists(TEST_FOLDER) == 1);
+  failure_count += unit_test_report("the paths to ask for", !is_left, "nothing is left of them");
   return (failure_count == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
 }

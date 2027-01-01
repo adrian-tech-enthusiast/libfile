@@ -31,8 +31,13 @@
 #include <string.h>
 #include <unistd.h>
 #include <allocator.h>
-#include "../include/filehelper.h"
-#include "stream.h"
+#include "../include/file_contents.h"
+#include "../include/file_draft.h"
+#include "../include/file_options.h"
+#include "../include/file_place.h"
+#include "../include/file_status_codes.h"
+#include "../include/file_stream.h"
+#include "answer.h"
 
 /**
  * Read a whole file, when it isn't longer than a limit.
@@ -41,95 +46,106 @@
  *   The path of the file.
  * @param size_t max_length
  *   The most bytes that it may have.
+ * @param char **bytes_out
+ *   Receives the contents, which the caller frees. It is there, and has NULL before the call.
  * @param size_t *length_out
- *   Receives the number of its bytes, on success only.
+ *   Receives the number of its bytes. It is there, and has 0 before the call.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
  *
- * @return char*
- *   The contents, which the caller frees. NULL on a failure, with the reason in errno.
+ * @return enum file_status
+ *   FILE_OK for the contents.
  */
-static char* open_and_read(const char *path, size_t max_length, size_t *length_out) {
-  FILE *stream = file_open(path);
-  if (stream == NULL) {
-    return NULL;
+static enum file_status open_and_read(const char *path, size_t max_length, char **bytes_out, size_t *length_out, int *system_error_out) {
+  FILE *stream = NULL;
+  enum file_status status = file_open(path, &stream, system_error_out);
+  if (status != FILE_OK) {
+    return status;
   }
-  char *contents = file_read_rest(stream, max_length, length_out);
-  file_internal_stream_close_quietly(stream);
-  return contents;
+  status = file_read_rest(stream, max_length, bytes_out, length_out, system_error_out);
+  (void)fclose(stream); // It was only read, so the closing can't change the result.
+  return status;
 }
 
 /** {@inheritdoc} */
-char* file_read(const char *path, size_t *length_out) {
-  // file_open() refuses the path. Without a place for the length, no file is opened.
-  if (length_out == NULL) {
-    errno = EINVAL;
-    return NULL;
+enum file_status file_read(const char *path, char **bytes_out, size_t *length_out, int *system_error_out) {
+  // file_open() refuses the path. Without a place for the result, no file is opened.
+  if (!file_internal_clear_bytes(bytes_out, length_out)) {
+    return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
-  return open_and_read(path, SIZE_MAX, length_out);
+  return open_and_read(path, SIZE_MAX, bytes_out, length_out, system_error_out);
 }
 
 /** {@inheritdoc} */
-char* file_read_text(const char *path, size_t max_length) {
+enum file_status file_read_text(const char *path, size_t max_length, char **text_out, int *system_error_out) {
   size_t length = 0;
-  char *text = open_and_read(path, max_length, &length);
-  if (text == NULL) {
-    return NULL;
+  if (!file_internal_clear_bytes(text_out, &length)) {
+    return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
+  }
+  enum file_status status = open_and_read(path, max_length, text_out, &length, system_error_out);
+  if (status != FILE_OK || memchr(*text_out, '\0', length) == NULL) {
+    return status;
   }
 
   // The caller doesn't get the length, and would miss what stands behind a zero byte.
-  if (memchr(text, '\0', length) != NULL) {
-    allocator_free(text);
-    errno = EILSEQ;
-    return NULL;
-  }
-  return text;
+  allocator_free(*text_out);
+  *text_out = NULL;
+  return file_internal_refuse(FILE_WRONG_FORM, EILSEQ, system_error_out);
 }
 
 /** {@inheritdoc} */
-char* file_get_contents(const char *path) {
-  return file_read_text(path, SIZE_MAX);
+enum file_status file_get_contents(const char *path, char **text_out, int *system_error_out) {
+  return file_read_text(path, SIZE_MAX, text_out, system_error_out);
 }
 
 /** {@inheritdoc} */
-int file_put_contents(const char *path, const char *text) {
+enum file_status file_put_contents(const char *path, const char *text, int *system_error_out) {
   // file_overwrite() refuses the path.
   if (text == NULL) {
-    errno = EINVAL;
-    return 1;
+    return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
-  FILE *stream = file_overwrite(path);
-  if (stream == NULL) {
-    return 1;
+  FILE *stream = NULL;
+  enum file_status status = file_overwrite(path, &stream, system_error_out);
+  if (status != FILE_OK) {
+    return status;
   }
   if (fputs(text, stream) == EOF) {
-    file_internal_stream_close_quietly(stream);
-    return 1;
+    status = file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
+    (void)fclose(stream); // The file is spoiled already.
+    return status;
   }
 
   // The last bytes are written only now, so a full disk can show here for the first time.
-  return (fclose(stream) == 0) ? 0 : 1;
+  if (fclose(stream) != 0) {
+    return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
+  }
+  return FILE_OK;
 }
 
 /** {@inheritdoc} */
-int file_replace_contents(const char *path, const char *text, enum file_sync sync) {
+enum file_status file_replace_contents(const char *path, const char *text, enum file_sync sync, int *system_error_out) {
   // file_draft_start() refuses the path.
   if (text == NULL) {
-    errno = EINVAL;
-    return 1;
+    return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
-  struct file_draft *draft = file_draft_start(path);
-  if (draft == NULL) {
-    return 1;
+  struct file_draft *draft = NULL;
+  enum file_status status = file_draft_start(path, &draft, system_error_out);
+  if (status != FILE_OK) {
+    return status;
   }
   FILE *stream = file_draft_stream(draft);
   (void)fputs(text, stream); // file_draft_finish() asks the stream whether this went well.
-  return file_draft_finish(draft, sync);
+  return file_draft_finish(&draft, sync, system_error_out);
 }
 
 /** {@inheritdoc} */
-int file_delete(const char *path) {
+enum file_status file_delete(const char *path, int *system_error_out) {
   if (path == NULL) {
-    errno = EINVAL;
-    return 1;
+    return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
-  return (unlink(path) == 0) ? 0 : 1;
+  if (unlink(path) != 0) {
+    return file_internal_refuse_as_system(FILE_WRITE_FAILED, errno, system_error_out);
+  }
+  file_internal_give_error(0, system_error_out);
+  return FILE_OK;
 }

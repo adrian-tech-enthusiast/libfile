@@ -18,7 +18,7 @@
  * @brief The tests of the functions that work on the text of a path.
  */
 
-#include <errno.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -173,41 +173,41 @@ struct extension_case {
   /**
    * What file_has_extension() must answer.
    *
-   * @var int expected.
+   * @var bool expected.
    */
-  int expected;
+  bool expected;
 };
 
 /**
  * The cases of file_has_extension().
  */
 static const struct extension_case extension_cases[] = {
-  {"a.csv", ".csv", 1},
-  {"results/table.csv", ".csv", 1},
-  {"archive.tar.gz", ".gz", 1},
-  {"archive.tar.gz", ".tar.gz", 1},
-  {"..csv", ".csv", 1},
-  {"a.csv.gz", ".csv", 0},
-  {"a.cfg", ".csv", 0},
-  {"a.CSV", ".csv", 0},
-  {"a.csv", ".CSV", 0},
-  {"a.csv ", ".csv", 0},
-  {"acsv", ".csv", 0},
-  {"results.csv/table", ".csv", 0},
-  {".csv", ".csv", 0},
-  {"results/.csv", ".csv", 0},
-  {"csv", ".csv", 0},
-  {"a", ".csv", 0},
-  {"", ".csv", 0},
-  {"a.csv", "", 0},
-  {"a.csv", "csv", 0},
-  {"notes.", ".", 1},
-  {"notes.csv", ".", 0},
-  {"results/table.csv", "/table.csv", 0},
-  {"a.d/table", ".d/table", 0},
-  {"", "", 0},
-  {NULL, ".csv", 0},
-  {"a.csv", NULL, 0},
+  {"a.csv", ".csv", true},
+  {"results/table.csv", ".csv", true},
+  {"archive.tar.gz", ".gz", true},
+  {"archive.tar.gz", ".tar.gz", true},
+  {"..csv", ".csv", true},
+  {"a.csv.gz", ".csv", false},
+  {"a.cfg", ".csv", false},
+  {"a.CSV", ".csv", false},
+  {"a.csv", ".CSV", false},
+  {"a.csv ", ".csv", false},
+  {"acsv", ".csv", false},
+  {"results.csv/table", ".csv", false},
+  {".csv", ".csv", false},
+  {"results/.csv", ".csv", false},
+  {"csv", ".csv", false},
+  {"a", ".csv", false},
+  {"", ".csv", false},
+  {"a.csv", "", false},
+  {"a.csv", "csv", false},
+  {"notes.", ".", true},
+  {"notes.csv", ".", false},
+  {"results/table.csv", "/table.csv", false},
+  {"a.d/table", ".d/table", false},
+  {"", "", false},
+  {NULL, ".csv", false},
+  {"a.csv", NULL, false},
 };
 
 /**
@@ -249,16 +249,13 @@ static int check_path_cases(const char *function_name, path_function function, c
  *   The number of failures.
  */
 static int check_missing_path(const char *function_name, path_function function) {
-  errno = 0;
   char *path = function(NULL, "table.csv");
-  int is_refused = has_failed_with(path == NULL, EINVAL);
+  int failure_count = unit_test_report(function_name, path == NULL, "without the first path");
   allocator_free(path);
-  int failure_count = unit_test_report(function_name, is_refused, "without the first path");
-  errno = 0;
   path = function("results", NULL);
-  is_refused = has_failed_with(path == NULL, EINVAL);
+  failure_count += unit_test_report(function_name, path == NULL, "without the second path");
   allocator_free(path);
-  return failure_count + unit_test_report(function_name, is_refused, "without the second path");
+  return failure_count;
 }
 
 /**
@@ -275,7 +272,7 @@ static int check_long_path(void) {
   memcpy(expected, folder, LONG_FOLDER_LENGTH);
   memcpy(&expected[LONG_FOLDER_LENGTH], "/table.csv", sizeof("/table.csv"));
   char *path = file_join_path(folder, "table.csv");
-  int is_whole = path != NULL && strcmp(path, expected) == 0;
+  bool is_whole = path != NULL && strcmp(path, expected) == 0;
   allocator_free(path);
   return unit_test_report("file_join_path()", is_whole, "a path of more than 5000 bytes comes whole");
 }
@@ -291,18 +288,14 @@ static int check_names(void) {
   for (size_t i = 0; i < sizeof(name_cases) / sizeof(name_cases[0]); i++) {
     const char *path = name_cases[i].path;
     const char *expected = &path[name_cases[i].start];
-    errno = 0;
     const char *base_name = file_base_name(path);
-    int is_errno_alone = (errno == 0);
     char name[NAME_SIZE];
     (void)snprintf(name, sizeof(name), "file_base_name() of \"%s\"", path);
     failure_count += unit_test_text(name, base_name, expected);
-    failure_count += unit_test_report(name, base_name == expected && is_errno_alone != 0, "the name is a part of the path, and errno stays");
+    failure_count += unit_test_report(name, base_name == expected, "the name is a part of the path");
   }
-  errno = 0;
   const char *missing_name = file_base_name(NULL);
-  int is_refused = has_failed_with(missing_name == NULL, EINVAL);
-  return failure_count + unit_test_report("file_base_name()", is_refused, "without a path");
+  return failure_count + unit_test_report("file_base_name()", missing_name == NULL, "without a path");
 }
 
 /**
@@ -315,7 +308,7 @@ static int check_extensions(void) {
   int failure_count = 0;
   for (size_t i = 0; i < sizeof(extension_cases) / sizeof(extension_cases[0]); i++) {
     const struct extension_case *test = &extension_cases[i];
-    int answer = file_has_extension(test->path, test->extension);
+    bool answer = file_has_extension(test->path, test->extension);
     const char *shown_path = (test->path != NULL) ? test->path : "NULL";
     const char *shown_extension = (test->extension != NULL) ? test->extension : "NULL";
     char name[NAME_SIZE];

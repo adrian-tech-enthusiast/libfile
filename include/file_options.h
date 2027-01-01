@@ -14,22 +14,31 @@
 */
 
 /**
- * @file stream.h
- * @brief Close a stream after a failure.
+ * @file file_options.h
+ * @brief What the caller chooses in several calls: whether to wait for the disk.
  */
 
-#ifndef STREAM_H
-#define STREAM_H
-
-#include <stdio.h>
+#ifndef FILE_OPTIONS_H
+#define FILE_OPTIONS_H
 
 /**
- * Close a stream whose closing can't change the result any more, and leave errno as it
- * was: the caller of the library reads there why the call before that failed.
- *
- * @param FILE *stream
- *   The stream: one that was only read, or one whose file is spoiled already.
+ * Whether to wait until a file is on the disk.
  */
-void file_internal_stream_close_quietly(FILE *stream);
+enum file_sync {
 
-#endif // STREAM_H
+  /**
+   * Don't wait. The system writes the file in its own time, and a power cut before that can leave
+   * an empty file or a part of it.
+   */
+  FILE_NOT_SYNCED = 0,
+
+  /**
+   * Wait for the file before it gets its name, and then for the name, which stands in its folder.
+   * A power cut leaves the earlier file or the new one, and after FILE_OK the new one. The folder
+   * has to be one that the program may read. Some file systems can't wait for a folder: there, a
+   * power cut can still bring back the earlier file.
+   */
+  FILE_SYNCED = 1,
+};
+
+#endif // FILE_OPTIONS_H

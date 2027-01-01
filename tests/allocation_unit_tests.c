@@ -19,12 +19,14 @@
  */
 
 #include <errno.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <allocator.h>
 #include <allocator_counter.h>
+#include <allocator_counter_failures.h>
 #include <test.h>
 #include "../include/filehelper.h"
 #include "allocation_unit_tests.h"
@@ -76,39 +78,39 @@ struct memory_case {
 };
 
 /**
- * Say how a job ended.
+ * Tell how a job ended.
  *
- * @param int has_failed
- *   Whether the function failed. errno must say ENOMEM then.
- * @param int is_right
- *   Whether what it gave is right.
+ * @param enum file_status status
+ *   What its call gave.
+ * @param bool is_right
+ *   True when what it left is right, in the case that the call went well.
  *
  * @return enum allocator_job_result
- *   The result of the job.
+ *   How the job ended. A failure for any other reason than the memory is wrong.
  */
-static enum allocator_job_result job_result(int has_failed, int is_right) {
-  if (has_failed != 0) {
-    return (errno == ENOMEM) ? ALLOCATOR_JOB_FAILED : ALLOCATOR_JOB_WRONG;
+static enum allocator_job_result job_result(enum file_status status, bool is_right) {
+  if (status == FILE_NO_MEMORY) {
+    return ALLOCATOR_JOB_FAILED;
   }
-  return (is_right != 0) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
+  return (status == FILE_OK && is_right) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
 }
 
 /**
- * Say how a job ended that makes a text, and free the text.
+ * Tell how a job ended whose call gives a path, or NULL without memory.
  *
- * @param char *text
- *   The text, or NULL.
+ * @param char *path
+ *   What the call gave. It is freed.
  * @param const char *expected
- *   What it must be.
+ *   The path that it has to give.
  *
  * @return enum allocator_job_result
- *   The result of the job.
+ *   How the job ended.
  */
-static enum allocator_job_result text_job_result(char *text, const char *expected) {
-  int is_right = text != NULL && strcmp(text, expected) == 0;
-  enum allocator_job_result result = job_result(text == NULL, is_right);
-  allocator_free(text);
-  return result;
+static enum allocator_job_result path_job_result(char *path, const char *expected) {
+  enum file_status status = (path != NULL) ? FILE_OK : FILE_NO_MEMORY;
+  bool is_right = path != NULL && strcmp(path, expected) == 0;
+  allocator_free(path);
+  return job_result(status, is_right);
 }
 
 /**
@@ -139,7 +141,7 @@ static const char* prepare_letters(size_t letter_count) {
 static enum allocator_job_result join_path(void *context) {
   (void)context;
   char *path = file_join_path("results", "table.csv");
-  return text_job_result(path, "results/table.csv");
+  return path_job_result(path, "results/table.csv");
 }
 
 /**
@@ -154,7 +156,7 @@ static enum allocator_job_result join_path(void *context) {
 static enum allocator_job_result resolve_path(void *context) {
   (void)context;
   char *path = file_resolve_path("settings/main.ini", "names.txt");
-  return text_job_result(path, "settings/names.txt");
+  return path_job_result(path, "settings/names.txt");
 }
 
 /**
@@ -168,12 +170,9 @@ static enum allocator_job_result resolve_path(void *context) {
  */
 static enum allocator_job_result create_folder(void *context) {
   (void)context;
-  int status = file_create_folder(JOB_FOLDER);
-  if (status != 0) {
-    return job_result(1, 0);
-  }
-  int remove_status = remove(JOB_FOLDER);
-  return job_result(0, remove_status == 0);
+  enum file_status status = file_create_folder(JOB_FOLDER, NULL);
+  bool is_removed = status == FILE_OK && remove(JOB_FOLDER) == 0;
+  return job_result(status, is_removed);
 }
 
 /**
@@ -189,11 +188,14 @@ static enum allocator_job_result find_name(void *context) {
   (void)context;
   int prepare_status = file_prepare(JOB_FILE, "");
   char *name = NULL;
-  enum file_search_status status = file_find_name(".", NULL, NULL, &name);
-  int is_right = prepare_status == 0 && status == FILE_FOUND && name != NULL;
-  enum allocator_job_result result = job_result(status == FILE_SEARCH_FAILED, is_right);
+  int system_error = 0;
+  enum file_find_status status = file_find_name(".", NULL, NULL, &name, &system_error);
+  bool is_right = prepare_status == 0 && status == FILE_FOUND && name != NULL;
   allocator_free(name);
-  return result;
+  if (status == FILE_SEARCH_FAILED && system_error == ENOMEM) {
+    return ALLOCATOR_JOB_FAILED;
+  }
+  return (is_right) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
 }
 
 /**
@@ -209,10 +211,12 @@ static enum allocator_job_result read_file(void *context) {
   const size_t *letter_count = context;
   const char *letters = prepare_letters(*letter_count);
   size_t length = 0;
-  char *contents = file_read(JOB_FILE, &length);
-  size_t expected_length = (contents != NULL) ? *letter_count : 0;
-  enum allocator_job_result result = text_job_result(contents, letters);
-  return (length == expected_length) ? result : ALLOCATOR_JOB_WRONG;
+  char *contents = NULL;
+  enum file_status status = file_read(JOB_FILE, &contents, &length, NULL);
+  size_t expected_length = (status == FILE_OK) ? *letter_count : 0;
+  bool is_right = contents != NULL && strcmp(contents, letters) == 0;
+  allocator_free(contents);
+  return (length == expected_length) ? job_result(status, is_right) : ALLOCATOR_JOB_WRONG;
 }
 
 /**
@@ -227,14 +231,18 @@ static enum allocator_job_result read_file(void *context) {
 static enum allocator_job_result read_line(void *context) {
   const size_t *letter_count = context;
   const char *letters = prepare_letters(*letter_count);
-  FILE *stream = file_open(JOB_FILE);
+  FILE *stream = open_with(file_open, JOB_FILE);
   char *line = NULL;
   size_t length = 0;
-  enum file_line_status status = file_read_line(stream, MOST_LETTERS, &line, &length);
-  size_t expected_length = (status == FILE_LINE) ? *letter_count : 0;
-  enum allocator_job_result result = text_job_result(line, letters);
-  (void)file_close(stream);
-  return (length == expected_length) ? result : ALLOCATOR_JOB_WRONG;
+  int system_error = 0;
+  enum file_line_status status = file_read_line(stream, MOST_LETTERS, &line, &length, &system_error);
+  bool is_right = status == FILE_LINE && length == *letter_count && strcmp(line, letters) == 0;
+  allocator_free(line);
+  (void)file_close(stream, NULL);
+  if (status == FILE_LINE_FAILED && system_error == ENOMEM && length == 0) {
+    return ALLOCATOR_JOB_FAILED;
+  }
+  return (is_right) ? ALLOCATOR_JOB_DONE : ALLOCATOR_JOB_WRONG;
 }
 
 /**
@@ -248,9 +256,9 @@ static enum allocator_job_result read_line(void *context) {
  */
 static enum allocator_job_result put_file(void *context) {
   (void)context;
-  int status = file_put_contents(JOB_FILE, "text");
-  int is_right = file_holds(JOB_FILE, "text");
-  return job_result(status != 0, is_right);
+  enum file_status status = file_put_contents(JOB_FILE, "text", NULL);
+  bool is_right = file_holds(JOB_FILE, "text");
+  return job_result(status, is_right);
 }
 
 /**
@@ -268,25 +276,26 @@ static enum allocator_job_result replace_file(void *context) {
   if (file_prepare(JOB_FILE, "the earlier text") != 0) {
     return ALLOCATOR_JOB_WRONG;
   }
-  int status = file_replace_contents(JOB_FILE, "the new text", FILE_NOT_SYNCED);
-  enum allocator_job_result result = job_result(status != 0, 1);
-  const char *expected = (status == 0) ? "the new text" : "the earlier text";
-  int is_right = file_holds(JOB_FILE, expected) && unit_test_file_exists(JOB_FILE ".unfinished") == 0;
-  return (is_right != 0) ? result : ALLOCATOR_JOB_WRONG;
+  enum file_status status = file_replace_contents(JOB_FILE, "the new text", FILE_NOT_SYNCED, NULL);
+  enum allocator_job_result result = job_result(status, true);
+  const char *expected = (status == FILE_OK) ? "the new text" : "the earlier text";
+  bool is_right = file_holds(JOB_FILE, expected) && unit_test_file_exists(JOB_FILE ".unfinished") == 0;
+  return (is_right) ? result : ALLOCATOR_JOB_WRONG;
 }
 
 /**
- * The jobs. The first block of a line has 128 bytes, and that of a whole file 4096.
+ * The jobs. The first block of a line has 128 bytes, and that of a whole file 4096. A buffer of
+ * libstr asks once for itself, and once for each block of its text.
  */
 static const struct memory_case memory_cases[] = {
-  {"file_read(), a small file", read_file, 5, 1},
-  {"file_read(), a file for which the block grows twice", read_file, 9000, 3},
-  {"file_read_line(), the longest line for the first block", read_line, 127, 1},
-  {"file_read_line(), one byte more", read_line, 128, 2},
-  {"file_read_line(), a line for which the block grows three times", read_line, 1000, 4},
-  {"file_replace_contents()", replace_file, 0, 3},
-  {"file_resolve_path()", resolve_path, 0, 1},
-  {"file_join_path()", join_path, 0, 1},
+  {"file_read(), a small file", read_file, 5, 2},
+  {"file_read(), a file for which the block grows twice", read_file, 9000, 4},
+  {"file_read_line(), the longest line for the first block", read_line, 128, 2},
+  {"file_read_line(), one byte more", read_line, 129, 3},
+  {"file_read_line(), a line for which the block grows three times", read_line, 1000, 5},
+  {"file_replace_contents()", replace_file, 0, 4},
+  {"file_resolve_path()", resolve_path, 0, 2},
+  {"file_join_path()", join_path, 0, 2},
   {"file_create_folder()", create_folder, 0, 1},
   {"file_find_name()", find_name, 0, 1},
 };
@@ -304,9 +313,8 @@ static int check_memory(const struct memory_case *test) {
   struct allocator_counter *counter = allocator_counter_of_program();
   size_t letter_count = test->letter_count;
   const struct allocator_counter_job counted_job = {.run = test->job, .context = &letter_count, .request_count = test->request_count};
-  char text[ALLOCATOR_COUNTER_TEXT_SIZE];
-  int is_right = allocator_counter_fail_both_ways(counter, &counted_job, text, sizeof(text));
-  return unit_test_report(test->name, is_right, text);
+  struct allocator_counter_result result = allocator_counter_fail_both_ways(counter, &counted_job);
+  return unit_test_report(test->name, result.is_right, result.text);
 }
 
 /**
@@ -330,16 +338,16 @@ static int check_writing(void) {
  *   The number of failures.
  */
 static int check_finish(void) {
-  struct file_draft *draft = file_draft_start(JOB_FILE);
+  struct file_draft *draft = start_draft(JOB_FILE);
   FILE *stream = file_draft_stream(draft);
   if (stream != NULL) {
     (void)fputs("the text", stream); // The finish says whether it went well.
   }
   struct allocator_counter *counter = allocator_counter_of_program();
   allocator_counter_fail_from(counter, 1);
-  int status = file_draft_finish(draft, FILE_SYNCED);
+  enum file_status status = file_draft_finish(&draft, FILE_SYNCED, NULL);
   allocator_counter_fail_none(counter);
-  int is_right = status == 0 && file_holds(JOB_FILE, "the text");
+  bool is_right = status == FILE_OK && file_holds(JOB_FILE, "the text");
   return unit_test_report("file_draft_finish()", is_right, "it needs no memory, also with a sync");
 }
 

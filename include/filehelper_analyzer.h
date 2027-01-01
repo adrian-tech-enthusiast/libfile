@@ -15,173 +15,299 @@
 
 /**
  * @file filehelper_analyzer.h
- * @brief Show gcc's static analyzer what the functions of filehelper.h that have a
- * stream, a draft or a line do.
+ * @brief Show gcc's static analyzer what the functions of filehelper.h that have a stream, a draft
+ *   or a line do.
  *
- * gcc's analyzer knows fopen() and fclose() by their names, and says nothing about a
- * file that stays open behind other functions, or about a line that is never freed.
- * This header is only for that check, where it takes the place of filehelper.h, as
- * README.md shows. In a program it would go around the library.
+ * gcc's analyzer knows fopen() and fclose() by their names, and says nothing about a file that
+ * stays open behind other functions, or about a line that is never freed. This header is only for
+ * that check, where it takes the place of filehelper.h, as README.md shows. In a program it would
+ * go around the library.
  *
  * A stream or a draft that is NULL is refused here too, so that the analyzer doesn't report a
- * program that leaves this question to the library. It doesn't report a function either that
- * gets a stream or a draft from its caller, and doesn't ask whether it is there.
+ * program that leaves this question to the library. It doesn't report a function either that gets a
+ * stream or a draft from its caller, and doesn't ask whether it is there.
+ *
+ * Each function takes its parameters and gives its answers as the one of the same name in
+ * file_stream.h or file_draft.h, which describes them.
  */
 
 #ifndef FILEHELPER_ANALYZER_H
 #define FILEHELPER_ANALYZER_H
 
+#include <errno.h>
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <allocator.h>
 
 /**
- * Tells filehelper.h that these functions stand here.
+ * Tells file_stream.h and file_draft.h that their functions stand here.
  */
 #define FILEHELPER_FOR_ANALYZER
 #include "filehelper.h"
 
 /**
- * Open a file to read it, as filehelper.h says.
+ * Write the number of an answer, and give its status.
  *
- * @param const char *path
- *   The path of the file.
+ * @param enum file_status status
+ *   The status.
+ * @param int system_error
+ *   The number, or 0.
+ * @param int *system_error_out
+ *   Receives the number. It may be NULL.
  *
- * @return FILE*
- *   The stream, or NULL.
+ * @return enum file_status
+ *   The same status.
  */
-static inline FILE* file_open(const char *path) {
-  return fopen(path, "rb");
+static inline enum file_status file_analyzer_give_answer(enum file_status status, int system_error, int *system_error_out) {
+  if (system_error_out != NULL) {
+    *system_error_out = system_error;
+  }
+  return status;
 }
 
 /**
- * Create a new file, as filehelper.h says.
+ * Open a file in one way or another.
  *
  * @param const char *path
  *   The path of the file.
+ * @param const char *mode
+ *   The way, as fopen() knows it.
+ * @param FILE **stream_out
+ *   Receives the stream, or NULL.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
  *
- * @return FILE*
- *   The stream, or NULL.
+ * @return enum file_status
+ *   FILE_OK for a stream, and otherwise FILE_WRITE_FAILED: the analyzer doesn't ask for the reason.
  */
-static inline FILE* file_create(const char *path) {
-  return fopen(path, "wbx");
+static inline enum file_status file_analyzer_open(const char *path, const char *mode, FILE **stream_out, int *system_error_out) {
+  if (stream_out == NULL) {
+    return file_analyzer_give_answer(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
+  }
+  *stream_out = fopen(path, mode);
+  if (*stream_out == NULL) {
+    return file_analyzer_give_answer(FILE_WRITE_FAILED, errno, system_error_out);
+  }
+  return file_analyzer_give_answer(FILE_OK, 0, system_error_out);
 }
 
 /**
- * Open a file to write it anew, as filehelper.h says.
+ * Open a file to read it.
  *
  * @param const char *path
  *   The path of the file.
+ * @param FILE **stream_out
+ *   Receives the stream, or NULL.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
  *
- * @return FILE*
- *   The stream, or NULL.
+ * @return enum file_status
+ *   FILE_OK for a stream.
  */
-static inline FILE* file_overwrite(const char *path) {
-  return fopen(path, "wb");
+static inline enum file_status file_open(const char *path, FILE **stream_out, int *system_error_out) {
+  return file_analyzer_open(path, "rb", stream_out, system_error_out);
 }
 
 /**
- * Open a file that is there, to read it and to change it, as filehelper.h says.
+ * Create a new file.
  *
  * @param const char *path
  *   The path of the file.
+ * @param FILE **stream_out
+ *   Receives the stream, or NULL.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
  *
- * @return FILE*
- *   The stream, or NULL.
+ * @return enum file_status
+ *   FILE_OK for a stream.
  */
-static inline FILE* file_update(const char *path) {
-  return fopen(path, "r+b");
+static inline enum file_status file_create(const char *path, FILE **stream_out, int *system_error_out) {
+  return file_analyzer_open(path, "wbx", stream_out, system_error_out);
 }
 
 /**
- * Open a text file to add lines, as filehelper.h says. It doesn't look at the last line: the
- * analyzer only follows the stream.
+ * Open a file to write it anew.
  *
  * @param const char *path
  *   The path of the file.
+ * @param FILE **stream_out
+ *   Receives the stream, or NULL.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
  *
- * @return FILE*
- *   The stream, or NULL.
+ * @return enum file_status
+ *   FILE_OK for a stream.
  */
-static inline FILE* file_extend(const char *path) {
-  return fopen(path, "a+b");
+static inline enum file_status file_overwrite(const char *path, FILE **stream_out, int *system_error_out) {
+  return file_analyzer_open(path, "wb", stream_out, system_error_out);
 }
 
 /**
- * Close a file, as filehelper.h says.
+ * Open a file that is there, to read it and to change it.
+ *
+ * @param const char *path
+ *   The path of the file.
+ * @param FILE **stream_out
+ *   Receives the stream, or NULL.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
+ *
+ * @return enum file_status
+ *   FILE_OK for a stream.
+ */
+static inline enum file_status file_update(const char *path, FILE **stream_out, int *system_error_out) {
+  return file_analyzer_open(path, "r+b", stream_out, system_error_out);
+}
+
+/**
+ * Open a text file to add lines. It doesn't look at the last line: the analyzer only follows the
+ * stream.
+ *
+ * @param const char *path
+ *   The path of the file.
+ * @param FILE **stream_out
+ *   Receives the stream, or NULL.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
+ *
+ * @return enum file_status
+ *   FILE_OK for a stream.
+ */
+static inline enum file_status file_extend(const char *path, FILE **stream_out, int *system_error_out) {
+  return file_analyzer_open(path, "a+b", stream_out, system_error_out);
+}
+
+/**
+ * Close a file.
  *
  * @param FILE *stream
  *   The stream.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
  *
- * @return int
- *   0 on success, otherwise 1.
+ * @return enum file_status
+ *   FILE_OK when it is closed.
  */
-static inline int file_close(FILE *stream) {
+static inline enum file_status file_close(FILE *stream, int *system_error_out) {
   if (stream == NULL) {
-    return 1;
+    return file_analyzer_give_answer(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
-  return (fclose(stream) == 0) ? 0 : 1;
+  if (fclose(stream) != 0) {
+    return file_analyzer_give_answer(FILE_WRITE_FAILED, errno, system_error_out);
+  }
+  return file_analyzer_give_answer(FILE_OK, 0, system_error_out);
 }
 
 /**
- * Look at a stream and leave it open, as file_lock() does. It locks nothing: the
- * analyzer only follows the stream.
+ * Look at a stream and leave it open, as file_lock() does. It locks nothing: the analyzer only
+ * follows the stream.
  *
  * @param FILE *stream
  *   The stream.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
  *
- * @return int
- *   0 or 1.
+ * @return enum file_status
+ *   FILE_OK for a stream on which nothing has failed.
  */
-static inline int file_lock(FILE *stream) {
+static inline enum file_status file_lock(FILE *stream, int *system_error_out) {
   if (stream == NULL) {
-    return 1;
+    return file_analyzer_give_answer(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
-  return (ferror(stream) == 0) ? 0 : 1;
+  if (ferror(stream) != 0) {
+    return file_analyzer_give_answer(FILE_WRITE_FAILED, EIO, system_error_out);
+  }
+  return file_analyzer_give_answer(FILE_OK, 0, system_error_out);
 }
 
 /**
- * Look at a stream and leave it open, as file_is_at() does. It asks for no file: the
- * analyzer only follows the stream.
+ * Look at a stream and leave it open, as file_is_at() does. It asks for no file: the analyzer only
+ * follows the stream.
  *
  * @param FILE *stream
  *   The stream.
  * @param const char *path
  *   The path.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
  *
- * @return int
- *   1 or 0.
+ * @return bool
+ *   True for a path, and a stream on which nothing has failed.
  */
-static inline int file_is_at(FILE *stream, const char *path) {
-  if (stream == NULL || path == NULL) {
-    return 0;
+static inline bool file_is_at(FILE *stream, const char *path, int *system_error_out) {
+  if (path == NULL) {
+    return file_analyzer_give_answer(FILE_BAD_ARGUMENT, EINVAL, system_error_out) == FILE_OK;
   }
-  return (ferror(stream) == 0) ? 1 : 0;
+  return file_lock(stream, system_error_out) == FILE_OK;
 }
 
 /**
- * Go to the end of a stream and leave it open, as file_cut() does. It cuts nothing:
- * the analyzer only follows the stream.
+ * Go to the end of a stream and leave it open, as file_cut() does. It cuts nothing: the analyzer
+ * only follows the stream.
  *
  * @param FILE *stream
  *   The stream.
  * @param size_t length
  *   The number of bytes that the file must have.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
  *
- * @return int
- *   0 or 1.
+ * @return enum file_status
+ *   FILE_OK when it is at its end.
  */
-static inline int file_cut(FILE *stream, size_t length) {
+static inline enum file_status file_cut(FILE *stream, size_t length, int *system_error_out) {
   (void)length;
   if (stream == NULL) {
-    return 1;
+    return file_analyzer_give_answer(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
-  return (fseek(stream, 0, SEEK_END) == 0) ? 0 : 1;
+  if (fseek(stream, 0, SEEK_END) != 0) {
+    return file_analyzer_give_answer(FILE_WRITE_FAILED, errno, system_error_out);
+  }
+  return file_analyzer_give_answer(FILE_OK, 0, system_error_out);
 }
 
 /**
- * Read from a stream and give a new block, as file_read_line() does. The line has
- * one character: the analyzer only follows the stream and the block.
+ * Empty the two places for bytes and their length.
+ *
+ * @param char **bytes_out
+ *   Receives NULL.
+ * @param size_t *length_out
+ *   Receives 0.
+ *
+ * @return bool
+ *   True when both places are there. Otherwise nothing is written.
+ */
+static inline bool file_analyzer_clear_bytes(char **bytes_out, size_t *length_out) {
+  if (bytes_out == NULL || length_out == NULL) {
+    return false;
+  }
+  *bytes_out = NULL;
+  *length_out = 0;
+  return true;
+}
+
+/**
+ * Write the number of a failure, and give the status for a line that isn't there.
+ *
+ * @param int system_error
+ *   The number.
+ * @param int *system_error_out
+ *   Receives it. It may be NULL.
+ *
+ * @return enum file_line_status
+ *   Always FILE_LINE_FAILED.
+ */
+static inline enum file_line_status file_analyzer_refuse_line(int system_error, int *system_error_out) {
+  if (system_error_out != NULL) {
+    *system_error_out = system_error;
+  }
+  return FILE_LINE_FAILED;
+}
+
+/**
+ * Read from a stream and give a new block, as file_read_line() does. The line has one character:
+ * the analyzer only follows the stream and the block.
  *
  * It knows this length. So it reports line[4] in strncmp(line, "key=", 4) == 0 && line[4] == '\0',
  * because it doesn't know that an answer of 0 means four characters. Ask for the length first, with
@@ -196,27 +322,30 @@ static inline int file_cut(FILE *stream, size_t length) {
  *   Receives the line, or NULL without one.
  * @param size_t *length_out
  *   Receives its length, or 0 without a line.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
  *
  * @return enum file_line_status
- *   FILE_LINE, FILE_END or FILE_FAILURE.
+ *   FILE_LINE, FILE_END or FILE_LINE_FAILED.
  */
-static inline enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out) {
-  if (line_out == NULL || length_out == NULL) {
-    return FILE_FAILURE;
+static inline enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out, int *system_error_out) {
+  // 0 is the number for a line and for the end.
+  (void)file_analyzer_give_answer(FILE_OK, 0, system_error_out);
+  if (!file_analyzer_clear_bytes(line_out, length_out)) {
+    return file_analyzer_refuse_line(EINVAL, system_error_out);
   }
-  *line_out = NULL;
-  *length_out = 0;
 
   // One answer for both: with one of its own for NULL, the analyzer goes on without a stream.
   char *line = allocator_allocate(2, sizeof(char));
   if (line == NULL || stream == NULL) {
     allocator_free(line);
-    return FILE_FAILURE;
+    return file_analyzer_refuse_line((stream == NULL) ? EINVAL : ENOMEM, system_error_out);
   }
   int character = fgetc(stream);
   if (character == EOF || max_length == 0) {
     allocator_free(line);
-    return (character == EOF && ferror(stream) == 0) ? FILE_END : FILE_FAILURE;
+    bool is_at_end = (character == EOF && ferror(stream) == 0);
+    return (is_at_end) ? FILE_END : file_analyzer_refuse_line(EIO, system_error_out);
   }
   line[0] = (char)character;
   line[1] = '\0';
@@ -226,37 +355,46 @@ static inline enum file_line_status file_read_line(FILE *stream, size_t max_leng
 }
 
 /**
- * Read from a stream and give a new block, as file_read_rest() does. The contents have at most
- * one character: the analyzer only follows the stream and the block. For a comparison of the
- * contents, the same holds as for the line of file_read_line().
+ * Read from a stream and give a new block, as file_read_rest() does. The contents have at most one
+ * character: the analyzer only follows the stream and the block. For a comparison of the contents,
+ * the same holds as for the line of file_read_line().
  *
  * @param FILE *stream
  *   The stream.
  * @param size_t max_length
  *   The largest number of bytes that may be left.
+ * @param char **bytes_out
+ *   Receives the contents, or NULL.
  * @param size_t *length_out
- *   Receives the number of bytes, on success only.
+ *   Receives the number of bytes, or 0.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
  *
- * @return char*
- *   The contents, or NULL.
+ * @return enum file_status
+ *   FILE_OK for the contents.
  */
-static inline char* file_read_rest(FILE *stream, size_t max_length, size_t *length_out) {
-  // One answer for all three: the analyzer goes on without a stream otherwise.
-  if (length_out == NULL || stream == NULL || ferror(stream) != 0) {
-    return NULL;
+static inline enum file_status file_read_rest(FILE *stream, size_t max_length, char **bytes_out, size_t *length_out, int *system_error_out) {
+  if (!file_analyzer_clear_bytes(bytes_out, length_out)) {
+    return file_analyzer_give_answer(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
+  }
+
+  // One answer for both: the analyzer goes on without a stream otherwise.
+  if (stream == NULL || ferror(stream) != 0) {
+    return file_analyzer_give_answer(FILE_READ_FAILED, EIO, system_error_out);
   }
   char *contents = allocator_allocate(2, sizeof(char));
   if (contents == NULL) {
-    return NULL;
+    return file_analyzer_give_answer(FILE_NO_MEMORY, ENOMEM, system_error_out);
   }
   size_t length = fread(contents, sizeof(char), 1, stream);
   if (ferror(stream) != 0 || length > max_length) {
     allocator_free(contents);
-    return NULL;
+    return file_analyzer_give_answer(FILE_READ_FAILED, EIO, system_error_out);
   }
   contents[length] = '\0';
+  *bytes_out = contents;
   *length_out = length;
-  return contents;
+  return file_analyzer_give_answer(FILE_OK, 0, system_error_out);
 }
 
 /**
@@ -273,108 +411,125 @@ struct file_draft {
 };
 
 /**
- * Create a draft with an open file, as file_draft_start() does. It opens the path itself,
- * because the analyzer only follows the draft and its stream.
+ * Create a draft with an open file, as file_draft_start() does. It opens the path itself, because
+ * the analyzer only follows the draft and its stream.
  *
  * @param const char *path
  *   The path of the file.
+ * @param struct file_draft **draft_out
+ *   Receives the draft, or NULL.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
  *
- * @return struct file_draft*
- *   The draft, or NULL.
+ * @return enum file_status
+ *   FILE_OK for a draft.
  */
-static inline struct file_draft* file_draft_start(const char *path) {
+static inline enum file_status file_draft_start(const char *path, struct file_draft **draft_out, int *system_error_out) {
+  if (draft_out == NULL) {
+    return file_analyzer_give_answer(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
+  }
+  *draft_out = NULL;
   struct file_draft *draft = allocator_allocate(1, sizeof(*draft));
   if (draft == NULL) {
-    return NULL;
+    return file_analyzer_give_answer(FILE_NO_MEMORY, ENOMEM, system_error_out);
   }
-  draft->stream = fopen(path, "wb");
-  if (draft->stream == NULL) {
+  enum file_status status = file_overwrite(path, &draft->stream, system_error_out);
+  if (status != FILE_OK) {
     allocator_free(draft);
-    return NULL;
+    return status;
   }
-  return draft;
+  *draft_out = draft;
+  return FILE_OK;
 }
 
 /**
- * Give the stream of a draft, as filehelper.h says. The answer comes from a table and not from
- * a branch: the analyzer follows a branch without a draft into every function that gets its
- * draft from a caller, and reports the first write there.
+ * Give the stream of a draft. The answer comes from a table and not from a branch: the analyzer
+ * follows a branch without a draft into every function that gets its draft from a caller, and
+ * reports the first write there.
  *
- * @param const struct file_draft *draft
+ * @param struct file_draft *draft
  *   The draft.
  *
  * @return FILE*
  *   The stream, or NULL without a draft.
  */
-static inline FILE* file_draft_stream(const struct file_draft *draft) {
+static inline FILE* file_draft_stream(struct file_draft *draft) {
   const struct file_draft missing_draft = {.stream = NULL};
   const struct file_draft *drafts[] = {&missing_draft, draft};
-  int is_there = (draft != NULL);
-  return drafts[is_there]->stream;
+  size_t place = (draft != NULL) ? 1 : 0;
+  return drafts[place]->stream;
 }
 
 /**
  * Close and free a draft, as file_draft_finish() does. It renames nothing.
  *
- * @param struct file_draft *draft
- *   The draft.
+ * @param struct file_draft **draft
+ *   The address of the pointer to the draft, which is NULL after the call.
  * @param enum file_sync sync
  *   Whether to wait until the file is on the disk.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
  *
- * @return int
- *   0 or 1.
+ * @return enum file_status
+ *   FILE_OK when the stream is closed.
  */
-static inline int file_draft_finish(struct file_draft *draft, enum file_sync sync) {
+static inline enum file_status file_draft_finish(struct file_draft **draft, enum file_sync sync, int *system_error_out) {
   (void)sync;
-  if (draft == NULL) {
-    return 1;
+  if (draft == NULL || *draft == NULL) {
+    return file_analyzer_give_answer(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
-  int status = file_close(draft->stream);
-  allocator_free(draft);
+  enum file_status status = file_close((*draft)->stream, system_error_out);
+  allocator_free(*draft);
+  *draft = NULL;
   return status;
 }
 
 /**
  * Free a draft and give its stream, as file_draft_finish_open() does. It renames nothing.
  *
- * @param struct file_draft *draft
- *   The draft.
+ * @param struct file_draft **draft
+ *   The address of the pointer to the draft, which is NULL after the call.
  * @param enum file_sync sync
  *   Whether to wait until the file is on the disk.
+ * @param FILE **stream_out
+ *   Receives the stream, or NULL.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
  *
- * @return FILE*
- *   The stream, or NULL.
+ * @return enum file_status
+ *   FILE_OK for a stream.
  */
-static inline FILE* file_draft_finish_open(struct file_draft *draft, enum file_sync sync) {
-  (void)sync;
-  if (draft == NULL) {
-    return NULL;
+static inline enum file_status file_draft_finish_open(struct file_draft **draft, enum file_sync sync, FILE **stream_out, int *system_error_out) {
+  if (stream_out != NULL) {
+    *stream_out = NULL;
   }
-  FILE *stream = draft->stream;
-  allocator_free(draft);
-  if (ferror(stream) != 0) {
-    (void)fclose(stream); // The failure is known already.
-    return NULL;
+  bool is_missing = (draft == NULL || *draft == NULL);
+  if (is_missing || stream_out == NULL || ferror((*draft)->stream) != 0) {
+    (void)file_draft_finish(draft, sync, system_error_out); // The failure is known already.
+    return file_analyzer_give_answer(FILE_WRITE_FAILED, EIO, system_error_out);
   }
-  return stream;
+  *stream_out = (*draft)->stream;
+  allocator_free(*draft);
+  *draft = NULL;
+  return file_analyzer_give_answer(FILE_OK, 0, system_error_out);
 }
 
 /**
  * Close and free a draft, as file_draft_abandon() does. It deletes nothing.
  *
- * @param struct file_draft *draft
- *   The draft.
+ * @param struct file_draft **draft
+ *   The address of the pointer to the draft, which is NULL after the call.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
  *
- * @return int
- *   0 or 1.
+ * @return enum file_status
+ *   FILE_OK when the stream is closed, and when there is no draft.
  */
-static inline int file_draft_abandon(struct file_draft *draft) {
-  if (draft == NULL) {
-    return 1;
+static inline enum file_status file_draft_abandon(struct file_draft **draft, int *system_error_out) {
+  if (draft == NULL || *draft == NULL) {
+    return file_analyzer_give_answer(FILE_OK, 0, system_error_out);
   }
-  int status = file_close(draft->stream);
-  allocator_free(draft);
-  return status;
+  return file_draft_finish(draft, FILE_NOT_SYNCED, system_error_out);
 }
 
 #endif // FILEHELPER_ANALYZER_H

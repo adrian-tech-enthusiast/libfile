@@ -27,7 +27,9 @@
 #include <fcntl.h>
 #include <stddef.h>
 #include <unistd.h>
-#include "../include/filehelper.h"
+#include "../include/file_path.h"
+#include "../include/file_status_codes.h"
+#include "answer.h"
 #include "folder_sync.h"
 
 /**
@@ -60,11 +62,10 @@ int file_internal_folder_open(char *path) {
 }
 
 /** {@inheritdoc} */
-int file_internal_folder_sync(int descriptor) {
-  if (fsync(descriptor) == 0) {
-    return 0;
-  }
-
+enum file_status file_internal_folder_sync(int descriptor, int *system_error_out) {
   // With EINVAL, a file system says that it doesn't do this for a folder.
-  return (errno == EINVAL) ? 0 : 1;
+  if (fsync(descriptor) == 0 || errno == EINVAL) {
+    return FILE_OK;
+  }
+  return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
 }
