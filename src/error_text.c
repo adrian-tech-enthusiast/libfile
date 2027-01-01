@@ -88,5 +88,8 @@ void file_error_text(enum file_status status, int system_error, const char *path
   // itself, nothing follows.
   const char *ending = (path != NULL && is_start_whole) ? path : "";
   str_copy_text_into(ending, &text_out[start_length], size - start_length);
+
+  // A path can have any character but the zero byte. The text is for people, and stays on one line.
+  utf8_replace_controls(&text_out[start_length]);
   memcpy(text_out, start, start_length);
 }

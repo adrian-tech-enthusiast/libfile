@@ -650,7 +650,7 @@ Every call that asks the system has the same form:
 |---|---|
 | `enum file_status`, `file_status_text()` | how a call ended, and a sentence for it |
 | `enum file_line_status`, `enum file_find_status`, `enum file_place_status`, `enum file_visit_status` | the answers of the calls that have two good ones, such as a line and the end of the file |
-| `file_error_text()` | writes why a call failed, such as `No such file or directory: settings/main.ini`, from its status, its number and the path |
+| `file_error_text()` | writes why a call failed, such as `No such file or directory: settings/main.ini`, from its status, its number and the path. A control character of the path becomes a space |
 
 ### A whole file
 
