@@ -28,6 +28,38 @@
 #include "file_status_codes.h"
 
 /**
+ * What a path leads to, or what an open stream reads from.
+ */
+enum file_kind {
+
+  /**
+   * A file with contents of its own, which can be read, written and replaced.
+   */
+  FILE_KIND_FILE,
+
+  /**
+   * A folder.
+   */
+  FILE_KIND_FOLDER,
+
+  /**
+   * Something else, such as a pipe, a device or a socket.
+   */
+  FILE_KIND_OTHER,
+
+  /**
+   * Nothing stands at the path.
+   */
+  FILE_KIND_MISSING,
+
+  /**
+   * Nobody knows, for the reason that the number says: EINVAL for a path that is NULL, or what the
+   * system said.
+   */
+  FILE_KIND_UNKNOWN,
+};
+
+/**
  * Find out whether something has a path: a file, a folder, a link, a pipe or anything else.
  *
  * The question is whether the path is free. So a symbolic link counts itself, also when it leads
@@ -52,7 +84,45 @@
  */
 enum file_find_status file_exists(const char *path, int *system_error_out);
 
-#ifndef FILEHELPER_FOR_ANALYZER // For gcc's analyzer, it stands in filehelper_analyzer.h.
+/**
+ * Find out what kind of thing a path leads to.
+ *
+ * A symbolic link counts as what it leads to, as for the calls that open a file. One that leads
+ * to nothing is FILE_KIND_MISSING here, and file_exists() finds the link itself.
+ *
+ * @param const char *path
+ *   The path.
+ * @param int *system_error_out
+ *   Receives the number of the reason when nobody knows, and 0 otherwise. It may be NULL.
+ *
+ * @return enum file_kind
+ *   The kind. FILE_KIND_MISSING when nothing is there, also for an empty path and when a folder
+ *   above is missing. FILE_KIND_UNKNOWN when the path is NULL or the system can't say it, as for
+ *   file_exists().
+ */
+enum file_kind file_find_kind(const char *path, int *system_error_out);
+
+#ifndef FILEHELPER_FOR_ANALYZER // For gcc's analyzer, they stand in filehelper_analyzer.h.
+
+/**
+ * Find out what kind of thing an open stream reads from.
+ *
+ * A program that reads a file twice asks first, such as once for a hash and once for its contents:
+ * a pipe or a device gives other bytes the second time, or none. Nothing is read, and the stream
+ * stays where it stands.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param int *system_error_out
+ *   Receives the number of the reason when nobody knows, and 0 otherwise. It may be NULL.
+ *
+ * @return enum file_kind
+ *   FILE_KIND_FILE for a file with contents of its own, FILE_KIND_FOLDER for a folder, and
+ *   FILE_KIND_OTHER for a pipe, a device or a socket. FILE_KIND_UNKNOWN when the stream is NULL,
+ *   when it has no file behind it, such as one of fmemopen(), or when the system can't say it. It
+ *   never gives FILE_KIND_MISSING.
+ */
+enum file_kind file_find_stream_kind(FILE *stream, int *system_error_out);
 
 /**
  * Find out whether a path still leads to the file behind an open stream.

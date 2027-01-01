@@ -245,6 +245,23 @@ static inline enum file_place_status file_compare_place(FILE *stream, const char
 }
 
 /**
+ * Look at a stream and leave it open, as file_find_stream_kind() does. It asks for nothing: the
+ * analyzer only follows the stream.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It may be NULL.
+ *
+ * @return enum file_kind
+ *   FILE_KIND_FILE for a stream on which nothing has failed.
+ */
+static inline enum file_kind file_find_stream_kind(FILE *stream, int *system_error_out) {
+  enum file_place_status status = file_compare_place(stream, "", system_error_out);
+  return (status == FILE_SAME_PLACE) ? FILE_KIND_FILE : FILE_KIND_UNKNOWN;
+}
+
+/**
  * Go to the end of a stream and leave it open, as file_cut() does. It cuts nothing: the analyzer
  * only follows the stream.
  *
