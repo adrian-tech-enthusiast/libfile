@@ -50,7 +50,7 @@ _Static_assert(CHAR_BIT == 8, "libfile needs bytes of 8 bits: a file's length is
  *   The stream.
  * @param size_t max_length
  *   The most bytes that may be left.
- * @param struct st_buffer *contents
+ * @param struct str_buffer *contents
  *   An empty buffer, which receives the bytes.
  * @param int *system_error_out
  *   Receives the number of the reason when it fails. It may be NULL.
@@ -59,7 +59,7 @@ _Static_assert(CHAR_BIT == 8, "libfile needs bytes of 8 bits: a file's length is
  *   FILE_OK on success, also when the buffer had no memory for a piece. FILE_TOO_LARGE when too
  *   many bytes are left. What a failed read gives is that of file_read_rest().
  */
-static enum file_status read_to_end(FILE *stream, size_t max_length, struct st_buffer *contents, int *system_error_out) {
+static enum file_status read_to_end(FILE *stream, size_t max_length, struct str_buffer *contents, int *system_error_out) {
   size_t length = 0;
   bool may_have_more = true;
   while (may_have_more) {
@@ -74,12 +74,12 @@ static enum file_status read_to_end(FILE *stream, size_t max_length, struct st_b
     if (piece_length > bytes_to_limit) {
       return file_internal_refuse(FILE_TOO_LARGE, EFBIG, system_error_out);
     }
-    st_buffer_append_characters(contents, piece, piece_length);
+    str_buffer_append_characters(contents, piece, piece_length);
     length += piece_length;
 
     // A read that gives fewer bytes than there was room for was the last one. A buffer without
     // memory stops here too. Its text is missing at the end, and that says so.
-    may_have_more = piece_length == room && st_buffer_length(contents) == length;
+    may_have_more = piece_length == room && str_buffer_length(contents) == length;
   }
   return FILE_OK;
 }
@@ -95,7 +95,7 @@ enum file_status file_read_rest(FILE *stream, size_t max_length, char **bytes_ou
     return file_internal_refuse(FILE_READ_FAILED, EIO, system_error_out);
   }
   file_internal_give_error(0, system_error_out);
-  struct st_buffer *buffer = st_buffer_create(PIECE_SIZE);
+  struct str_buffer *buffer = str_buffer_create(PIECE_SIZE);
   enum file_status status = read_to_end(stream, max_length, buffer, system_error_out);
   return file_internal_hand_over(status, &buffer, bytes_out, length_out, system_error_out);
 }

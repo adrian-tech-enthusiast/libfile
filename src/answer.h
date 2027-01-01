@@ -94,7 +94,7 @@ enum file_status file_internal_refuse_as_system(enum file_status other_status, i
  *
  * @param enum file_status status
  *   How the reading ended.
- * @param struct st_buffer **buffer
+ * @param struct str_buffer **buffer
  *   The address of the pointer to the buffer, which is gone after the call. NULL stands in the
  *   pointer when there was no memory for the buffer.
  * @param char **bytes_out
@@ -108,6 +108,6 @@ enum file_status file_internal_refuse_as_system(enum file_status other_status, i
  *   FILE_OK when the caller has the bytes. FILE_NO_MEMORY when the buffer had none, otherwise how
  *   the reading ended.
  */
-enum file_status file_internal_hand_over(enum file_status status, struct st_buffer **buffer, char **bytes_out, size_t *length_out, int *system_error_out);
+enum file_status file_internal_hand_over(enum file_status status, struct str_buffer **buffer, char **bytes_out, size_t *length_out, int *system_error_out);
 
 #endif // ANSWER_H

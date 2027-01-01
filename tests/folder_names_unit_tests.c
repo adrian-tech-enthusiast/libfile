@@ -31,7 +31,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 #include <allocator.h>
-#include <strutils.h>
+#include <str.h>
 #include <test.h>
 #include <test_files.h>
 #include "../include/filehelper.h"
@@ -221,14 +221,14 @@ static int create_test_folders(void) {
  *   A name of any folder.
  */
 static void log_full_name(struct visit_log *log, const char *name) {
-  const char *digits = st_text_after(name, FULL_NAME);
+  const char *digits = str_text_after(name, FULL_NAME);
   if (digits == NULL) {
     return;
   }
   size_t digit_count = strlen(digits);
   size_t number = 0;
-  enum st_status status = st_parse_plain_size(digits, digit_count, &number);
-  if (status != ST_OK || number >= FULL_COUNT) {
+  enum str_status status = str_parse_plain_size(digits, digit_count, &number);
+  if (status != STR_OK || number >= FULL_COUNT) {
     return;
   }
   log->full_counts[number]++;

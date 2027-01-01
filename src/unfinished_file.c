@@ -259,10 +259,10 @@ enum file_status file_internal_unfinished_path(const char *path, char **unfinish
     return file_internal_refuse(FILE_MISSING, ENOENT, system_error_out);
   }
   size_t path_length = strlen(path);
-  struct st_buffer *unfinished = st_buffer_create(path_length + sizeof(UNFINISHED_SUFFIX));
-  st_buffer_append(unfinished, path);
-  st_buffer_append(unfinished, UNFINISHED_SUFFIX);
-  *unfinished_out = st_buffer_finish(&unfinished);
+  struct str_buffer *unfinished = str_buffer_create(path_length + sizeof(UNFINISHED_SUFFIX));
+  str_buffer_append(unfinished, path);
+  str_buffer_append(unfinished, UNFINISHED_SUFFIX);
+  *unfinished_out = str_buffer_finish(&unfinished);
   if (*unfinished_out == NULL) {
     return file_internal_refuse(FILE_NO_MEMORY, ENOMEM, system_error_out);
   }

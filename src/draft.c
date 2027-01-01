@@ -139,7 +139,7 @@ static enum file_status create_draft(const char *path, struct file_draft **draft
     return file_internal_refuse(FILE_NO_MEMORY, ENOMEM, system_error_out);
   }
   *draft = (struct file_draft){.path = NULL, .unfinished = unfinished, .descriptor = NO_DESCRIPTOR, .stream = NULL};
-  draft->path = st_copy_text(path);
+  draft->path = str_copy_text(path);
   if (draft->path == NULL) {
     free_memory(&draft);
     return file_internal_refuse(FILE_NO_MEMORY, ENOMEM, system_error_out);

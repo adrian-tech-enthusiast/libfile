@@ -110,7 +110,7 @@ enum file_status file_create_folder(const char *path, int *system_error_out) {
   if (path == NULL) {
     return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
-  char *changeable_path = st_copy_text(path);
+  char *changeable_path = str_copy_text(path);
   if (changeable_path == NULL) {
     return file_internal_refuse(FILE_NO_MEMORY, ENOMEM, system_error_out);
   }

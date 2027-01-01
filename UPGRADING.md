@@ -20,6 +20,9 @@ pointer, and hands over the system's number of the reason through its last param
  }
 ```
 
+Version 4 is linked with liballocator 4 and libstr 6. A program that calls one of them itself finds
+what changes there on the page `UPGRADING.md` of each.
+
 Nobody has to read `errno` straight after a call any more, and no call promises what it holds. The
 last parameter may be `NULL`. The compiler finds each of these places:
 

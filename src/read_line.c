@@ -74,7 +74,7 @@ static size_t read_piece(FILE *stream, char *piece_out, size_t size) {
  *   The stream, which this thread has locked.
  * @param size_t max_length
  *   The largest number of bytes that the line may have.
- * @param struct st_buffer *line
+ * @param struct str_buffer *line
  *   An empty buffer, which receives the bytes.
  * @param int *system_error_out
  *   Receives the number of the reason when it fails. It may be NULL.
@@ -82,7 +82,7 @@ static size_t read_piece(FILE *stream, char *piece_out, size_t size) {
  * @return enum file_status
  *   FILE_OK on success, also when no byte is left, and when the buffer had no memory for a piece.
  */
-static enum file_status read_bytes(FILE *stream, size_t max_length, struct st_buffer *line, int *system_error_out) {
+static enum file_status read_bytes(FILE *stream, size_t max_length, struct str_buffer *line, int *system_error_out) {
   size_t length = 0;
   bool may_have_more = true;
   while (may_have_more) {
@@ -97,11 +97,11 @@ static enum file_status read_bytes(FILE *stream, size_t max_length, struct st_bu
     if (piece_length > bytes_to_limit) {
       return file_internal_refuse(FILE_TOO_LARGE, EMSGSIZE, system_error_out);
     }
-    st_buffer_append_characters(line, piece, piece_length);
+    str_buffer_append_characters(line, piece, piece_length);
     length += piece_length;
 
     // A buffer without memory stops here. Its text is missing at the end, and that says so.
-    may_have_more = piece_length == room && piece[piece_length - 1] != '\n' && st_buffer_length(line) == length;
+    may_have_more = piece_length == room && piece[piece_length - 1] != '\n' && str_buffer_length(line) == length;
   }
   return FILE_OK;
 }
@@ -115,7 +115,7 @@ static enum file_status read_bytes(FILE *stream, size_t max_length, struct st_bu
  *   The stream.
  * @param size_t max_length
  *   The largest number of bytes that the line may have.
- * @param struct st_buffer *line
+ * @param struct str_buffer *line
  *   An empty buffer, which receives the bytes.
  * @param int *system_error_out
  *   Receives the number of the reason when it fails. It may be NULL.
@@ -123,7 +123,7 @@ static enum file_status read_bytes(FILE *stream, size_t max_length, struct st_bu
  * @return enum file_status
  *   What read_bytes() gives, and FILE_READ_FAILED when an earlier call on the stream had failed.
  */
-static enum file_status read_locked_bytes(FILE *stream, size_t max_length, struct st_buffer *line, int *system_error_out) {
+static enum file_status read_locked_bytes(FILE *stream, size_t max_length, struct str_buffer *line, int *system_error_out) {
   flockfile(stream);
   enum file_status status = FILE_OK;
   if (ferror(stream) == 0) {
@@ -144,7 +144,7 @@ enum file_line_status file_read_line(FILE *stream, size_t max_length, char **lin
     return FILE_LINE_FAILED;
   }
   file_internal_give_error(0, system_error_out);
-  struct st_buffer *buffer = st_buffer_create(PIECE_SIZE);
+  struct str_buffer *buffer = str_buffer_create(PIECE_SIZE);
   enum file_status status = read_locked_bytes(stream, max_length, buffer, system_error_out);
   status = file_internal_hand_over(status, &buffer, line_out, length_out, system_error_out);
   if (status != FILE_OK) {
