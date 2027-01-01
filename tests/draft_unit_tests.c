@@ -1892,7 +1892,7 @@ static size_t check_left_read_only(void) {
 
 /**
  * Start a draft where no file is, and give it up when somebody has deleted its file. The system
- * says ENOENT in both calls, and both go well.
+ * says ENOENT in both calls, and both go well. Then finish one, where no file is either.
  *
  * @return size_t
  *   The number of failures.
@@ -1908,7 +1908,13 @@ static size_t check_numbers(void) {
   system_error = NO_ANSWER;
   status = file_draft_abandon(&draft, &system_error);
   is_right = delete_status == 0 && is_right_answer(status, FILE_OK, system_error, 0);
-  return failure_count + unit_test_report(ABANDON, "when its file is gone already, the number is 0", is_right);
+  failure_count += unit_test_report(ABANDON, "when its file is gone already, the number is 0", is_right);
+  draft = start_draft(DRAFT_FILE);
+  system_error = NO_ANSWER;
+  status = file_draft_finish(&draft, FILE_NOT_SYNCED, &system_error);
+  is_right = is_right_answer(status, FILE_OK, system_error, 0);
+  int remove_status = remove(DRAFT_FILE);
+  return failure_count + unit_test_report(FINISH, "when all went well, the number is 0", is_right && remove_status == 0);
 }
 
 /**

@@ -330,10 +330,12 @@ static size_t check_failing_close(void) {
  */
 static size_t check_delete(void) {
   int prepare_status = file_prepare(WHOLE_FILE, "text");
-  enum file_status status = file_delete(WHOLE_FILE, NULL);
+  int system_error = NO_ANSWER;
+  enum file_status status = file_delete(WHOLE_FILE, &system_error);
   bool is_there = (unit_test_find_file(WHOLE_FILE) == UNIT_TEST_FOUND);
   size_t failure_count = unit_test_report(DELETE, "a file", prepare_status == 0 && status == FILE_OK && !is_there);
-  int system_error = NO_ANSWER;
+  failure_count += unit_test_report(DELETE, "a file that is deleted gives the number 0", system_error == 0);
+  system_error = NO_ANSWER;
   status = file_delete(WHOLE_FILE, &system_error);
   bool is_refused = is_right_answer(status, FILE_MISSING, system_error, ENOENT);
   failure_count += unit_test_report(DELETE, "a file that isn't there", is_refused);

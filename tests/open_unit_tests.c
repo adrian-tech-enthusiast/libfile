@@ -190,6 +190,57 @@ static size_t check_refused_paths(const struct refused_opening *paths, size_t pa
 }
 
 /**
+ * A function that opens a file.
+ */
+struct good_opening {
+
+  /**
+   * The function's name.
+   *
+   * @var const char *function.
+   */
+  const char *function;
+
+  /**
+   * The function.
+   *
+   * @var open_function open.
+   */
+  open_function open;
+};
+
+/**
+ * The functions, with the one that creates the file first.
+ */
+static const struct good_opening good_openings[] = {
+  {CREATE, file_create},
+  {OPEN, file_open},
+  {OVERWRITE, file_overwrite},
+  {UPDATE, file_update},
+  {EXTEND, file_extend},
+};
+
+/**
+ * Open a file with each function. The number of an earlier failure has to go.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+static size_t check_good_openings(void) {
+  size_t failure_count = 0;
+  for (size_t i = 0; i < sizeof(good_openings) / sizeof(good_openings[0]); i++) {
+    FILE *stream = NULL;
+    int system_error = NO_ANSWER;
+    enum file_status status = good_openings[i].open(NEW_FILE, &stream, &system_error);
+    bool is_right = is_right_answer(status, FILE_OK, system_error, 0) && stream != NULL;
+    enum file_status close_status = file_close(stream, NULL);
+    failure_count += unit_test_report(good_openings[i].function, "a file that opens gives the number 0", is_right && close_status == FILE_OK);
+  }
+  (void)remove(NEW_FILE);
+  return failure_count;
+}
+
+/**
  * Open files without a place for the stream: nobody could close it.
  *
  * @return size_t
@@ -579,6 +630,7 @@ size_t run_open_unit_tests(void) {
   prepare_status += (mkfifo(PIPE, S_IRUSR | S_IWUSR) != 0);
   size_t failure_count = unit_test_report("the files to open", "they are there", prepare_status == 0);
   failure_count += check_refused_paths(refused_paths, sizeof(refused_paths) / sizeof(refused_paths[0]));
+  failure_count += check_good_openings();
   failure_count += check_missing_places();
   failure_count += check_unchanged_files();
   failure_count += check_written_files();
