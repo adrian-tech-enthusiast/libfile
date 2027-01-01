@@ -24,6 +24,7 @@
 #ifndef FILE_STREAM_H
 #define FILE_STREAM_H
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 #include "file_options.h"
@@ -209,6 +210,25 @@ enum file_status file_extend(const char *path, FILE **stream_out, int *system_er
 enum file_status file_cut(FILE *stream, size_t length, int *system_error_out);
 
 /**
+ * Tell whether a stream was set to wide characters, with fwide() or by a function such as
+ * fgetwc().
+ *
+ * Such a stream gives and takes no bytes any more: fgetc() says for it that the file has ended, and
+ * fputs() writes nothing. Nothing sets it back, so the file has to be opened again.
+ *
+ * It only asks. A stream that nobody has used yet can still become one of bytes or of wide
+ * characters afterwards.
+ *
+ * @param FILE *stream
+ *   The stream.
+ *
+ * @return bool
+ *   True when it was set to wide characters. False for a stream of bytes, for one that nobody has
+ *   used yet, and for NULL, which is no stream at all: a caller looks for that itself.
+ */
+bool file_is_wide_stream(FILE *stream);
+
+/**
  * Read the next line of a stream, of any length up to a limit.
  *
  * All lines together are the file, byte for byte: a line ends with its line break, and only the
@@ -224,8 +244,8 @@ enum file_status file_cut(FILE *stream, size_t length, int *system_error_out);
  * for it that was installed without SA_RESTART.
  *
  * @param FILE *stream
- *   The stream, such as one of file_open(). It has to be a stream of bytes, as these are. One that
- *   was set to wide characters gives no byte, so it reads like an empty file, and nothing says so.
+ *   The stream, such as one of file_open(). One that was set to wide characters is refused, see
+ *   file_is_wide_stream(): it would read like an empty file.
  * @param size_t max_length
  *   The largest number of bytes that a line may have, with its line break. It keeps a damaged file
  *   from taking all the memory. FILE_NO_LIMIT takes every line, and 0 is refused.
@@ -240,10 +260,10 @@ enum file_status file_cut(FILE *stream, size_t length, int *system_error_out);
  *
  * @return enum file_line_status
  *   FILE_LINE for a line, and FILE_END when there is none left. FILE_LINE_TOO_LONG when the line is
- *   longer than max_length. FILE_LINE_FAILED when a pointer is NULL, the limit is 0, the stream
- *   can't be read, or the memory is missing.
- *   The number is EIO when an earlier read or write on the stream had failed, because the reason
- *   is gone.
+ *   longer than max_length. FILE_LINE_FAILED when a pointer is NULL, the limit is 0, the stream was
+ *   set to wide characters, it can't be read, or the memory is missing.
+ *   The number is EINVAL for the first three, and nothing is read then. It is EIO when an earlier
+ *   read or write on the stream had failed, because the reason is gone.
  */
 enum file_line_status file_read_line(FILE *stream, size_t max_length, char **line_out, size_t *length_out, int *system_error_out);
 
@@ -264,8 +284,8 @@ enum file_line_status file_read_line(FILE *stream, size_t max_length, char **lin
  * And a signal can end the reading of a pipe, as in file_read().
  *
  * @param FILE *stream
- *   The stream, such as one of file_open() or file_update_locked(). It has to be a stream of
- *   bytes, as for file_read_line().
+ *   The stream, such as one of file_open() or file_update_locked(). One that was set to wide
+ *   characters is refused, as by file_read_line().
  * @param size_t max_length
  *   The largest number of bytes that may be left. When there are more, the call stops at most one
  *   block of the stream behind the limit. FILE_NO_LIMIT takes everything, and all the memory for a
@@ -283,7 +303,8 @@ enum file_line_status file_read_line(FILE *stream, size_t max_length, char **lin
  *   FILE_OK for the contents. FILE_TOO_LARGE when more than max_length bytes are left,
  *   FILE_WRONG_KIND for a folder, FILE_READ_FAILED when the stream can't be read, with EIO when an
  *   earlier read or write on it had failed, because the reason is gone, FILE_NO_MEMORY, and
- *   FILE_BAD_ARGUMENT for a pointer that is NULL and for a limit of 0.
+ *   FILE_BAD_ARGUMENT, with EINVAL, for a pointer that is NULL, for a limit of 0, and for a stream
+ *   that was set to wide characters.
  */
 enum file_status file_read_rest(FILE *stream, size_t max_length, char **bytes_out, size_t *length_out, int *system_error_out);
 

@@ -86,7 +86,8 @@ static enum file_status read_to_end(FILE *stream, size_t max_length, struct str_
 
 /** {@inheritdoc} */
 enum file_status file_read_rest(FILE *stream, size_t max_length, char **bytes_out, size_t *length_out, int *system_error_out) {
-  if (!file_internal_clear_bytes(bytes_out, length_out) || stream == NULL || max_length == 0) {
+  bool has_all = file_internal_clear_bytes(bytes_out, length_out) && stream != NULL && max_length > 0;
+  if (!has_all || file_is_wide_stream(stream)) {
     return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
   }
 

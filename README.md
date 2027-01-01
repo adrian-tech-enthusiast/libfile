@@ -23,7 +23,8 @@ with paths and folders.
   that has taken its path meanwhile.
 - **Large files line by line:** `file_read_line()` gives the next line with its length, and says
   whether it was a line, the end, a line that is too long, or an error. You set how long a line may
-  be, so a damaged file can't take all the memory.
+  be, so a damaged file can't take all the memory. A stream that was set to wide characters is an
+  error too, where `fgetc()` calls it the end of the file.
 - **Nothing is overwritten by accident:** `file_create()` refuses a file that is there, and
   `file_overwrite()` is the one that empties it.
 - **A new line is a line of its own:** `file_extend()` opens a text file to add lines at its end.
@@ -641,6 +642,7 @@ refused: nobody has chosen them.
 | `file_update_locked()` | the same as the only one that has the lock of the file, without waiting for it. `FILE_IN_USE` says that another stream or program has it |
 | `file_extend()` | opens a text file to add lines at its end, or creates it. A last line without a line break gets one first |
 | `file_cut()` | shortens the file to a number of bytes, and goes to the new end |
+| `file_is_wide_stream()` | says whether a stream was set to wide characters, so that it gives and takes no bytes |
 | `file_read_line()` | gives the next line with its length, or says that none is left. A line that is longer than you allow has an answer of its own |
 | `file_read_rest()` | gives everything from the stream's place to the end, with a limit |
 | `file_close()` | closes the file, and fails when a read or a write has failed before |
@@ -717,7 +719,7 @@ Each file of `src/` is one part, and each one calls only those above it. The fir
 | `folder.c` | creates a folder, and those above it, and says whether something has a path |
 | `folder_names.c` | goes through the names in a folder, and finds one of them |
 | `folder_sync.c` | opens the folder that a file is in, and waits until the names in it are on the disk |
-| `stream.c` | does what a program needs with an open file: compares it with a path, shortens it, closes it |
+| `stream.c` | does what a program needs with an open file: compares it with a path, says whether it has bytes or wide characters, shortens it, closes it |
 | `open.c` | opens a file in one of six ways |
 | `read_line.c` | reads the next line |
 | `read_rest.c` | reads all that is left of a stream |

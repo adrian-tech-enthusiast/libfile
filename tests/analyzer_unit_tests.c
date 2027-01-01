@@ -23,6 +23,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <wchar.h>
 #include <test.h>
 #include <test_surroundings.h>
 #include "../include/file_analyzer.h"
@@ -148,6 +149,13 @@ static size_t check_refused_streams(void) {
   failure_count += unit_test_report(HEADER, "a place without a stream says so with the number", is_right);
 
   FILE *stream = open_with(file_overwrite, ANALYZER_FILE);
+  bool is_wide = file_is_wide_stream(NULL) || file_is_wide_stream(stream);
+  failure_count += unit_test_report(HEADER, "a stream that nobody has used isn't one of wide characters", !is_wide);
+  FILE *wide_stream = open_with(file_open, ANALYZER_FILE);
+  int orientation = fwide(wide_stream, 1);
+  is_wide = file_is_wide_stream(wide_stream);
+  fclose(wide_stream);
+  failure_count += unit_test_report(HEADER, "a stream that was set to wide characters", orientation > 0 && is_wide);
   line_status = file_read_line(stream, 0, &line, &length, &system_error);
   is_right = line_status == FILE_LINE_FAILED && system_error == EINVAL;
   failure_count += unit_test_report(HEADER, "a limit of 0 is refused for a line", is_right);

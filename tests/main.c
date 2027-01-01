@@ -45,6 +45,7 @@
 #include "stream_close_unit_tests.h"
 #include "stream_cut_unit_tests.h"
 #include "stream_place_unit_tests.h"
+#include "stream_wide_unit_tests.h"
 #include "stream_lock_unit_tests.h"
 #include "whole_file_unit_tests.h"
 #include "write_safely_unit_tests.h"
@@ -78,6 +79,7 @@ int main(void) {
     {"cuts", run_stream_cut_unit_tests, "build"},
     {"locks", run_stream_lock_unit_tests, "build"},
     {"the path of a stream", run_stream_place_unit_tests, "build"},
+    {"streams of wide characters", run_stream_wide_unit_tests, "build"},
     {"lines", run_read_line_unit_tests, "build"},
     {"the rest of a stream", run_read_rest_unit_tests, "build"},
     {"drafts", run_draft_unit_tests, "build"},
