@@ -324,10 +324,13 @@ int main(void) {
     allocator_free(line);
     line_status = file_read_line(stream, 1000, &line, &length, &system_error);
   }
+  if (line_status == FILE_LINE_TOO_LONG) {
+    printf("Line %d has more than 1000 bytes.\n", line_count + 1);
+  }
   if (line_status == FILE_LINE_FAILED) {
     print_reason(FILE_READ_FAILED, system_error, path);
   }
-  (void)file_close(stream, NULL); // Every line was read, or the failure is reported.
+  (void)file_close(stream, NULL); // Every line was read, or the reason is printed.
   return (line_status == FILE_END) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 ```
@@ -428,9 +431,12 @@ int main(void) {
   int count = 3;
   int system_error = 0;
   enum file_status status = file_write_safely(path, write_squares, FILE_SYNCED, &count, &system_error);
-  if (status != FILE_OK) {
+  if (status != FILE_OK && status != FILE_NAME_NOT_SYNCED) {
     print_reason(status, system_error, path);
     return EXIT_FAILURE;
+  }
+  if (status == FILE_NAME_NOT_SYNCED) {
+    printf("The table is there, but a power cut can still bring back the earlier one.\n");
   }
   char *contents = NULL;
   status = file_get_contents(path, FILE_NO_LIMIT, &contents, &system_error);
@@ -718,7 +724,7 @@ the folder can't be written to the disk. The new file is complete and in its pla
 | `file_find_kind()` | says whether a path leads to a file, a folder, something else or nothing |
 | `file_find_stream_kind()` | says the same of what an open stream reads from |
 | `file_compare_place()` | says whether a path still leads to the file of an open stream |
-| `file_delete()` | deletes a file, and never a folder |
+| `file_delete()` | deletes a file, and never a folder. Of a symbolic link, it deletes the link |
 
 ### Folders
 
@@ -732,8 +738,8 @@ the folder can't be written to the disk. The new file is complete and in its pla
 
 ### The text of a path
 
-[`include/file_path.h`](include/file_path.h). These five ask the system nothing, so they have no
-status:
+[`include/file_path.h`](include/file_path.h). None of these asks the system anything, so they have
+no status:
 
 | Function | What it does |
 |---|---|
