@@ -70,7 +70,8 @@ typedef enum file_status (*file_writer_function)(FILE *stream, void *context);
  * @param void *context
  *   What the writer gets. It may be NULL.
  * @param int *system_error_out
- *   Receives the number of the reason, or 0. It may be NULL.
+ *   Receives the number of the reason, or 0. It may be NULL. It may be one of the numbers that the
+ *   writer reads, because it is written last.
  *
  * @return enum file_status
  *   FILE_OK only when the file has its name. Otherwise the earlier file is as it was:
