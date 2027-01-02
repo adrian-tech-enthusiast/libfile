@@ -337,7 +337,7 @@ static const struct sentence_case sentence_cases[] = {
   {FILE_NO_LOCKS, 0, "ab", 10, "The drive"},
   {FILE_OK, 0, "a.txt", TEXT_SIZE, "It worked: a.txt"},
   {(enum file_status)99, 0, NULL, TEXT_SIZE, "This number is no status of libfile"},
-  {FILE_BAD_ARGUMENT, EINVAL, "a", TEXT_SIZE, "The call is wrong: an argument is missing, or has a value that is not allowed: a"},
+  {FILE_BAD_ARGUMENT, EINVAL, "a", TEXT_SIZE, "The call is wrong: an argument is missing, or has a value that isn't allowed: a"},
   {FILE_TOO_LARGE, EFBIG, "a", TEXT_SIZE, "The file has more bytes than the limit of the call: a"},
   {FILE_WRONG_FORM, EILSEQ, "a", TEXT_SIZE, "The file has a zero byte, so it is no text: a"},
   {FILE_WRONG_KIND, EINVAL, "a", TEXT_SIZE, "The path leads to something else than a file: a"},
@@ -345,10 +345,10 @@ static const struct sentence_case sentence_cases[] = {
   {FILE_IN_USE, EWOULDBLOCK, "a", TEXT_SIZE, "Another stream or another program has the lock of the file: a"},
   {FILE_NO_LOCKS, ENOLCK, "a", TEXT_SIZE, "The drive gives no locks: a"},
   {FILE_WRITE_FAILED, EFBIG, "a", TEXT_SIZE, "File too large: a"},
-  {FILE_NAME_NOT_SYNCED, EIO, "a", TEXT_SIZE, "The new file has its name, and its folder could not be written to the disk: Input/output error: a"},
-  {FILE_NAME_NOT_SYNCED, EIO, NULL, TEXT_SIZE, "The new file has its name, and its folder could not be written to the disk: Input/output error"},
-  {FILE_NAME_NOT_SYNCED, EIO, "a", 82, "The new file has its name, and its folder could not be written to the disk: Input"},
-  {FILE_NAME_NOT_SYNCED, 0, "a", TEXT_SIZE, "The new file has its name, and its folder could not be written to the disk: a"},
+  {FILE_NAME_NOT_SYNCED, EIO, "a", TEXT_SIZE, "The new file has its name, and its folder couldn't be written to the disk: Input/output error: a"},
+  {FILE_NAME_NOT_SYNCED, EIO, NULL, TEXT_SIZE, "The new file has its name, and its folder couldn't be written to the disk: Input/output error"},
+  {FILE_NAME_NOT_SYNCED, EIO, "a", 81, "The new file has its name, and its folder couldn't be written to the disk: Input"},
+  {FILE_NAME_NOT_SYNCED, 0, "a", TEXT_SIZE, "The new file has its name, and its folder couldn't be written to the disk: a"},
 };
 
 /**
