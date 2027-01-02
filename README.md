@@ -384,7 +384,8 @@ int main(void) {
 ```
 
 It prints `The file begins with a capital letter.`, or for example
-`It didn't work: Resource temporarily unavailable: locked.txt.` while another program has the lock.
+`It didn't work: Another stream or another program has the lock of the file: locked.txt.` while
+another program has it.
 
 `FILE_IN_USE` is the status for that. After `FILE_REPLACED`, another program has just put a new file
 at the path, and a second call opens that one. `FILE_NO_LOCKS` comes from a drive that has no locks.
@@ -650,7 +651,7 @@ Every call that asks the system has the same form:
 |---|---|
 | `enum file_status`, `file_status_text()` | how a call ended, and a sentence for it |
 | `enum file_line_status`, `enum file_find_status`, `enum file_place_status`, `enum file_visit_status` | the answers of the calls that have two good ones, such as a line and the end of the file |
-| `file_error_text()` | writes why a call failed, such as `No such file or directory: settings/main.ini`, from its status, its number and the path. A control character of the path becomes a space |
+| `file_error_text()` | writes why a call failed, such as `No such file or directory: settings/main.ini`, from its status, its number and the path. Where the library itself has refused, such as a file with a zero byte, it is the sentence of the status. A control character of the path becomes a space |
 
 ### A whole file
 

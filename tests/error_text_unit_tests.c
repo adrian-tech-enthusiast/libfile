@@ -283,7 +283,7 @@ static size_t check_failed_read(void) {
 }
 
 /**
- * A status whose sentence stands in the text, because there is no number.
+ * A status whose sentence stands in the text.
  */
 struct sentence_case {
 
@@ -293,6 +293,13 @@ struct sentence_case {
    * @var enum file_status status.
    */
   enum file_status status;
+
+  /**
+   * The number of the reason, or 0.
+   *
+   * @var int system_error.
+   */
+  int system_error;
 
   /**
    * The path, or NULL.
@@ -317,22 +324,35 @@ struct sentence_case {
 };
 
 /**
- * Every kind of text that a status gives without a number.
+ * Every kind of text with the sentence of a status: without a number, for each refusal of the
+ * library with the number that it gives, and both reasons for a name that isn't on the disk.
  */
 static const struct sentence_case sentence_cases[] = {
-  {FILE_IN_USE, "a.txt", 100, "Another stream or another program has the lock of the file: a.txt"},
-  {FILE_CALLBACK_FAILED, "a.txt", 100, "The function that writes the file said that it failed: a.txt"},
-  {FILE_REPLACED, "runs/state.txt", 100, "Another file took the path while this one was opened: runs/state.txt"},
-  {FILE_NO_LOCKS, NULL, 100, "The drive gives no locks"},
-  {FILE_NO_LOCKS, "ab", 29, "The drive gives no locks: ab"},
-  {FILE_NO_LOCKS, "ab", 28, "The drive gives no locks: a"},
-  {FILE_NO_LOCKS, "ab", 10, "The drive"},
-  {FILE_OK, "a.txt", 100, "It worked: a.txt"},
-  {(enum file_status)99, NULL, 100, "This number is no status of libfile"},
+  {FILE_IN_USE, 0, "a.txt", TEXT_SIZE, "Another stream or another program has the lock of the file: a.txt"},
+  {FILE_CALLBACK_FAILED, 0, "a.txt", TEXT_SIZE, "The function that writes the file said that it failed: a.txt"},
+  {FILE_REPLACED, 0, "runs/state.txt", TEXT_SIZE, "Another file took the path while this one was opened: runs/state.txt"},
+  {FILE_NO_LOCKS, 0, NULL, TEXT_SIZE, "The drive gives no locks"},
+  {FILE_NO_LOCKS, 0, "ab", 29, "The drive gives no locks: ab"},
+  {FILE_NO_LOCKS, 0, "ab", 28, "The drive gives no locks: a"},
+  {FILE_NO_LOCKS, 0, "ab", 10, "The drive"},
+  {FILE_OK, 0, "a.txt", TEXT_SIZE, "It worked: a.txt"},
+  {(enum file_status)99, 0, NULL, TEXT_SIZE, "This number is no status of libfile"},
+  {FILE_BAD_ARGUMENT, EINVAL, "a", TEXT_SIZE, "The call is wrong: an argument is missing, or has a value that is not allowed: a"},
+  {FILE_TOO_LARGE, EFBIG, "a", TEXT_SIZE, "The file has more bytes than the limit of the call: a"},
+  {FILE_WRONG_FORM, EILSEQ, "a", TEXT_SIZE, "The file has a zero byte, so it is no text: a"},
+  {FILE_WRONG_KIND, EINVAL, "a", TEXT_SIZE, "The path leads to something else than a file: a"},
+  {FILE_WRONG_KIND, EISDIR, "a", TEXT_SIZE, "Is a directory: a"},
+  {FILE_IN_USE, EWOULDBLOCK, "a", TEXT_SIZE, "Another stream or another program has the lock of the file: a"},
+  {FILE_NO_LOCKS, ENOLCK, "a", TEXT_SIZE, "The drive gives no locks: a"},
+  {FILE_WRITE_FAILED, EFBIG, "a", TEXT_SIZE, "File too large: a"},
+  {FILE_NAME_NOT_SYNCED, EIO, "a", TEXT_SIZE, "The new file has its name, and its folder could not be written to the disk: Input/output error: a"},
+  {FILE_NAME_NOT_SYNCED, EIO, NULL, TEXT_SIZE, "The new file has its name, and its folder could not be written to the disk: Input/output error"},
+  {FILE_NAME_NOT_SYNCED, EIO, "a", 82, "The new file has its name, and its folder could not be written to the disk: Input"},
+  {FILE_NAME_NOT_SYNCED, 0, "a", TEXT_SIZE, "The new file has its name, and its folder could not be written to the disk: a"},
 };
 
 /**
- * Write the text of each status that comes without a number.
+ * Write the text of each status whose sentence counts.
  *
  * @return size_t
  *   The number of failures.
@@ -342,9 +362,10 @@ static size_t check_sentences(void) {
   for (size_t i = 0; i < sizeof(sentence_cases) / sizeof(sentence_cases[0]); i++) {
     const struct sentence_case *test = &sentence_cases[i];
     char text[TEXT_SIZE] = UNTOUCHED;
-    file_error_text(test->status, 0, test->path, text, test->size);
+    file_error_text(test->status, test->system_error, test->path, text, test->size);
     char name[NAME_SIZE];
-    (void)snprintf(name, sizeof(name), "file_error_text(): status %d without a number, and size %zu", (int)test->status, test->size);
+    const char *shown_path = (test->path != NULL) ? test->path : "NULL";
+    (void)snprintf(name, sizeof(name), "file_error_text(): status %d with the number %d, the path \"%s\" and size %zu", (int)test->status, test->system_error, shown_path, test->size);
     failure_count += unit_test_text(name, text, test->expected_text);
   }
   return failure_count;
