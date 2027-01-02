@@ -74,12 +74,13 @@ typedef enum file_status (*file_writer_function)(FILE *stream, void *context);
  *
  * @return enum file_status
  *   FILE_OK only when the file has its name. Otherwise the earlier file is as it was:
- *   FILE_CALLBACK_FAILED when the writer gave another status than FILE_OK, FILE_IN_USE while
- *   another draft has this path, FILE_WRONG_KIND for a folder, a pipe or a device,
- *   FILE_WRITE_FAILED for what the system refused, also in a write of the writer, FILE_NO_MEMORY,
- *   and FILE_BAD_ARGUMENT for a path or a writer that is NULL and for a value that is no enum
- *   file_sync. The writer isn't called when the draft can't be started. The two failures after
- *   which something of the new file is there are those of file_draft_finish().
+ *   FILE_CALLBACK_FAILED when the writer gave another status than FILE_OK and none of its writes
+ *   had failed, FILE_IN_USE while another draft has this path, FILE_WRONG_KIND for a folder, a pipe
+ *   or a device, FILE_WRITE_FAILED for what the system refused, also in a write of the writer and
+ *   whatever the writer gave then, FILE_NO_MEMORY, and FILE_BAD_ARGUMENT for a path or a writer
+ *   that is NULL and for a value that is no enum file_sync. The writer isn't called when the draft
+ *   can't be started. The two failures after which something of the new file is there are those of
+ *   file_draft_finish().
  */
 enum file_status file_write_safely(const char *path, file_writer_function writer, enum file_sync sync, void *context, int *system_error_out);
 

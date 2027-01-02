@@ -459,9 +459,11 @@ It prints the whole table:
 ```
 
 Any other status than `FILE_OK` of your function gives up the file, and the call says
-`FILE_CALLBACK_FAILED`. To write at an earlier place, such as a number of rows in the first line, go
-back with `fseek()`. `rewind()` makes the stream forget a write that failed, and half a table would
-get the name.
+`FILE_CALLBACK_FAILED`. When one of its writes had failed, it says `FILE_WRITE_FAILED` with the
+reason, such as a full disk.
+
+To write at an earlier place, such as a number of rows in the first line, go back with `fseek()`.
+`rewind()` makes the stream forget a write that failed, and half a table would get the name.
 
 ### Example 7: add lines to a file
 
