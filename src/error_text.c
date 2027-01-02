@@ -24,6 +24,7 @@
  */
 #define _POSIX_C_SOURCE 200809L
 
+#include <errno.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
@@ -38,26 +39,67 @@
 #define REASON_SIZE 256
 
 /**
- * What stands between the reason and the path.
+ * What stands between two reasons, and between the reason and the path.
  */
 #define SEPARATOR ": "
+
+/**
+ * Room for all that can stand before the path: two reasons, with a separator behind each.
+ */
+#define START_SIZE (2 * (REASON_SIZE + sizeof(SEPARATOR)))
+
+/**
+ * Tell whether the sentence of a status says the reason, and not the number.
+ *
+ * @param enum file_status status
+ *   The status.
+ * @param int system_error
+ *   The number, or 0.
+ *
+ * @return bool
+ *   True when there is no number, and when the library itself has refused: the words of the system
+ *   for EINVAL or EWOULDBLOCK are about something else then. For a folder, they are right.
+ */
+static bool is_told_by_status(enum file_status status, int system_error) {
+  static const enum file_status refusals[] = {FILE_BAD_ARGUMENT, FILE_TOO_LARGE, FILE_WRONG_FORM, FILE_WRONG_KIND, FILE_IN_USE, FILE_NO_LOCKS};
+  if (system_error == 0) {
+    return true;
+  }
+  for (size_t i = 0; i < sizeof(refusals) / sizeof(refusals[0]); i++) {
+    if (status == refusals[i]) {
+      return system_error != EISDIR;
+    }
+  }
+  return false;
+}
+
+/**
+ * Write the sentence of a status without its point, because something can follow.
+ *
+ * @param enum file_status status
+ *   The status.
+ * @param char *reason_out
+ *   Receives the text. It has REASON_SIZE bytes.
+ */
+static void copy_sentence(enum file_status status, char *reason_out) {
+  const char *sentence = file_status_text(status);
+  size_t length = strlen(sentence) - 1;
+  str_copy_characters_into(sentence, length, reason_out, REASON_SIZE);
+}
 
 /**
  * Write the text for the reason of a failure.
  *
  * @param enum file_status status
- *   The status, which counts when there is no number.
+ *   The status.
  * @param int system_error
  *   The number, or 0.
  * @param char *reason_out
  *   Receives the text. It has REASON_SIZE bytes.
  */
 static void describe_reason(enum file_status status, int system_error, char *reason_out) {
-  if (system_error == 0) {
-    // The path can follow, so the point at the end goes.
-    const char *sentence = file_status_text(status);
-    size_t length = strlen(sentence) - 1;
-    str_copy_characters_into(sentence, length, reason_out, REASON_SIZE);
+  if (is_told_by_status(status, system_error)) {
+    copy_sentence(status, reason_out);
   } else if (strerror_r(system_error, reason_out, REASON_SIZE) != 0) {
     // Without a text of the system, the number is all there is to say. It fits.
     str_format_text(reason_out, REASON_SIZE, "Error %d", system_error);
@@ -66,18 +108,40 @@ static void describe_reason(enum file_status status, int system_error, char *rea
   }
 }
 
+/**
+ * Write all that stands before the path.
+ *
+ * @param enum file_status status
+ *   The status.
+ * @param int system_error
+ *   The number, or 0.
+ * @param bool has_path
+ *   Whether a path follows.
+ * @param char *start_out
+ *   Receives the text. It has START_SIZE bytes, so all of it fits.
+ */
+static void write_start(enum file_status status, int system_error, bool has_path, char *start_out) {
+  char reason[REASON_SIZE];
+  describe_reason(status, system_error, reason);
+  const char *ending = has_path ? SEPARATOR : "";
+
+  // The reason alone would say that nothing was written, and the file is there.
+  if (status == FILE_NAME_NOT_SYNCED && system_error != 0) {
+    char sentence[REASON_SIZE];
+    copy_sentence(status, sentence);
+    str_format_text(start_out, START_SIZE, "%s" SEPARATOR "%s%s", sentence, reason, ending);
+  } else {
+    str_format_text(start_out, START_SIZE, "%s%s", reason, ending);
+  }
+}
+
 /** {@inheritdoc} */
 void file_error_text(enum file_status status, int system_error, const char *path, char *text_out, size_t size) {
   if (text_out == NULL || size == 0) {
     return;
   }
-  char reason[REASON_SIZE];
-  describe_reason(status, system_error, reason);
-
-  char start[REASON_SIZE + sizeof(SEPARATOR)];
-
-  // Both fit: the room is that of the two.
-  str_format_text(start, sizeof(start), "%s%s", reason, (path != NULL) ? SEPARATOR : "");
+  char start[START_SIZE];
+  write_start(status, system_error, (path != NULL), start);
   size_t start_length = strlen(start);
   bool is_start_whole = (start_length < size);
   if (!is_start_whole) {

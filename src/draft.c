@@ -213,6 +213,22 @@ static int repeat_failed_write(FILE *stream) {
 }
 
 /**
+ * Refuse a stream on which a write has failed.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param int *system_error_out
+ *   Receives the number of the reason. It may be NULL.
+ *
+ * @return enum file_status
+ *   FILE_WRITE_FAILED.
+ */
+static enum file_status refuse_failed_write(FILE *stream, int *system_error_out) {
+  int system_error = repeat_failed_write(stream);
+  return file_internal_refuse(FILE_WRITE_FAILED, system_error, system_error_out);
+}
+
+/**
  * Write out all that a stream still holds.
  *
  * @param FILE *stream
@@ -225,8 +241,7 @@ static int repeat_failed_write(FILE *stream) {
  */
 static enum file_status write_out(FILE *stream, int *system_error_out) {
   if (ferror(stream) != 0) {
-    int system_error = repeat_failed_write(stream);
-    return file_internal_refuse(FILE_WRITE_FAILED, system_error, system_error_out);
+    return refuse_failed_write(stream, system_error_out);
   }
   if (fflush(stream) != 0) {
     return file_internal_refuse(FILE_WRITE_FAILED, errno, system_error_out);
@@ -407,8 +422,10 @@ enum file_status file_write_safely(const char *path, file_writer_function writer
   FILE *stream = file_draft_stream(draft);
   enum file_status writer_status = writer(stream, context);
   if (writer_status != FILE_OK) {
+    // A writer that looks at its own writes can say that one failed, and not why. The stream can.
+    status = (ferror(stream) != 0) ? refuse_failed_write(stream, system_error_out) : file_internal_refuse(FILE_CALLBACK_FAILED, 0, system_error_out);
     discard_draft(&draft);
-    return file_internal_refuse(FILE_CALLBACK_FAILED, 0, system_error_out);
+    return status;
   }
   return file_draft_finish(&draft, sync, system_error_out);
 }

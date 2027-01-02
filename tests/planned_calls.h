@@ -199,6 +199,12 @@ void move_next_file(void);
 void turn_next_file_into_device(void);
 
 /**
+ * Let the next answer of fstat() say that the file belongs to another user. Only the administrator
+ * can give a file away.
+ */
+void give_next_file_away(void);
+
+/**
  * Let the system describe the next error with a text of the test, as it does in another
  * language.
  *

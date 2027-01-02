@@ -72,6 +72,13 @@ struct opened_file {
    * @var bool is_new.
    */
   bool is_new;
+
+  /**
+   * True when it was there before and belongs to another user.
+   *
+   * @var bool is_foreign.
+   */
+  bool is_foreign;
 };
 
 /**
@@ -90,18 +97,18 @@ static mode_t permissions_of(const struct stat *information) {
 /**
  * Refuse what a draft must not empty: something else than a file, and a file with a second name.
  *
- * @param int descriptor
- *   The descriptor of what has the unfinished name.
+ * @param struct opened_file *file
+ *   What has the unfinished name. It receives whether another user owns it.
  * @param int *system_error_out
  *   Receives the number of the reason: EMLINK for a second name.
  *
  * @return enum file_status
- *   FILE_OK for a file that the draft can take.
+ *   FILE_OK for a file that nobody else needs.
  */
-static enum file_status refuse_needed_file(int descriptor, int *system_error_out) {
+static enum file_status refuse_needed_file(struct opened_file *file, int *system_error_out) {
   // A pipe that somebody reads opens at once.
   struct stat information;
-  enum file_status status = file_internal_look_at_descriptor(descriptor, &information, system_error_out);
+  enum file_status status = file_internal_look_at_descriptor(file->descriptor, &information, system_error_out);
   if (status != FILE_OK) {
     return status;
   }
@@ -110,6 +117,7 @@ static enum file_status refuse_needed_file(int descriptor, int *system_error_out
   if (information.st_nlink > 1) {
     return file_internal_refuse(FILE_WRITE_FAILED, EMLINK, system_error_out);
   }
+  file->is_foreign = (information.st_uid != geteuid());
   return FILE_OK;
 }
 
@@ -118,8 +126,8 @@ static enum file_status refuse_needed_file(int descriptor, int *system_error_out
  *
  * @param const char *unfinished
  *   Its path.
- * @param int *descriptor_out
- *   Receives the descriptor, or NO_DESCRIPTOR.
+ * @param struct opened_file *file_out
+ *   Receives the file, or NO_DESCRIPTOR in its place.
  * @param int *system_error_out
  *   Receives the number of the reason.
  *
@@ -127,21 +135,22 @@ static enum file_status refuse_needed_file(int descriptor, int *system_error_out
  *   FILE_OK for an open file, and FILE_MISSING when there is none. Something else than a file, and
  *   a file with a second name, are refused and stay as they were.
  */
-static enum file_status open_left_file(const char *unfinished, int *descriptor_out, int *system_error_out) {
+static enum file_status open_left_file(const char *unfinished, struct opened_file *file_out, int *system_error_out) {
   // Behind a link, there can be a file that somebody still needs. A program that this one
   // starts would keep the lock. And a pipe would wait for somebody who reads it.
-  *descriptor_out = open(unfinished, O_WRONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
-  if (*descriptor_out == NO_DESCRIPTOR) {
+  int descriptor = open(unfinished, O_WRONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+  *file_out = (struct opened_file){.descriptor = descriptor, .is_new = false, .is_foreign = false};
+  if (descriptor == NO_DESCRIPTOR) {
     // "No such device or address" is what the system says for a pipe that nobody reads.
     if (errno == ENXIO) {
       return file_internal_refuse(FILE_WRONG_KIND, EINVAL, system_error_out);
     }
     return file_internal_refuse_as_system(FILE_WRITE_FAILED, errno, system_error_out);
   }
-  enum file_status status = refuse_needed_file(*descriptor_out, system_error_out);
+  enum file_status status = refuse_needed_file(file_out, system_error_out);
   if (status != FILE_OK) {
-    file_internal_descriptor_close(*descriptor_out);
-    *descriptor_out = NO_DESCRIPTOR;
+    file_internal_descriptor_close(descriptor);
+    file_out->descriptor = NO_DESCRIPTOR;
   }
   return status;
 }
@@ -162,8 +171,7 @@ static enum file_status open_left_file(const char *unfinished, int *descriptor_o
  *   FILE_OK for an open file. FILE_ALREADY_THERE when another draft has created it in the meantime.
  */
 static enum file_status open_or_create(const char *unfinished, mode_t permissions, struct opened_file *file_out, int *system_error_out) {
-  *file_out = (struct opened_file){.descriptor = NO_DESCRIPTOR, .is_new = false};
-  enum file_status status = open_left_file(unfinished, &file_out->descriptor, system_error_out);
+  enum file_status status = open_left_file(unfinished, file_out, system_error_out);
   if (status != FILE_MISSING) {
     return status;
   }
@@ -227,6 +235,12 @@ static enum file_status try_to_open(const char *unfinished, mode_t permissions, 
     return status;
   }
   status = lock_at_path(file.descriptor, unfinished, system_error_out);
+
+  // Its owner can open it at any time, and would read what the draft writes. The lock comes first:
+  // while another draft has it, that is the answer.
+  if (status == FILE_OK && file.is_foreign) {
+    status = file_internal_refuse(FILE_WRITE_FAILED, EPERM, system_error_out);
+  }
   if (status == FILE_OK) {
     *descriptor_out = file.descriptor;
     return FILE_OK;

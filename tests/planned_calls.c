@@ -92,6 +92,11 @@ static bool is_next_file_moved;
 static bool is_next_file_device;
 
 /**
+ * True when the next answer of fstat() says that the file belongs to another user.
+ */
+static bool is_next_file_foreign;
+
+/**
  * The next answer of strerror_r(), or NULL for the system's own.
  */
 static const char *next_error_text;
@@ -113,6 +118,11 @@ void move_next_file(void) {
 /** {@inheritdoc} */
 void turn_next_file_into_device(void) {
   is_next_file_device = true;
+}
+
+/** {@inheritdoc} */
+void give_next_file_away(void) {
+  is_next_file_foreign = true;
 }
 
 /** {@inheritdoc} */
@@ -405,6 +415,10 @@ int __wrap_fstat(int descriptor, struct stat *information) {
   if (is_next_file_device) {
     is_next_file_device = false;
     information->st_mode = S_IFCHR | S_IRUSR | S_IWUSR;
+  }
+  if (is_next_file_foreign) {
+    is_next_file_foreign = false;
+    information->st_uid++;
   }
   return status;
 }

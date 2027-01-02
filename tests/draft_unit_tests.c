@@ -1250,6 +1250,28 @@ static size_t check_second_name(void) {
 }
 
 /**
+ * Start a draft whose unfinished file belongs to another user, without a lock and with one.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+static size_t check_foreign_file(void) {
+  int prepare_status = file_prepare(DRAFT_FILE, "the earlier text\n") + file_prepare(DRAFT_UNFINISHED, "what the other user has\n");
+  give_next_file_away();
+  bool is_refused = is_start_refused(DRAFT_FILE, FILE_WRITE_FAILED, EPERM);
+  bool is_right = is_refused && file_holds(DRAFT_UNFINISHED, "what the other user has\n") && file_holds(DRAFT_FILE, "the earlier text\n");
+  size_t failure_count = unit_test_report(START, "an unfinished file of another user, which stays as it is", prepare_status == 0 && is_right);
+  enum file_status status = file_delete_draft(DRAFT_FILE, NULL);
+  struct file_draft *draft = start_with_text("the text\n");
+  failure_count += unit_test_report(START, "without that file, the path is free", status == FILE_OK && draft != NULL);
+  give_next_file_away();
+  is_refused = is_start_refused(DRAFT_FILE, FILE_IN_USE, EWOULDBLOCK);
+  status = file_draft_finish(&draft, FILE_NOT_SYNCED, NULL);
+  is_right = is_refused && status == FILE_OK && file_holds(DRAFT_FILE, "the text\n");
+  return failure_count + unit_test_report(START, "a draft of another user is in use, and goes on", is_right);
+}
+
+/**
  * Call every function that needs a draft without one.
  *
  * @return size_t
@@ -1982,6 +2004,7 @@ static const check_function checks[] = {
   check_unfinished_kinds,
   check_unfinished_link,
   check_second_name,
+  check_foreign_file,
   check_no_draft,
   check_delete,
   check_deleted_draft,

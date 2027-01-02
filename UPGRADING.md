@@ -61,8 +61,9 @@ Where a program read `errno`, the status has the answer:
 | `errno == EILSEQ` | `FILE_WRONG_FORM` |
 | `errno == ENOMEM` | `FILE_NO_MEMORY` |
 
-The last parameter has the same numbers as `errno` before, so `file_error_text()` writes the same
-text for the same failure.
+The last parameter has the same numbers as `errno` before. `file_error_text()` writes the same text
+for what the system refuses. From version 4.4.0 on, it writes the sentence of the status for what
+the library itself refuses, such as a file with a zero byte.
 
 ### Writing a file keeps the earlier one
 
