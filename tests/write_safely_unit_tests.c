@@ -84,6 +84,51 @@ struct writer_plan {
 };
 
 /**
+ * A number for a writer, which is also the place for the number of the system.
+ */
+struct numbered_plan {
+
+  /**
+   * The number that the writer writes.
+   *
+   * @var int number.
+   */
+  int number;
+
+  /**
+   * The number that the writer has found there.
+   *
+   * @var int seen_number.
+   */
+  int seen_number;
+
+  /**
+   * What it returns.
+   *
+   * @var enum file_status status.
+   */
+  enum file_status status;
+};
+
+/**
+ * Write the number of a plan.
+ *
+ * @param FILE *stream
+ *   The stream.
+ * @param void *context
+ *   The plan, a struct numbered_plan.
+ *
+ * @return enum file_status
+ *   The status of the plan.
+ */
+static enum file_status write_number(FILE *stream, void *context) {
+  struct numbered_plan *plan = context;
+  plan->seen_number = plan->number;
+  (void)fprintf(stream, "%d\n", plan->number); // The library looks at each write.
+  return plan->status;
+}
+
+/**
  * Write the text of a plan.
  *
  * @param FILE *stream
@@ -137,6 +182,29 @@ static size_t check_success(void) {
   status = file_write_safely(SAFE_FILE, write_as_planned, FILE_NOT_SYNCED, &plan, NULL);
   is_right = status == FILE_OK && is_finished_with("");
   return failure_count + unit_test_report(WRITE_SAFELY, "a writer that writes nothing makes an empty file", is_right);
+}
+
+/**
+ * Give the number that the writer reads as the place for the number of the system.
+ *
+ * @return size_t
+ *   The number of failures.
+ */
+static size_t check_shared_number(void) {
+  struct numbered_plan plan = {.number = 42, .seen_number = NO_ANSWER, .status = FILE_OK};
+  enum file_status status = file_write_safely(SAFE_FILE, write_number, FILE_NOT_SYNCED, &plan, &plan.number);
+  bool is_right = is_right_answer(status, FILE_OK, plan.number, 0) && is_finished_with("42\n");
+  size_t failure_count = unit_test_report(WRITE_SAFELY, "the writer reads its number before the one of the system stands there", is_right);
+
+  plan = (struct numbered_plan){.number = 43, .seen_number = NO_ANSWER, .status = FILE_IN_USE};
+  status = file_write_safely(SAFE_FILE, write_number, FILE_NOT_SYNCED, &plan, &plan.number);
+  is_right = is_right_answer(status, FILE_CALLBACK_FAILED, plan.number, 0) && is_finished_with("42\n");
+  failure_count += unit_test_report(WRITE_SAFELY, "a writer that gives up has read its number too", is_right && plan.seen_number == 43);
+
+  plan = (struct numbered_plan){.number = 44, .seen_number = NO_ANSWER, .status = FILE_OK};
+  status = file_write_safely(SAFE_FOLDER "/missing/file.txt", write_number, FILE_NOT_SYNCED, &plan, &plan.number);
+  is_right = is_right_answer(status, FILE_MISSING, plan.number, ENOENT) && plan.seen_number == NO_ANSWER;
+  return failure_count + unit_test_report(WRITE_SAFELY, "a draft that can't be started leaves its reason in the same place", is_right);
 }
 
 /**
@@ -367,6 +435,7 @@ size_t run_write_safely_unit_tests(void) {
   enum file_status folder_status = file_create_folder(SAFE_FOLDER, NULL);
   size_t failure_count = unit_test_report("file_create_folder()", "the folder for the safe writing is there", folder_status == FILE_OK);
   failure_count += check_success();
+  failure_count += check_shared_number();
   int prepare_status = file_prepare(SAFE_FILE, EARLIER_TEXT);
   failure_count += unit_test_report("the earlier file", "it is there", prepare_status == 0);
   failure_count += check_failing_writer();

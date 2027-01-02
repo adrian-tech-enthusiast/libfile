@@ -408,8 +408,25 @@ enum file_status file_draft_finish(struct file_draft **draft, enum file_sync syn
   return status;
 }
 
-/** {@inheritdoc} */
-enum file_status file_write_safely(const char *path, file_writer_function writer, enum file_sync sync, void *context, int *system_error_out) {
+/**
+ * Write a file with a function of the caller, and give it its name only when all of it is written.
+ *
+ * @param const char *path
+ *   The path of the file.
+ * @param file_writer_function writer
+ *   What writes the contents.
+ * @param enum file_sync sync
+ *   Whether to wait until the file is on the disk.
+ * @param void *context
+ *   What the writer gets.
+ * @param int *system_error_out
+ *   Receives the number of the reason, or 0. It is written before the writer is called too, so it
+ *   must be none of the writer's numbers.
+ *
+ * @return enum file_status
+ *   What file_write_safely() says.
+ */
+static enum file_status write_draft(const char *path, file_writer_function writer, enum file_sync sync, void *context, int *system_error_out) {
   // file_draft_start() refuses the path. Nobody calls the writer for a file that can't be finished.
   if (writer == NULL || !file_internal_is_known_sync(sync)) {
     return file_internal_refuse(FILE_BAD_ARGUMENT, EINVAL, system_error_out);
@@ -428,6 +445,16 @@ enum file_status file_write_safely(const char *path, file_writer_function writer
     return status;
   }
   return file_draft_finish(&draft, sync, system_error_out);
+}
+
+/** {@inheritdoc} */
+enum file_status file_write_safely(const char *path, file_writer_function writer, enum file_sync sync, void *context, int *system_error_out) {
+  int system_error = 0;
+  enum file_status status = write_draft(path, writer, sync, context, &system_error);
+
+  // The place may be one of the writer's numbers, so it is written when the writer has ended.
+  file_internal_give_error(system_error, system_error_out);
+  return status;
 }
 
 /**
