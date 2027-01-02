@@ -176,7 +176,8 @@ It prints `The file holds: Hello, World!`, or for example
 
 With `FILE_NOT_SYNCED`, the call doesn't wait for the disk. A power cut straight after it can cost
 the text, and `FILE_SYNCED` waits for it. `FILE_NO_LIMIT` is right for a file of your own. For one
-that somebody else chooses, give the largest number of bytes that you want to read.
+that somebody else chooses, give the largest number of bytes that you want to read, and ask
+`file_find_kind()` first: a pipe that nobody writes to would hold your program.
 
 ### Example 2: read a file that another one names
 

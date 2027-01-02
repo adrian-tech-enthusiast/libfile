@@ -36,6 +36,9 @@
  * such as /dev/zero, which has no end, is refused as soon as the limit is passed. At most one
  * block of the stream is read behind it.
  *
+ * A pipe that nobody writes to holds the call until somebody does: the limit can't help, because
+ * nothing has been read yet. file_find_kind() says before whether the path leads to a file.
+ *
  * @param const char *path
  *   The path of the file.
  * @param size_t max_length
@@ -60,6 +63,9 @@ enum file_status file_get_contents(const char *path, size_t max_length, char **t
  *
  * The contents end with a zero byte that isn't counted, so a text can be used as a string. Zero
  * bytes inside the file are kept.
+ *
+ * A pipe that nobody writes to holds the call until somebody does: the limit can't help, because
+ * nothing has been read yet. file_find_kind() says before whether the path leads to a file.
  *
  * A signal ends the reading of a pipe, with EINTR as the number, when the program has a handler
  * for it that was installed without SA_RESTART. So a program can stop at Ctrl+C.
