@@ -74,12 +74,13 @@ typedef enum file_status (*file_writer_function)(FILE *stream, void *context);
  *
  * @return enum file_status
  *   FILE_OK only when the file has its name. Otherwise the earlier file is as it was:
- *   FILE_CALLBACK_FAILED when the writer gave another status than FILE_OK, FILE_IN_USE while
- *   another draft has this path, FILE_WRONG_KIND for a folder, a pipe or a device,
- *   FILE_WRITE_FAILED for what the system refused, also in a write of the writer, FILE_NO_MEMORY,
- *   and FILE_BAD_ARGUMENT for a path or a writer that is NULL and for a value that is no enum
- *   file_sync. The writer isn't called when the draft can't be started. The two failures after
- *   which something of the new file is there are those of file_draft_finish().
+ *   FILE_CALLBACK_FAILED when the writer gave another status than FILE_OK and none of its writes
+ *   had failed, FILE_IN_USE while another draft has this path, FILE_WRONG_KIND for a folder, a pipe
+ *   or a device, FILE_WRITE_FAILED for what the system refused, also in a write of the writer and
+ *   whatever the writer gave then, FILE_NO_MEMORY, and FILE_BAD_ARGUMENT for a path or a writer
+ *   that is NULL and for a value that is no enum file_sync. The writer isn't called when the draft
+ *   can't be started. The two failures after which something of the new file is there are those of
+ *   file_draft_finish().
  */
 enum file_status file_write_safely(const char *path, file_writer_function writer, enum file_sync sync, void *context, int *system_error_out);
 
@@ -99,7 +100,8 @@ enum file_status file_write_safely(const char *path, file_writer_function writer
  *   only one asks file_draft_has_lock() straight after this call.
  * - What a killed program has left is emptied, and used again. But a file at the unfinished name
  *   that has a second name, as link() gives one, is refused and stays as it is: under its other
- *   name, somebody can still need it.
+ *   name, somebody can still need it. A file of another user is refused too: its owner could read
+ *   what the draft writes.
  * - The permissions are those of an earlier file with this path, from before the first byte. When
  *   the system can't say which ones it has, no draft is started. Its owner and its group are not
  *   kept, and neither are the marks set-user-ID, set-group-ID and sticky. Without an earlier file,
@@ -134,9 +136,10 @@ enum file_status file_write_safely(const char *path, file_writer_function writer
  *   isn't there. FILE_WRITE_FAILED for what the system refused, such as ENAMETOOLONG for a name
  *   that is too long with the ending. EACCES can mean that a killed program has left an unfinished
  *   file which may only be read, as the earlier file. ELOOP means that the unfinished name is a
- *   symbolic link, which isn't followed, and EMLINK that its file has a second name.
- *   file_delete_draft() takes the unfinished name away in all three cases, and leaves what the link
- *   leads to, and the second name, as they are. FILE_NO_MEMORY, and FILE_BAD_ARGUMENT for a path or
+ *   symbolic link, which isn't followed, EMLINK that its file has a second name, and EPERM that it
+ *   belongs to another user. file_delete_draft() takes the unfinished name away in all four cases,
+ *   when the folder allows it, and leaves what the link leads to, and the second name, as they are.
+ *   FILE_NO_MEMORY, and FILE_BAD_ARGUMENT for a path or
  *   a place that is NULL. A start that fails deletes the unfinished file again when it has created
  *   it.
  */

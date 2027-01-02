@@ -241,16 +241,23 @@ const char* file_status_text(enum file_status status);
  * Write why a call failed, as a text for a message: the reason, and the path.
  *
  * The text is for example "No such file or directory: settings/main.ini", with the reason of the
- * system in the language that the program has set, if the system knows it. When the number is 0,
- * the reason is the sentence of the status, in English and without its point. The call needs no
+ * system in the language that the program has set, if the system knows it. The call needs no
  * memory.
+ *
+ * The reason is the sentence of the status, in English and without its point, when the number is 0
+ * and when the library itself has refused: for FILE_BAD_ARGUMENT, FILE_TOO_LARGE, FILE_WRONG_FORM,
+ * FILE_WRONG_KIND, FILE_IN_USE and FILE_NO_LOCKS. What the system says for their numbers is about
+ * something else, such as "Invalid argument" for a pipe. Only for a folder it is right, and stays:
+ * "Is a directory". For FILE_NAME_NOT_SYNCED, both stand there, because the file is in its place:
+ * the sentence first, and then the reason of the system.
  *
  * It gives nothing, because a text that is cut off still helps, and nobody did anything else with
  * the answer.
  *
  * @param enum file_status status
- *   The status that the failed call gave. It counts when the number is 0. For FILE_OK, and for a
- *   number that is no status, the text says so.
+ *   The status that the failed call gave. For FILE_OK, and for a number that is no status, the text
+ *   says so when the number of the reason is 0. A call that has no enum file_status, such as
+ *   file_read_line(), takes FILE_READ_FAILED, and the number says the reason.
  * @param int system_error
  *   The number that the failed call gave through system_error_out. For a number that the system
  *   doesn't know, the text says so.

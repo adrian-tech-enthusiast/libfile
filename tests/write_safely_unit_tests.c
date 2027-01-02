@@ -202,7 +202,7 @@ struct refused_write {
 };
 
 /**
- * Write a file with a writer that doesn't look at its stream.
+ * Write a file whose writer fails at a full disk, whatever it says about it.
  *
  * @param void *context
  *   The file, a struct refused_write *.
@@ -213,7 +213,8 @@ static void write_on_full_disk(void *context) {
 }
 
 /**
- * Let the system fail while the writer says that all is well.
+ * Let the system fail while the writer says that all is well, and once while it says that it
+ * failed.
  *
  * @return size_t
  *   The number of failures.
@@ -225,6 +226,11 @@ static size_t check_failing_disk(void) {
   struct refused_write file = {.plan = &plan, .is_right = false};
   size_t limit_status = unit_test_with_file_limit(DISK_ROOM, write_on_full_disk, &file);
   size_t failure_count = unit_test_report(WRITE_SAFELY, "a full disk that the writer didn't look at", limit_status == 0 && file.is_right);
+  plan.status = FILE_CALLBACK_FAILED;
+  file.is_right = false;
+  limit_status = unit_test_with_file_limit(DISK_ROOM, write_on_full_disk, &file);
+  failure_count += unit_test_report(WRITE_SAFELY, "a full disk that the writer has seen, with the reason of the disk", limit_status == 0 && file.is_right);
+  plan.status = FILE_OK;
   plan.text = NEW_TEXT;
   fail_call(CALL_FSYNC, 1, EIO);
   bool is_right = has_failed_with(&plan, FILE_SYNCED, FILE_WRITE_FAILED, EIO);

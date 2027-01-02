@@ -37,6 +37,9 @@
  *
  * On Linux a folder can be opened too, and the first read of it fails with EISDIR.
  *
+ * A pipe can be opened too, and the call waits until a program writes to it. file_find_kind() says
+ * before whether the path leads to a file.
+ *
  * @param const char *path
  *   The path of the file.
  * @param FILE **stream_out

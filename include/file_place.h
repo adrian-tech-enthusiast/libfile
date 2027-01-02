@@ -153,6 +153,8 @@ enum file_place_status file_compare_place(FILE *stream, const char *path, int *s
 /**
  * Delete a file. A folder is refused, also an empty one.
  *
+ * A symbolic link is deleted itself, and what it leads to stays.
+ *
  * It needs a POSIX system: remove(), the function of C, deletes empty folders too.
  *
  * @param const char *path

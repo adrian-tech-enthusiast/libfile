@@ -80,7 +80,7 @@ Linux, macOS or a BSD. These libraries come first:
 | Library | Version | What it does here |
 |---|---|---|
 | [liballocator](https://github.com/adrian-tech-enthusiast/liballocator#installation) | [4.2.2](https://github.com/adrian-tech-enthusiast/liballocator/releases/tag/v4.2.2) or later | gives the memory, and lets your program replace where it comes from |
-| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.5.1](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.5.1) or later | copies a text, and finds out how much of one fits |
+| [libstr](https://github.com/adrian-tech-enthusiast/libstr#installation) | [6.6.0](https://github.com/adrian-tech-enthusiast/libstr/releases/tag/v6.6.0) or later | copies a text, and finds out how much of one fits |
 
 The build also needs these two, which are only headers. `.github/build.sh` fetches them. A program
 that uses libfile doesn't need them:
@@ -88,7 +88,7 @@ that uses libfile doesn't need them:
 | Library | Version | What it does here |
 |---|---|---|
 | [libnum](https://github.com/adrian-tech-enthusiast/libnum#installation) | [2.2.0](https://github.com/adrian-tech-enthusiast/libnum/releases/tag/v2.2.0) or later | liballocator is built with it |
-| [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.1.0](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.1.0) or later | cuts the start of a long path where a character begins |
+| [libutf8](https://github.com/adrian-tech-enthusiast/libutf8#installation) | [1.1.1](https://github.com/adrian-tech-enthusiast/libutf8/releases/tag/v1.1.1) or later | cuts the start of a long path where a character begins |
 
 Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest) and
 [libprng](https://github.com/adrian-tech-enthusiast/libprng), and `.github/build.sh` fetches them.
@@ -97,13 +97,13 @@ Only the tests need [libtest](https://github.com/adrian-tech-enthusiast/libtest)
 
 The newest version is on the
 [releases page](https://github.com/adrian-tech-enthusiast/libfile/releases). After the two libraries
-above, these commands install version 4.3.1:
+above, these commands install version 4.4.0:
 
 1. Download the library and its headers. `file_analyzer.h` is only for gcc's static analyzer,
    see [below](#gccs-static-analyzer):
 
    ```bash
-   VERSION=v4.3.1
+   VERSION=v4.4.0
    sudo curl -fL https://github.com/adrian-tech-enthusiast/libfile/releases/download/$VERSION/libfile.so.4 -o /usr/local/lib/libfile.so.4
    sudo ln -sf libfile.so.4 /usr/local/lib/libfile.so
    for header in file file_analyzer file_contents file_draft file_folder file_options file_path file_place file_status_codes file_stream; do
@@ -176,7 +176,8 @@ It prints `The file holds: Hello, World!`, or for example
 
 With `FILE_NOT_SYNCED`, the call doesn't wait for the disk. A power cut straight after it can cost
 the text, and `FILE_SYNCED` waits for it. `FILE_NO_LIMIT` is right for a file of your own. For one
-that somebody else chooses, give the largest number of bytes that you want to read.
+that somebody else chooses, give the largest number of bytes that you want to read, and ask
+`file_find_kind()` first: a pipe that nobody writes to would hold your program.
 
 ### Example 2: read a file that another one names
 
@@ -323,10 +324,13 @@ int main(void) {
     allocator_free(line);
     line_status = file_read_line(stream, 1000, &line, &length, &system_error);
   }
+  if (line_status == FILE_LINE_TOO_LONG) {
+    printf("Line %d has more than 1000 bytes.\n", line_count + 1);
+  }
   if (line_status == FILE_LINE_FAILED) {
     print_reason(FILE_READ_FAILED, system_error, path);
   }
-  (void)file_close(stream, NULL); // Every line was read, or the failure is reported.
+  (void)file_close(stream, NULL); // Every line was read, or the reason is printed.
   return (line_status == FILE_END) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 ```
@@ -384,7 +388,8 @@ int main(void) {
 ```
 
 It prints `The file begins with a capital letter.`, or for example
-`It didn't work: Resource temporarily unavailable: locked.txt.` while another program has the lock.
+`It didn't work: Another stream or another program has the lock of the file: locked.txt.` while
+another program has it.
 
 `FILE_IN_USE` is the status for that. After `FILE_REPLACED`, another program has just put a new file
 at the path, and a second call opens that one. `FILE_NO_LOCKS` comes from a drive that has no locks.
@@ -426,9 +431,12 @@ int main(void) {
   int count = 3;
   int system_error = 0;
   enum file_status status = file_write_safely(path, write_squares, FILE_SYNCED, &count, &system_error);
-  if (status != FILE_OK) {
+  if (status != FILE_OK && status != FILE_NAME_NOT_SYNCED) {
     print_reason(status, system_error, path);
     return EXIT_FAILURE;
+  }
+  if (status == FILE_NAME_NOT_SYNCED) {
+    printf("The table is there, but a power cut can still bring back the earlier one.\n");
   }
   char *contents = NULL;
   status = file_get_contents(path, FILE_NO_LIMIT, &contents, &system_error);
@@ -451,9 +459,11 @@ It prints the whole table:
 ```
 
 Any other status than `FILE_OK` of your function gives up the file, and the call says
-`FILE_CALLBACK_FAILED`. To write at an earlier place, such as a number of rows in the first line, go
-back with `fseek()`. `rewind()` makes the stream forget a write that failed, and half a table would
-get the name.
+`FILE_CALLBACK_FAILED`. When one of its writes had failed, it says `FILE_WRITE_FAILED` with the
+reason, such as a full disk.
+
+To write at an earlier place, such as a number of rows in the first line, go back with `fseek()`.
+`rewind()` makes the stream forget a write that failed, and half a table would get the name.
 
 ### Example 7: add lines to a file
 
@@ -650,7 +660,7 @@ Every call that asks the system has the same form:
 |---|---|
 | `enum file_status`, `file_status_text()` | how a call ended, and a sentence for it |
 | `enum file_line_status`, `enum file_find_status`, `enum file_place_status`, `enum file_visit_status` | the answers of the calls that have two good ones, such as a line and the end of the file |
-| `file_error_text()` | writes why a call failed, such as `No such file or directory: settings/main.ini`, from its status, its number and the path. A control character of the path becomes a space |
+| `file_error_text()` | writes why a call failed, such as `No such file or directory: settings/main.ini`, from its status, its number and the path. Where the library itself has refused, such as a file with a zero byte, it is the sentence of the status. A control character of the path becomes a space |
 
 ### A whole file
 
@@ -716,7 +726,7 @@ the folder can't be written to the disk. The new file is complete and in its pla
 | `file_find_kind()` | says whether a path leads to a file, a folder, something else or nothing |
 | `file_find_stream_kind()` | says the same of what an open stream reads from |
 | `file_compare_place()` | says whether a path still leads to the file of an open stream |
-| `file_delete()` | deletes a file, and never a folder |
+| `file_delete()` | deletes a file, and never a folder. Of a symbolic link, it deletes the link |
 
 ### Folders
 
@@ -730,8 +740,8 @@ the folder can't be written to the disk. The new file is complete and in its pla
 
 ### The text of a path
 
-[`include/file_path.h`](include/file_path.h). These five ask the system nothing, so they have no
-status:
+[`include/file_path.h`](include/file_path.h). None of these asks the system anything, so they have
+no status:
 
 | Function | What it does |
 |---|---|
