@@ -637,6 +637,9 @@ echo '#include <allocator_analyzer.h>' > analyzer/allocator.h
 gcc -fanalyzer -Wsystem-headers -Ianalyzer -c my_program.c
 ```
 
+The functions whose names begin with `file_analyzer_` are single steps of this header. No program
+calls them, and they can change in each version.
+
 The shared checks of [c-library-ci](https://github.com/adrian-tech-enthusiast/c-library-ci) put this
 header in place for a library that names libfile in `.github/deps.txt`.
 
