@@ -26,7 +26,7 @@ const char* file_status_text(enum file_status status) {
     case FILE_OK:
       return "It worked.";
     case FILE_BAD_ARGUMENT:
-      return "The call is wrong: an argument is missing, or has a value that is not allowed.";
+      return "The call is wrong: an argument is missing, or has a value that isn't allowed.";
     case FILE_NO_MEMORY:
       return "There is not enough memory.";
     case FILE_TOO_LARGE:
@@ -34,9 +34,9 @@ const char* file_status_text(enum file_status status) {
     case FILE_WRONG_FORM:
       return "The file has a zero byte, so it is no text.";
     case FILE_READ_FAILED:
-      return "The system could not read the file.";
+      return "The system couldn't read the file.";
     case FILE_WRITE_FAILED:
-      return "The system could not write or change the file.";
+      return "The system couldn't write or change the file.";
     case FILE_CALLBACK_FAILED:
       return "The function that writes the file said that it failed.";
     case FILE_MISSING:
@@ -52,7 +52,7 @@ const char* file_status_text(enum file_status status) {
     case FILE_REPLACED:
       return "Another file took the path while this one was opened.";
     case FILE_NAME_NOT_SYNCED:
-      return "The new file has its name, and its folder could not be written to the disk.";
+      return "The new file has its name, and its folder couldn't be written to the disk.";
     default:
       return "This number is no status of libfile.";
   }

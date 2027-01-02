@@ -71,13 +71,13 @@ enum file_status {
   FILE_WRONG_FORM = 4,
 
   /**
-   * The system could not open the file to read it, read it, or answer a question about it. The
+   * The system couldn't open the file to read it, read it, or answer a question about it. The
    * number is the system's, such as EACCES for a file that the program may not read.
    */
   FILE_READ_FAILED = 5,
 
   /**
-   * The system could not create, open, write, lock, shorten, name or delete something. The number
+   * The system couldn't create, open, write, lock, shorten, name or delete something. The number
    * is the system's, such as ENOSPC for a full disk.
    */
   FILE_WRITE_FAILED = 6,
