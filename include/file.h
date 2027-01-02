@@ -35,6 +35,8 @@
  *   allocator_free(), and never with free().
  * - The library prints nothing. A call that fails says why with its status, and with a number for
  *   file_error_text(), see file_status_codes.h.
+ * - The library keeps nothing between two calls, so several threads can use it at the same time,
+ *   each with streams and drafts of its own.
  */
 
 #ifndef FILE_H

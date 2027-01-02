@@ -71,6 +71,8 @@ with paths and folders.
   library prints nothing.
 - **NULL is safe:** a NULL path or text is refused, and no file is opened. After a refusal, the
   pointer that should have received something is NULL, and a length is 0.
+- **Several threads** can use it at the same time, each with streams and drafts of its own: the
+  library keeps nothing between two calls.
 
 ## Requirements
 
